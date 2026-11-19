@@ -56,8 +56,12 @@ public:
     /// 堆上构造、以 unique_ptr 交付：ClassHierarchy 借用本对象 pool_ 的地址，
     /// 对象一经构造不得移动/拷贝。畸形类跳过（class_scan fail-open 口径，
     /// 与 reference_index 一致）；重复类名/环属数据灾难，Err 拒绝整次 run。
+    /// @param aliasAnalysis false = 引用索引跳过共享别名分析（大容器上分钟级
+    /// 到小时级的重相位）：反射事实降级为常量面（class-string 反射使用、
+    /// 常量成员查找），计算接收者的 ReflectionExecution/Access 缺席，消费方
+    /// 以此换构建时间时显式关闭。
     static Result<std::unique_ptr<RenameContext>, ca::str::Utf8String> build(
-        const mjbase::model::ResourceContainer& container);
+        const mjbase::model::ResourceContainer& container, bool aliasAnalysis = true);
 
     RenameContext(const RenameContext&)            = delete;
     RenameContext& operator=(const RenameContext&) = delete;

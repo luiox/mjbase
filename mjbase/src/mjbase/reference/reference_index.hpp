@@ -305,6 +305,18 @@ struct FieldDeclaration
 class ReferenceIndex
 {
 public:
+    /// @brief 构建选项。
+    struct BuildOptions
+    {
+        /// true（默认）：建共享别名分析（反射接收者身份解析的底座）。
+        /// false：跳过别名分析——反射事实降级为只保留常量面（class-string
+        /// 反射使用、常量成员查找），Method.invoke/Field.get/set 的计算
+        /// 接收者不再解析（ReflectionExecution/ReflectionAccess 缺席）。
+        /// 大容器上的别名分析是分钟级到小时级的重相位，消费方以降级换
+        /// 构建时间时显式关闭。
+        bool aliasAnalysis = true;
+    };
+
     /// @brief Rebuild the index from all class resources in a container.
     ///
     /// Existing results are discarded. Every exposed query result borrows the
@@ -314,7 +326,9 @@ public:
     /// "class:X" receiver identities are consumed as interned views.
     ///
     /// @param container Resource set to scan. Non-class resources are ignored.
-    void build(const mjbase::model::ResourceContainer& container);
+    /// @param options   Build options（aliasAnalysis=false 跳过别名分析）。
+    void build(const mjbase::model::ResourceContainer& container,
+               const BuildOptions& options = BuildOptions{});
 
     /// @brief Restore the index from already-materialized primary tables.
     ///
