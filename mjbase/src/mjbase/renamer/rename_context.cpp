@@ -27,7 +27,7 @@ ca::str::Utf8String ownText(std::string_view value) noexcept
 // ─────────────────────────── RenameContext ───────────────────────────
 
 Result<std::unique_ptr<RenameContext>, ca::str::Utf8String> RenameContext::build(
-    const mjbase::model::ResourceContainer& container)
+    const mjbase::model::ResourceContainer& container, bool aliasAnalysis)
 {
     // 堆上构造：ClassHierarchy 借用本对象 pool_ 的地址（查询按需 intern 的
     // 文本全部先经显式 intern），构造后对象地址不得再变——unique_ptr 转移不
@@ -51,7 +51,11 @@ Result<std::unique_ptr<RenameContext>, ca::str::Utf8String> RenameContext::build
     // 全容器直接引用索引（第二次独立扫描 + 共享别名分析）：证据驱动 provider
     // 的证据底座与反射触碰面。畸形类跳过（build 内部 fail-open，与本函数
     // 类会话扫描同口径）；索引自带 KeyPool，事实视图寿命 = 本上下文。
-    context->references_.build(container);
+    // aliasAnalysis=false 时索引跳过共享别名分析（见 reference_index 的
+    // BuildOptions 契约）。
+    mjbase::reference::ReferenceIndex::BuildOptions refOpts;
+    refOpts.aliasAnalysis = aliasAnalysis;
+    context->references_.build(container, refOpts);
     return Ok(std::move(context));
 }
 

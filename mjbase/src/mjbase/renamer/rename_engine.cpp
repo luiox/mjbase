@@ -292,7 +292,7 @@ RenamerRunResult RenamerEngine::run(mjbase::model::ResourceContainer&   containe
     RenamerRunResult result;
 
     // ── 0. 只读视图：类扫描 + 类/方法层级（一次构建，全程只读）──
-    auto contextResult = RenameContext::build(container);
+    auto contextResult = RenameContext::build(container, options.contextAliasAnalysis);
     if (contextResult.is_err()) {
         result.ok    = false;
         result.error = std::move(contextResult).unwrap_err();
