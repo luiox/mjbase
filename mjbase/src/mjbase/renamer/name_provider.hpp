@@ -21,6 +21,7 @@
 #include "mjbase/hierarchy/method_hierarchy.hpp"
 #include "mjbase/keys.hpp"
 #include "mjbase/model/resource_container.hpp"
+#include "mjbase/reference/reference_index.hpp"
 #include "mjbase/renamer/name_proposal.hpp"
 
 namespace mjbase::renamer {
@@ -37,19 +38,20 @@ struct OverrideComponentMember
     std::string_view desc;
 };
 
-/// @brief 改名引擎的只读上下文视图（只暴露存在性/层级/闭包
+/// @brief 改名引擎的只读上下文视图（只暴露存在性/层级/闭包/引用事实
 ///        查询，不暴露可变句柄）。
 ///
-/// 由引擎在 run() 入口从容器一次性构建（类会话扫描 + 类/方法层级），provider
-/// 在 propose() 中只读查询。所有返回的 string_view 借用本对象私有 KeyPool，
-/// 寿命 = 本对象寿命；消费者不得把视图带过本对象的死亡点。
+/// 由引擎在 run() 入口从容器一次性构建（类会话扫描 + 类/方法层级 + 全容器
+/// 引用索引），provider 在 propose() 中只读查询。所有返回的 string_view 借用
+/// 本对象私有 KeyPool 或 references() 索引自有 KeyPool，寿命 = 本对象寿命；
+/// 消费者不得把视图带过本对象的死亡点。
 ///
 /// RenamerEngine 是友元：引擎读内部层级做成员枚举与撞名检测；provider 侧只走
 /// 公开只读查询。
 class RenameContext
 {
 public:
-    /// @brief 从容器构建只读视图（扫描全部类资源并建类/方法层级）。
+    /// @brief 从容器构建只读视图（扫描全部类资源并建类/方法层级 + 引用索引）。
     ///
     /// 堆上构造、以 unique_ptr 交付：ClassHierarchy 借用本对象 pool_ 的地址，
     /// 对象一经构造不得移动/拷贝。畸形类跳过（class_scan fail-open 口径，
@@ -91,6 +93,19 @@ public:
                                                                    std::string_view name,
                                                                    std::string_view desc) const;
 
+    /// @brief 全容器直接引用索引（build 时随层级一同重建；反射事实的权威面）。
+    ///
+    /// 提供逐类/逐方法的 method/field/type 引用事实与反射触碰面
+    /// （MethodReferenceKind::Reflection/ReflectionExecution、
+    /// FieldReferenceKind::Reflection/ReflectionAccess、
+    /// TypeReferenceKind::ReflectionString）。证据驱动的语义改名 provider
+    /// 以此为唯一证据底座与 fail-closed 安全面。索引事实视图借用索引自有
+    /// KeyPool，寿命 = 本上下文。
+    const mjbase::reference::ReferenceIndex& references() const noexcept
+    {
+        return references_;
+    }
+
     /// @brief 上下文私有驻留池（视图出处；池存活期 = 本对象存活期）。
     const KeyPool& pool() const noexcept { return pool_; }
 
@@ -121,9 +136,10 @@ private:
     bool hierarchyClosedForVirtualRename(ClassKey start) const;
 
     /// 查询按需 intern（keyOf/声明查证把入参文本驻留进池），故为 mutable。
-    mutable KeyPool            pool_;
-    hierarchy::ClassHierarchy  hierarchy_{pool_};
-    hierarchy::MethodHierarchy methods_;
+    mutable KeyPool                       pool_;
+    hierarchy::ClassHierarchy             hierarchy_{pool_};
+    hierarchy::MethodHierarchy            methods_;
+    mjbase::reference::ReferenceIndex     references_;
 };
 
 /// @brief 名字建议 provider 抽象（只产建议流、不触字节码）。

@@ -48,6 +48,10 @@ Result<std::unique_ptr<RenameContext>, ca::str::Utf8String> RenameContext::build
         }
     }
     context->methods_.build(context->hierarchy_);
+    // 全容器直接引用索引（第二次独立扫描 + 共享别名分析）：证据驱动 provider
+    // 的证据底座与反射触碰面。畸形类跳过（build 内部 fail-open，与本函数
+    // 类会话扫描同口径）；索引自带 KeyPool，事实视图寿命 = 本上下文。
+    context->references_.build(container);
     return Ok(std::move(context));
 }
 

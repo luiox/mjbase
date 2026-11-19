@@ -31,6 +31,7 @@
 #include "mjbase/pass/identity_wrapper_inliner.hpp"
 #include "mjbase/pass/illegal_class_file_cleaner.hpp"
 #include "mjbase/pass/illegal_varargs_remover.hpp"
+#include "mjbase/pass/semantic_renamer.hpp"
 #include "mjbase/pass/indy_site_inliner.hpp"
 #include "mjbase/pass/intrinsic_folding.hpp"
 #include "mjbase/pass/line_number_remover.hpp"
@@ -446,6 +447,16 @@ PassNameRegistry makeDefaultRegistry()
     seed(reg.registerGlobalPass(
         "ClassRenamer", [] { return std::make_unique<mjbase::pass::ClassRenamer>(); },
         "Rename classes across the whole container deterministically."));
+    // 证据驱动的语义改名（T 线）：RenamerEngine + EvidenceNameProvider 端到端
+    // ——混淆短名类/成员按引用证据重命名，反射触碰面 fail-closed 不改，映射
+    // 文本（默认 Tiny-V2）可经配置落盘。构造注入配置（MethodCallRemover 同款；
+    // 注册表工厂零参，注册默认配置）。标签：scope:global / action:rewrite /
+    // stability:opt-in（默认链不收，CLI/pack 显式挂点）。
+    seed(reg.registerGlobalPass(
+        "SemanticRenamer", [] { return std::make_unique<mjbase::pass::SemanticRenamer>(); },
+        "Evidence-driven semantic renaming of obfuscated short-named classes and "
+        "members via RenamerEngine (reflection-touched targets excluded; optional "
+        "Tiny-V2 mapping export)."));
     // 未使用成员清理家族（容器级四件）：空类删除 + 可达闭包类删除 +
     // 可达类内不可达 private 字段/方法删除。
     seed(reg.registerGlobalPass(
