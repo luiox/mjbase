@@ -776,6 +776,170 @@ RenamerRunResult RenamerEngine::run(mjbase::model::ResourceContainer&   containe
         }
     }
 
+    // 6d. 跨 owner 意外覆盖门：同 desc 且最终同名、owner 之间有继承/接口关系、
+    //     原名不同（分属不同 override 闭包）的两个方法，改名会凭空新建
+    //     override 关系，虚分派被截走（子类成员吃掉基类调用，行为回归）。
+    //     后到的闭包组整组 `_N` 后缀让位（先到先得，组序确定）；闭包组必须
+    //     整组同缀，拆组会破坏该组本要保留的 override 一致性；找不到一致
+    //     后缀 → 整组拒（fail-closed，同 6c 口径）。字段无虚分派不设门。
+    {
+        // 换名索引：(owner, oldName, desc) → change 下标；final 名解析在旧名
+        // 空间（层级/摘要全为旧名），final 名经本索引回放。
+        std::unordered_map<std::string, ca::usize> renameIndex;
+        for (ca::usize i = 0; i < methodChanges.size(); ++i) {
+            const auto& change = methodChanges[i];
+            renameIndex.emplace(change.owner + '\x1f' + change.oldName + '\x1f' + change.desc, i);
+        }
+        // change → 所在闭包组下标；裁决视野按组序定"已落定"。
+        std::unordered_map<ca::usize, ca::usize> groupOfChange;
+        for (ca::usize gi = 0; gi < methodGroups.size(); ++gi) {
+            for (const auto memberIndex : methodGroups[gi].memberIndices) {
+                groupOfChange.emplace(memberIndex, gi);
+            }
+        }
+        // final 名解析：dropped 还原名；组序在 settledGi 之前的组已裁决，
+        // 用自身新名；组序在其之后的组本轮尚未轮到，按原名参与判定
+        // （先到先得——先裁决的组保住名字，后到的组自行让位）。
+        const auto finalNameOf = [&](const std::string& owner, const std::string& name,
+                                     const std::string& desc, ca::usize settledGi) -> std::string {
+            const auto it = renameIndex.find(owner + '\x1f' + name + '\x1f' + desc);
+            if (it == renameIndex.end()) return name;
+            const auto& change = methodChanges[it->second];
+            if (change.dropped) return name;
+            const auto git = groupOfChange.find(it->second);
+            if (git == groupOfChange.end()) return change.newName;
+            return git->second < settledGi ? change.newName : change.oldName;
+        };
+        // 子类反向索引：super 旧名 → 子类键（悬挂 super 跳过）。
+        std::unordered_map<std::string, std::vector<ClassKey>> childrenOf;
+        for (const ClassKey classKey : context->hierarchy_.registrationOrder()) {
+            const auto* entry = context->hierarchy_.summary(classKey);
+            if (entry == nullptr) continue;
+            const ClassKey superKey = context->hierarchy_.superClass(classKey);
+            if (!superKey.valid()) continue;
+            childrenOf[toStd(context->hierarchy_.nameOf(superKey))].push_back(classKey);
+        }
+        // 相关类集：祖先 ∪ 接口闭包 ∪ 全部后代（owner 自身在判定里排除）。
+        const auto relatedOf = [&](const std::string& owner) {
+            std::vector<std::string> related;
+            const ClassKey ownerKey = context->hierarchy_.findClass(owner);
+            if (ownerKey.valid()) {
+                for (const ClassKey key : context->hierarchy_.ancestors(ownerKey)) {
+                    related.push_back(toStd(context->hierarchy_.nameOf(key)));
+                }
+                for (const ClassKey key : context->hierarchy_.interfaceClosure(ownerKey)) {
+                    related.push_back(toStd(context->hierarchy_.nameOf(key)));
+                }
+            }
+            // 后代：按 super 旧名反查逐层下走（层级无内建 descendants 查询）。
+            std::vector<std::string>       frontier = {owner};
+            std::unordered_set<std::string> seenDesc;
+            while (!frontier.empty()) {
+                const auto current = frontier.back();
+                frontier.pop_back();
+                const auto it = childrenOf.find(current);
+                if (it == childrenOf.end()) continue;
+                for (const ClassKey childKey : it->second) {
+                    const auto childName = toStd(context->hierarchy_.nameOf(childKey));
+                    if (!seenDesc.insert(childName).second) continue;
+                    related.push_back(childName);
+                    frontier.push_back(childName);
+                }
+            }
+            return related;
+        };
+        // 冲突判定：change 的候选名在相关类有同 mapped-desc 的同名方法、
+        // 且对方原名不同（同名 = 同闭包族，step 4 已整组同改，不算冲突）。
+        const auto conflictsOf = [&](const PipelineMethodChange& change,
+                                     const std::string& candidate, ca::usize settledGi) {
+            const auto mappedDesc = result.plan.mapMethodDescriptor(change.desc);
+            for (const auto& related : relatedOf(change.owner)) {
+                if (related == change.owner) continue;
+                const ClassKey key = context->hierarchy_.findClass(related);
+                const auto*  entry = key.valid() ? context->hierarchy_.summary(key) : nullptr;
+                if (entry == nullptr) continue;
+                for (const auto& method : entry->methods) {
+                    const auto name = toStd(context->pool_.str(method.name));
+                    const auto desc = toStd(context->pool_.str(method.desc));
+                    if (result.plan.mapMethodDescriptor(desc) != mappedDesc) continue;
+                    if (name == change.oldName) continue;
+                    if (finalNameOf(related, name, desc, settledGi) == candidate) return true;
+                }
+            }
+            return false;
+        };
+        // 定点迭代：按组序逐个裁决。查组 gi 时组序在前的组已落定（用终名），
+        // 在后的组按原名参与判定；组 gi 命中冲突就地整组后缀，之后轮到的组
+        // 看到的是后缀后的终名（先到先得）。后缀可能引发新冲突，重扫至
+        // 一整轮无冲突为止。
+        bool changed = true;
+        for (ca::usize round = 0; changed && round < 16; ++round) {
+            changed = false;
+            for (ca::usize gi = 0; gi < methodGroups.size(); ++gi) {
+                auto& group = methodGroups[gi];
+                bool  hit   = false;
+                for (const auto memberIndex : group.memberIndices) {
+                    const auto& member = methodChanges[memberIndex];
+                    if (member.dropped) continue;
+                    if (conflictsOf(member, member.newName, gi)) {
+                        hit = true;
+                        break;
+                    }
+                }
+                if (!hit) continue;
+                changed   = true;
+                const auto& base     = methodChanges[group.memberIndices.front()].newName;
+                bool        resolved = false;
+                std::string chosen   = base;
+                for (ca::usize suffix = 1; suffix <= 64 && !resolved; ++suffix) {
+                    const auto candidate = base + "_" + std::to_string(suffix);
+                    bool       freeEverywhere = true;
+                    for (const auto memberIndex : group.memberIndices) {
+                        const auto& member = methodChanges[memberIndex];
+                        if (conflictsOf(member, candidate, gi) ||
+                            occupancy[member.owner].methodSlots.count(
+                                {candidate, result.plan.mapMethodDescriptor(member.desc)}) != 0) {
+                            freeEverywhere = false;
+                            break;
+                        }
+                    }
+                    if (freeEverywhere) {
+                        chosen   = candidate;
+                        resolved = true;
+                    }
+                }
+                if (!resolved) {
+                    ++result.stats.rejected;
+                    const auto proposalIdx = methodChanges[group.memberIndices.front()].proposalIdx;
+                    result.record.addRejected(
+                        proposals[proposalIdx],
+                        RejectionReason::Conflict,
+                        "override closure collides with independent method in hierarchy: '" +
+                            methodChanges[group.memberIndices.front()].oldName + "' -> '" + base +
+                            "' (no _N suffix fits)");
+                    for (const auto memberIndex : group.memberIndices) {
+                        auto& member = methodChanges[memberIndex];
+                        occupancy[member.owner].methodSlots.erase(
+                            {member.newName, result.plan.mapMethodDescriptor(member.desc)});
+                        occupancy[member.owner].methodSlots.insert(
+                            {member.oldName, result.plan.mapMethodDescriptor(member.desc)});
+                        member.dropped = true;
+                    }
+                    continue;
+                }
+                ++result.stats.suffixResolved;
+                for (const auto memberIndex : group.memberIndices) {
+                    auto& member = methodChanges[memberIndex];
+                    occupancy[member.owner].methodSlots.erase(
+                        {member.newName, result.plan.mapMethodDescriptor(member.desc)});
+                    occupancy[member.owner].methodSlots.insert(
+                        {chosen, result.plan.mapMethodDescriptor(member.desc)});
+                    member.newName = chosen;
+                }
+            }
+        }
+    }
+
     // ── 7. 构造 RenamePlan + NameChangeRecord ──
     std::set<ca::usize> acceptedProposals;
     // 成员改名的 owner 若无类名映射，补恒等类行：Tiny-V2 等类嵌套格式的导出以

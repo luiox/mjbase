@@ -13,6 +13,8 @@
 #include "mjbase/asm/analyzer/alias_analysis.hpp"
 #include "mjbase/mapping/identifier_util.hpp"
 #include "mjbase/reference/reference_index.hpp"
+#include "mjbase/renamer/name_rules.hpp"
+#include "mjbase/renamer/reflection_surface.hpp"
 #include "mjbase/util.hpp"
 
 namespace mjbase::renamer {
@@ -43,22 +45,6 @@ std::string asciiLower(std::string_view text)
 std::string_view viewOf(const ca::str::Utf8StringRef& value)
 {
     return std::string_view(reinterpret_cast<const char*>(value.data()), value.byte_length());
-}
-
-bool isReservedMethodName(std::string_view name) noexcept
-{
-    return name == "<init>" || name == "<clinit>";
-}
-
-/// 类型引用目标的内部名归一：剥数组维与 L...; 描述符形（multianewarray 原样
-/// 数组描述符、部分元数据形态的容错归一）。
-std::string normalizeTypeTarget(std::string_view target)
-{
-    while (!target.empty() && target.front() == '[') target.remove_prefix(1);
-    if (target.size() >= 2 && target.front() == 'L' && target.back() == ';') {
-        target = target.substr(1, target.size() - 2);
-    }
-    return std::string(target);
 }
 
 /// 描述符中全部对象类型内部名（参数/返回/字段声明面共用）。
@@ -210,21 +196,6 @@ std::string pascalCase(std::string_view token)
     return out;
 }
 
-/// 成员新名合法性预检（与引擎同口径：IdentifierUtil 谓词 + Java 关键字表）；
-/// 命中即不产出（拒绝面全在引擎，本检只为不让明显非法的候选进流水）。
-bool isLegalMemberName(std::string_view name)
-{
-    if (!mjbase::mapping::IdentifierUtil::isValidJavaIdentifier(
-            ca::str::Utf8StringRef::from_data(reinterpret_cast<const ca::u8*>(name.data()),
-                                              name.size()))) {
-        return false;
-    }
-    for (const auto& keyword : mjbase::mapping::IdentifierUtil::javaKeyWords()) {
-        if (viewOf(keyword) == name) return false;
-    }
-    return true;
-}
-
 // ── token 统计 ──
 
 struct TokenStat
@@ -261,98 +232,6 @@ std::string evidenceDigest(const std::vector<std::pair<std::string, TokenStat>>&
     }
     return digest;
 }
-
-// ── 反射触碰面（fail-closed 安全区） ──
-
-class ReflectionSurface
-{
-public:
-    static ReflectionSurface collect(const ReferenceIndex& index)
-    {
-        ReflectionSurface surface;
-        for (const auto& ref : index.methodReferences()) {
-            if (ref.kind != mjbase::reference::MethodReferenceKind::Reflection &&
-                ref.kind != mjbase::reference::MethodReferenceKind::ReflectionExecution) {
-                continue;
-            }
-            if (ref.target.desc.empty()) {
-                surface.methodWildcards_.emplace(std::string(ref.target.owner),
-                                                 std::string(ref.target.name));
-            }
-            else {
-                surface.methodSlots_.emplace(std::string(ref.target.owner),
-                                             std::string(ref.target.name),
-                                             std::string(ref.target.desc));
-            }
-        }
-        for (const auto& ref : index.fieldReferences()) {
-            if (ref.kind != FieldReferenceKind::Reflection &&
-                ref.kind != FieldReferenceKind::ReflectionAccess) {
-                continue;
-            }
-            if (ref.target.desc.empty()) {
-                surface.fieldWildcards_.emplace(std::string(ref.target.owner),
-                                                std::string(ref.target.name));
-            }
-            else {
-                surface.fieldSlots_.emplace(std::string(ref.target.owner),
-                                            std::string(ref.target.name),
-                                            std::string(ref.target.desc));
-            }
-        }
-        for (const auto& ref : index.typeReferences()) {
-            if (ref.kind != TypeReferenceKind::ReflectionString) continue;
-            surface.classes_.insert(normalizeTypeTarget(ref.targetType));
-        }
-        return surface;
-    }
-
-    bool classBlocked(std::string_view internalName) const
-    {
-        return classes_.count(std::string(internalName)) != 0;
-    }
-
-    bool methodBlocked(std::string_view owner, std::string_view name,
-                       std::string_view desc) const
-    {
-        if (methodWildcards_.count({std::string(owner), std::string(name)}) != 0) return true;
-        return methodSlots_.count({std::string(owner), std::string(name),
-                                   std::string(desc)}) != 0;
-    }
-
-    bool fieldBlocked(std::string_view owner, std::string_view name,
-                      std::string_view desc) const
-    {
-        if (fieldWildcards_.count({std::string(owner), std::string(name)}) != 0) return true;
-        return fieldSlots_.count({std::string(owner), std::string(name),
-                                  std::string(desc)}) != 0;
-    }
-
-    /// 某成员名下的阻断事实坐标（owner + desc；desc 空 = 通配）。
-    const std::set<std::tuple<std::string, std::string, std::string>>& methodSlots() const
-    {
-        return methodSlots_;
-    }
-    const std::set<std::pair<std::string, std::string>>& methodWildcards() const
-    {
-        return methodWildcards_;
-    }
-    const std::set<std::tuple<std::string, std::string, std::string>>& fieldSlots() const
-    {
-        return fieldSlots_;
-    }
-    const std::set<std::pair<std::string, std::string>>& fieldWildcards() const
-    {
-        return fieldWildcards_;
-    }
-
-private:
-    std::set<std::string>                                            classes_;
-    std::set<std::tuple<std::string, std::string, std::string>>      methodSlots_;
-    std::set<std::pair<std::string, std::string>>                    methodWildcards_;
-    std::set<std::tuple<std::string, std::string, std::string>>      fieldSlots_;
-    std::set<std::pair<std::string, std::string>>                    fieldWildcards_;
-};
 
 // ── 类级证据 ──
 

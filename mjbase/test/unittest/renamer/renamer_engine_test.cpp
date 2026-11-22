@@ -513,6 +513,132 @@ TEST(MjRenamerConflictTest, closureGroupGetsUniformSuffix)
     EXPECT_EQ(result.plan.findMethod("B", "oldMethod", "()V")->newName, "X_1");
 }
 
+TEST(MjRenamerConflictTest, accidentalOverrideAcrossHierarchyGetsSuffix)
+{
+    // 基类 A2.baseImpl 与子类 B2.ownImpl 原名不同、无 override 关系；两个独立
+    // 建议都改名 eachNon 会在继承链上凭空新建 override（虚分派被截走）→
+    // 后到的组整组后缀 eachNon_1，先到的保持原名。
+    model::ResourceContainer container;
+    container.addResource("java/lang/Object.class",
+                          std::make_unique<model::ClassResource>("java/lang/Object.class",
+                                                                 fixture::buildBareObject()));
+    {
+        std::string members;
+        members += fixture::voidMethod("public", "<init>", "()V");
+        members += fixture::voidMethod("public", "baseImpl", "()V");
+        container.addResource("A2.class",
+                              std::make_unique<model::ClassResource>(
+                                  "A2.class", fixture::assembleClass("A2", "java/lang/Object", members)));
+    }
+    {
+        std::string members;
+        members += fixture::voidMethod("public", "<init>", "()V");
+        members += fixture::voidMethod("public", "ownImpl", "()V");
+        container.addResource("B2.class",
+                              std::make_unique<model::ClassResource>(
+                                  "B2.class", fixture::assembleClass("B2", "A2", members)));
+    }
+
+    RenamerEngine engine;
+    RenamerOptions options;   // plan-only
+
+    std::vector<NameProposal> batch;
+    batch.push_back(P(ProposalKind::Method, "A2", "baseImpl", "()V", "eachNon"));
+    batch.push_back(P(ProposalKind::Method, "B2", "ownImpl", "()V", "eachNon"));
+    FixedProvider provider("p", std::move(batch));
+
+    auto       providers = std::vector<NameProvider*>{&provider};
+    const auto result    = engine.run(container, providers, options);
+
+    ASSERT_TRUE(result.ok);
+    EXPECT_EQ(result.stats.suffixResolved, 1U);
+    ASSERT_NE(result.plan.findMethod("A2", "baseImpl", "()V"), nullptr);
+    ASSERT_NE(result.plan.findMethod("B2", "ownImpl", "()V"), nullptr);
+    EXPECT_EQ(result.plan.findMethod("A2", "baseImpl", "()V")->newName, "eachNon");
+    EXPECT_EQ(result.plan.findMethod("B2", "ownImpl", "()V")->newName, "eachNon_1");
+}
+
+TEST(MjRenamerConflictTest, accidentalOverrideWithUnrenamedSubclassMethodGetsSuffix)
+{
+    // 基类方法改名撞子类未改名的独立方法（同 desc）→ 基类组后缀让位。
+    model::ResourceContainer container;
+    container.addResource("java/lang/Object.class",
+                          std::make_unique<model::ClassResource>("java/lang/Object.class",
+                                                                 fixture::buildBareObject()));
+    {
+        std::string members;
+        members += fixture::voidMethod("public", "<init>", "()V");
+        members += fixture::voidMethod("public", "baseImpl", "()V");
+        container.addResource("A2.class",
+                              std::make_unique<model::ClassResource>(
+                                  "A2.class", fixture::assembleClass("A2", "java/lang/Object", members)));
+    }
+    {
+        std::string members;
+        members += fixture::voidMethod("public", "<init>", "()V");
+        members += fixture::voidMethod("public", "ownImpl", "()V");
+        container.addResource("B2.class",
+                              std::make_unique<model::ClassResource>(
+                                  "B2.class", fixture::assembleClass("B2", "A2", members)));
+    }
+
+    RenamerEngine engine;
+    RenamerOptions options;   // plan-only
+
+    FixedProvider provider("p", batchOf(P(ProposalKind::Method, "A2", "baseImpl", "()V", "ownImpl")));
+
+    auto       providers = std::vector<NameProvider*>{&provider};
+    const auto result    = engine.run(container, providers, options);
+
+    ASSERT_TRUE(result.ok);
+    EXPECT_EQ(result.stats.suffixResolved, 1U);
+    ASSERT_NE(result.plan.findMethod("A2", "baseImpl", "()V"), nullptr);
+    EXPECT_EQ(result.plan.findMethod("A2", "baseImpl", "()V")->newName, "ownImpl_1");
+    // 子类未改名成员原样保留
+    EXPECT_TRUE(result.plan.findMethod("B2", "ownImpl", "()V") == nullptr);
+}
+
+TEST(MjRenamerConflictTest, unrelatedClassesMayShareNewMethodName)
+{
+    // 无继承关系的两个类各自方法改同名 = 合法重载分布，不后缀。
+    model::ResourceContainer container;
+    container.addResource("java/lang/Object.class",
+                          std::make_unique<model::ClassResource>("java/lang/Object.class",
+                                                                 fixture::buildBareObject()));
+    {
+        std::string members;
+        members += fixture::voidMethod("public", "<init>", "()V");
+        members += fixture::voidMethod("public", "baseImpl", "()V");
+        container.addResource("A2.class",
+                              std::make_unique<model::ClassResource>(
+                                  "A2.class", fixture::assembleClass("A2", "java/lang/Object", members)));
+    }
+    {
+        std::string members;
+        members += fixture::voidMethod("public", "<init>", "()V");
+        members += fixture::voidMethod("public", "other", "()V");
+        container.addResource("C2.class",
+                              std::make_unique<model::ClassResource>(
+                                  "C2.class", fixture::assembleClass("C2", "java/lang/Object", members)));
+    }
+
+    RenamerEngine engine;
+    RenamerOptions options;   // plan-only
+
+    std::vector<NameProposal> batch;
+    batch.push_back(P(ProposalKind::Method, "A2", "baseImpl", "()V", "eachNon"));
+    batch.push_back(P(ProposalKind::Method, "C2", "other", "()V", "eachNon"));
+    FixedProvider provider("p", std::move(batch));
+
+    auto       providers = std::vector<NameProvider*>{&provider};
+    const auto result    = engine.run(container, providers, options);
+
+    ASSERT_TRUE(result.ok);
+    EXPECT_EQ(result.stats.suffixResolved, 0U);
+    EXPECT_EQ(result.plan.findMethod("A2", "baseImpl", "()V")->newName, "eachNon");
+    EXPECT_EQ(result.plan.findMethod("C2", "other", "()V")->newName, "eachNon");
+}
+
 TEST(MjRenamerConflictTest, suffixWallRejectsWholeClosureGroupAndOldSlotsStayOccupied)
 {
     // 64 连撞：A/B 各备 65 个占位（X 与 X_1..X_64），oldMethod→X 无一致后缀 → 整组拒
