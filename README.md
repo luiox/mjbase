@@ -26,6 +26,19 @@ xmake run mjbase_unittest --gtest_brief=1
 
 Some cases need a JDK and `GTEST_SKIP` when one is missing. Artifacts land in the `test/` directory of the project root.
 
+### Java decompiler
+
+Include `mjbase/decompile/java.hpp` and call `mjbase::decompile::decompile(classBytes)` to recover Java source from one JVM classfile. The result contains UTF-8 source and a count of blocks that were retained as Jasm. An unreadable class returns `DecompileError::InvalidClass`.
+
+```sh
+xmake build mjbase-decompile
+xmake run mjbase-decompile Example.class -o Example.java
+```
+
+The CLI writes source to stdout when `-o` is omitted. A partial result keeps its source and reports the failed block count on stderr.
+
+The output uses JVM local slots, an operand stack and a Java `while`/`switch` dispatcher. Exception handlers run in classfile order. Each block that cannot be translated is preserved in a `/* FAILED: … */` comment and execution stops if it reaches that block. Output is intended for inspection and recompiles for supported source shapes. Classfile-only declarations, unfamiliar bootstrap methods and monitor instructions may require manual reconstruction.
+
 ## Repository layout
 
 ```
