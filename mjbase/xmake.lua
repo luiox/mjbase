@@ -106,7 +106,7 @@ target("mjbase")
     -- 导出捕获含 mjbase/ 前缀（src/(mjbase/**)）：安装根下保留 mjbase/ 子树，
     -- 消费方 #include "mjbase/keys.hpp" 等伞头/模块头统一解析（同 libjbytecode
     -- src/(jbytecode/*.hpp) 口径）。
-    add_headerfiles("src/(mjbase/**.hpp)|mjbase/ast/dex.hpp|mjbase/decompile/jvm_*.hpp")
+    add_headerfiles("src/(mjbase/**.hpp)|mjbase/ast/dex.hpp|mjbase/decompile/jvm_*.hpp|mjbase/decompile/source_*.hpp")
     add_includedirs("src", {public = true})
     set_languages("cxx17")
 

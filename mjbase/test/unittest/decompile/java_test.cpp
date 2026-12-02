@@ -38,8 +38,9 @@ TEST(MjJavaDecompileTest, RetainsBothPathsOfAConditionalMethod)
     EXPECT_NE(source.find("package demo;"), std::string::npos);
     EXPECT_NE(source.find("class Branch"), std::string::npos);
     EXPECT_NE(source.find("choose("), std::string::npos);
-    EXPECT_NE(source.find("switch ("), std::string::npos);
-    EXPECT_NE(source.find("case "), std::string::npos);
+    EXPECT_NE(source.find("if ("), std::string::npos);
+    EXPECT_EQ(source.find("$dispatch"), std::string::npos);
+    EXPECT_EQ(source.find("$stack"), std::string::npos);
     EXPECT_NE(source.find("17"), std::string::npos);
     EXPECT_NE(source.find("23"), std::string::npos);
     EXPECT_EQ(source.find("FAILED:"), std::string::npos);
@@ -83,7 +84,8 @@ TEST(MjJavaDecompileTest, PreservesJasmForFailedBlockAndContinuesTranslating)
     EXPECT_NE(fallback.find("monitorenter"), std::string::npos);
     EXPECT_NE(fallback.find("monitorexit"), std::string::npos);
     EXPECT_EQ(fallback.find("73"), std::string::npos);
-    EXPECT_NE(source.find("73", end), std::string::npos);
+    EXPECT_NE(source.find("return 73;"), std::string::npos) << source;
+    EXPECT_EQ(source.find("$stack"), std::string::npos) << source;
 }
 
 TEST(MjJavaDecompileTest, PreservesLookupSwitchKeysAndTargets)
@@ -160,7 +162,8 @@ TEST(MjJavaDecompileTest, RecoversProtectedRangeAndHandler)
     EXPECT_NE(source.find("try {"), std::string::npos);
     EXPECT_NE(source.find("catch ("), std::string::npos);
     EXPECT_NE(source.find("java.lang.ArithmeticException"), std::string::npos);
-    EXPECT_NE(source.find("$pc >= 2"), std::string::npos);
+    EXPECT_EQ(source.find("$pc"), std::string::npos) << source;
+    EXPECT_EQ(source.find("$stack"), std::string::npos) << source;
     EXPECT_NE(source.find("91"), std::string::npos);
 }
 
@@ -198,8 +201,8 @@ TEST(MjJavaDecompileTest, RetainsTwoEntriesIntoOneLoop)
     EXPECT_EQ(java.failedBlocks, 0u);
     EXPECT_NE(source.find("case 7:"), std::string::npos);
     EXPECT_NE(source.find("case 14:"), std::string::npos);
-    EXPECT_NE(source.find("$pc = 7;"), std::string::npos);
-    EXPECT_NE(source.find("$pc = 14;"), std::string::npos);
+    EXPECT_NE(source.find("continue $dispatch;"), std::string::npos);
+    EXPECT_EQ(source.find("$stack"), std::string::npos) << source;
 }
 
 TEST(MjJavaDecompileTest, TranslatesStringConcatRecipeInOrder)
@@ -227,11 +230,82 @@ TEST(MjJavaDecompileTest, TranslatesStringConcatRecipeInOrder)
     EXPECT_NE(source.find(".append(\"]\").append(\":\")"), std::string::npos);
 }
 
+TEST(MjJavaDecompileTest, KeepsUnsupportedBootstrapLocalToItsProtectedBlock)
+{
+    const auto bytes = test::assembleJasm(R"JASM(
+.super java/lang/Object
+.class public super demo/Bootstrap {
+    .method public static select (I)I {
+        exceptions: { { start, done, handler, Ljava/lang/Throwable; } },
+        code: {
+            iload 0
+            ifeq done
+        start:
+            invokedynamic selected ()I { invokestatic, demo/Bootstrap.unknown, (Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite; } {}
+            ireturn
+        done:
+            bipush 71
+            ireturn
+        handler:
+            pop
+            bipush 19
+            ireturn
+        }
+    }
+}
+)JASM", 52);
+    ASSERT_FALSE(bytes.empty());
+    auto result = decompile(bytes);
+    ASSERT_TRUE(result.is_ok());
+    const auto output = std::move(result).unwrap();
+    EXPECT_EQ(output.failedBlocks, 1u);
+    const auto source = output.source.to_std_string();
+    const auto start = source.find("/* FAILED:");
+    const auto end = source.find("*/", start);
+    ASSERT_NE(end, std::string::npos) << source;
+    EXPECT_NE(source.substr(start, end - start).find("demo/Bootstrap.unknown"), std::string::npos);
+    EXPECT_NE(source.find("return 71;"), std::string::npos);
+    EXPECT_NE(source.find("return 19;"), std::string::npos);
+    EXPECT_EQ(source.find("$stack"), std::string::npos);
+    // A synthetic recovery exception must never enter the classfile's catch-all.
+    EXPECT_NE(source.find("break $dispatch;", end), std::string::npos);
+    const auto failure = source.find("throw new java.lang.UnsupportedOperationException");
+    ASSERT_NE(failure, std::string::npos);
+    EXPECT_LT(source.find("catch (java.lang.Throwable"), failure);
+}
+
 TEST(MjJavaDecompileTest, RejectsEmptyClassInput)
 {
     const auto result = decompile({});
     ASSERT_TRUE(result.is_err());
     EXPECT_EQ(result.unwrap_err(), DecompileError::InvalidClass);
+}
+
+TEST(MjJavaDecompileTest, ADiscardedCheckcastStillChecksTheDuplicatedReference)
+{
+    const auto bytes = test::assembleJasm(R"JASM(
+.super java/lang/Object
+.class public super demo/Cast {
+    .method public static check (Ljava/lang/Object;)Ljava/lang/Object; {
+        parameters: { input },
+        code: {
+            aload input
+            dup
+            checkcast java/lang/String
+            pop
+            areturn
+        }
+    }
+}
+)JASM");
+    ASSERT_FALSE(bytes.empty());
+    auto result = decompile(bytes);
+    ASSERT_TRUE(result.is_ok());
+    const auto recovered = std::move(result).unwrap();
+    EXPECT_EQ(recovered.failedBlocks, 0u);
+    const auto source = recovered.source.to_std_string();
+    EXPECT_NE(source.find("(java.lang.String)"), std::string::npos) << source;
+    EXPECT_EQ(source.find("$stack"), std::string::npos) << source;
 }
 
 }  // namespace mjbase::decompile

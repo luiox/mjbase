@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "jbc/ir/units.hpp"
 #include "jbc/type/descriptor.hpp"
@@ -16,6 +17,10 @@ std::string slotValue(std::string_view expression, std::string_view descriptor);
 std::string javaValue(std::string_view expression, std::string_view descriptor);
 std::string constantExpression(jbc::ir::ClassSession::ConstSem constant);
 std::string javaStringLiteral(std::u16string_view text);
+
+/// Arguments are evaluated JVM values, ordered and typed by the call-site descriptor.
+std::string stringConcatExpression(jbc::ir::ClassSession& session, const jbc::ir::Insn& instruction,
+                                   const std::vector<std::string>& arguments);
 
 bool emitStringConcat(jbc::ir::ClassSession& session, const jbc::ir::Insn& instruction,
                       std::string& out, std::string_view indent);

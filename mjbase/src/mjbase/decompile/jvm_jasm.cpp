@@ -1,192 +1,127 @@
 #include "jvm_jasm.hpp"
 
 #include <algorithm>
-#include <utility>
+#include <exception>
+#include <optional>
 
-#include "jbc/core/insn_codec.hpp"
-#include "mjbase/jasm/jvm_jasm_service.hpp"
+#include "jhasm/parser/tokenizer.hpp"
+#include "jhasm/printer/jvm_printer.hpp"
 
 namespace mjbase::decompile::detail {
 namespace {
 
 using jbc::core::ByteView;
-using jbc::core::Op;
-using jbc::core::Shape;
-using jbc::ir::CodeDom;
-using jbc::ir::InsnId;
-using jbc::ir::LabelId;
+using jhasm::parser::Token;
+using jhasm::parser::TokenType;
+using ca::str::Utf16StringRef;
 
-std::string label(ca::i64 pc)
+bool tokenIs(const Token& token, TokenType type, std::u16string_view spelling)
 {
-    return "L" + std::to_string(pc);
+    if (token.type() != type || token.content().length() != spelling.size()) return false;
+    for (ca::usize i = 0; i < spelling.size(); ++i)
+        if (token.content().char_at(i).unit() != spelling[i]) return false;
+    return true;
 }
 
-std::string label(const CodeDom& dom, LabelId id)
+ca::usize lineStart(Utf16StringRef source, const Token& token)
 {
-    auto target = dom.resolveLabel(id);
-    if (target.is_err()) return "<invalid label>";
-    const auto value = target.unwrap();
-    if (value.isEnd()) return "Lend";
-    const auto* insn = dom.peek(value.insn);
-    return insn ? label(insn->srcPc) : "<invalid label>";
+    ca::usize offset = static_cast<ca::usize>(token.range().start());
+    while (offset && (source.char_at(offset - 1).unit() == ' ' ||
+                      source.char_at(offset - 1).unit() == '\t'))
+        --offset;
+    return offset;
 }
 
-void appendOperand(std::string& out, ca::i32 operand)
+// libjhasm exposes a method printer, but no instruction printer. Index its output by
+// its own tokens. Switch operands can contain nested braces, and quoted constants can
+// contain every delimiter and opcode spelling. Only operators change the nesting depth.
+std::vector<ca::usize> instructionOffsets(Utf16StringRef source)
 {
-    out += " " + std::to_string(operand);
-}
-
-template<class Instruction>
-void appendMnemonic(std::string& out, ca::u32 pc, const Instruction& insn)
-{
-    out += label(pc) + ": ";
-    if (insn.wide) out += "wide ";
-    const char* spelling = jbc::core::mnemonicOf(insn.op);
-    if (spelling == nullptr) {
-        out += "opcode " + std::to_string(static_cast<ca::u8>(insn.op));
-        return;
-    }
-    for (char ch : std::string_view(spelling))
-        out += ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
-    switch (jbc::core::shapeOf(insn.op)) {
-    case Shape::Iinc1:
-        appendOperand(out, insn.a);
-        appendOperand(out, insn.b);
-        break;
-    case Shape::Imm1:
-    case Shape::Imm2:
-    case Shape::Local1:
-    case Shape::Atype1:
-        appendOperand(out, insn.a);
-        break;
-    case Shape::CP1:
-    case Shape::CP2:
-    case Shape::CP2Zero2:
-        out += " #" + std::to_string(insn.cp);
-        break;
-    case Shape::CP2Count:
-    case Shape::CP2Dims:
-        out += " #" + std::to_string(insn.cp);
-        appendOperand(out, insn.a);
-        break;
-    default:
-        break;
-    }
-}
-
-void appendSwitchTarget(std::string& out, ca::i64 key, std::string_view target)
-{
-    out += " " + std::to_string(key) + ": ";
-    out += target;
-    out += ',';
-}
-
-void appendDomInstruction(std::string& out, const CodeDom& dom, InsnId id)
-{
-    const auto* insn = dom.peek(id);
-    if (!insn) {
-        out += "<unavailable instruction>\n";
-        return;
-    }
-    appendMnemonic(out, insn->srcPc, *insn);
-    switch (jbc::core::shapeOf(insn->op)) {
-    case Shape::Branch2:
-    case Shape::Branch4:
-        out += " " + label(dom, insn->target);
-        break;
-    case Shape::TableSwitch:
-    case Shape::LookupSwitch: {
-        const bool table = insn->op == Op::TABLESWITCH;
-        const auto count = table ? insn->targets.size()
-                                 : std::min(insn->keys.size(), insn->targets.size());
-        out += " {";
-        for (ca::usize i = 0; i < count; ++i) {
-            const ca::i64 key = table ? static_cast<ca::i64>(insn->a) + static_cast<ca::i64>(i)
-                                      : insn->keys[i];
-            appendSwitchTarget(out, key, label(dom, insn->targets[i]));
+    const auto lexed = jhasm::parser::Tokenizer{}.tokenize({}, source);
+    if (!lexed.is_ok()) return {};
+    const auto& tokens = *lexed.get();
+    bool method = false;
+    ca::usize depth = 0;
+    ca::usize i = 0;
+    for (; i < tokens.size(); ++i) {
+        const auto& token = tokens[i];
+        if (depth == 0 && tokenIs(token, TokenType::Identifier, u".method")) method = true;
+        if (method && depth == 1 && i + 2 < tokens.size() &&
+            tokenIs(token, TokenType::Identifier, u"code") &&
+            tokenIs(tokens[i + 1], TokenType::Operator, u":") &&
+            tokenIs(tokens[i + 2], TokenType::Operator, u"{")) {
+            i += 3;
+            break;
         }
-        out += " default: " + label(dom, insn->target) + " }";
-        break;
+        if (tokenIs(token, TokenType::Operator, u"{")) ++depth;
+        if (tokenIs(token, TokenType::Operator, u"}") && depth) --depth;
     }
-    default:
-        break;
-    }
-    out += '\n';
-}
 
-std::string rawHex(ByteView bytes, std::string_view reason)
-{
-    constexpr std::string_view hex = "0123456789abcdef";
-    std::string out(reason);
-    for (ca::usize i = 0; i < bytes.size(); ++i) {
-        if (i % 16 == 0) out += label(static_cast<ca::i64>(i)) + ":";
-        out += ' ';
-        out += hex[bytes[i] >> 4];
-        out += hex[bytes[i] & 15];
-        if (i % 16 == 15) out += '\n';
-    }
-    return out;
-}
-
-std::string rawDisassembly(ByteView bytes)
-{
-    auto decoded = jbc::core::decodeInsns(bytes);
-    std::string out;
-    if (decoded.is_ok()) {
-        const auto instructions = std::move(decoded).unwrap();
-        for (const auto& insn : instructions) {
-            appendMnemonic(out, insn.pc, insn);
-            const auto target = [&](ca::i32 offset) {
-                return label(static_cast<ca::i64>(insn.pc) + offset);
-            };
-            switch (jbc::core::shapeOf(insn.op)) {
-            case Shape::Branch2:
-            case Shape::Branch4:
-                out += " " + target(insn.t);
-                break;
-            case Shape::TableSwitch:
-                out += " {";
-                for (ca::usize i = 0; i < insn.offs.size(); ++i)
-                    appendSwitchTarget(out, static_cast<ca::i64>(insn.a) + static_cast<ca::i64>(i),
-                                       target(insn.offs[i]));
-                out += " default: " + target(insn.t) + " }";
-                break;
-            case Shape::LookupSwitch:
-                out += " {";
-                for (const auto& entry : insn.cases)
-                    appendSwitchTarget(out, entry.key, target(entry.off));
-                out += " default: " + target(insn.t) + " }";
-                break;
-            default:
-                break;
+    std::vector<ca::usize> offsets;
+    std::optional<ca::usize> sinceLastInstruction;
+    ca::i32 previousLine = -1;
+    depth = 0;
+    for (; i < tokens.size(); ++i) {
+        const auto& token = tokens[i];
+        if (token.range().start() < 0 ||
+            static_cast<ca::usize>(token.range().start()) >= source.length()) return {};
+        const bool close = tokenIs(token, TokenType::Operator, u"}");
+        if (depth == 0 && close) {
+            offsets.push_back(lineStart(source, token));
+            return offsets;
+        }
+        const auto line = token.location().line();
+        if (depth == 0 && line != previousLine && token.type() == TokenType::Identifier) {
+            if (!sinceLastInstruction) sinceLastInstruction = lineStart(source, token);
+            const bool label = i + 1 < tokens.size() &&
+                               tokenIs(tokens[i + 1], TokenType::Operator, u":");
+            if (!label && !tokenIs(token, TokenType::Identifier, u"line")) {
+                offsets.push_back(*sinceLastInstruction);
+                sinceLastInstruction.reset();
             }
-            out += '\n';
         }
-        return out;
+        previousLine = line;
+        if (tokenIs(token, TokenType::Operator, u"{")) ++depth;
+        if (close) --depth;
     }
-
-    return rawHex(bytes, "<undecodable bytecode>\n");
+    return {};
 }
 
-struct RawCode
-{
-    ByteView bytes;
-    bool truncated = false;
-};
-
-RawCode rawCode(jbc::core::ClassFile& file, const jbc::core::MemberInfo& method)
+ByteView originalCode(jbc::core::ClassFile& file, const jbc::core::MemberInfo& method,
+                      bool& truncatedHeader)
 {
     for (const auto& attr : method.attrs) {
         if (!file.cp.utf8Equals(attr.nameCp, "Code")) continue;
-        const auto bytes = file.source().spanOrEmpty(attr.data);
-        jbc::core::Cursor cursor(bytes);
-        if (cursor.skip(4).is_err()) return {bytes, true};
+        const auto contents = file.source().spanOrEmpty(attr.data);
+        jbc::core::Cursor cursor(contents);
+        if (contents.size() < 8) {
+            truncatedHeader = true;
+            return contents;
+        }
+        if (cursor.skip(4).is_err()) return {};
         const auto length = cursor.u32();
-        if (length.is_err()) return {bytes, true};
-        const auto available = std::min<ca::usize>(length.unwrap(), cursor.remaining());
-        return {bytes.subOrEmpty(cursor.pos(), available), length.unwrap() > available};
+        if (length.is_err()) return {};
+        return contents.subOrEmpty(cursor.pos(),
+                                   std::min<ca::usize>(length.unwrap(), cursor.remaining()));
     }
     return {};
+}
+
+std::string unprintedBytes(ByteView code, ca::usize begin, ca::usize end,
+                           std::string_view diagnostic, bool truncatedHeader)
+{
+    std::string out = "libjhasm: ";
+    out += diagnostic;
+    if (begin >= end || end > code.size()) return out;
+    out += truncatedHeader ? "\ntruncated Code attribute [" : "\noriginal Code bytes [";
+    out += std::to_string(begin) + ", " + std::to_string(end) + "):";
+    constexpr std::string_view hex = "0123456789abcdef";
+    for (ca::usize i = begin; i < end; ++i) {
+        out += (i - begin) % 16 == 0 ? '\n' : ' ';
+        out += hex[code[i] >> 4];
+        out += hex[code[i] & 15];
+    }
+    return out;
 }
 
 }   // namespace
@@ -197,7 +132,7 @@ JasmFallback::JasmFallback(const std::vector<ca::u8>& classBytes, jbc::ir::Class
 {
 }
 
-void JasmFallback::loadCanonical()
+void JasmFallback::load()
 {
     if (attempted_) return;
     attempted_ = true;
@@ -207,92 +142,56 @@ void JasmFallback::loadCanonical()
     const auto index = methods[methodIndex_].backingIndex;
     if (index >= file.methods.size()) return;
     const auto& method = file.methods[index];
+    raw_ = originalCode(file, method, truncatedHeader_);
     const auto name = file.nameOf(method);
-    const auto descriptor = file.descOf(method);
+    const auto desc = file.descOf(method);
     for (ca::usize i = 0; i < index; ++i) {
-        const auto& prior = file.methods[i];
-        if (file.nameOf(prior) == name && file.descOf(prior) == descriptor) return;
+        if (file.nameOf(file.methods[i]) == name && file.descOf(file.methods[i]) == desc) {
+            diagnostic_ = ca::str::Utf8String::from_cstr("ambiguous duplicate method declaration");
+            return;
+        }
     }
 
     try {
         using ca::str::Utf8StringRef;
-        auto result = jasm::JvmJasmService{}.disassembleMethod(
-            classBytes_, Utf8StringRef::from_string_view(name),
-            Utf8StringRef::from_string_view(descriptor));
-        if (!result.isOk()) return;
-        canonical_ = result.value->source.to_utf8_string();
-    }
-    catch (...) {
-        return;
-    }
-
-    /// The libjhasm printer emits one instruction per line, including switch operands.
-    /// Labels and line-number directives are kept with the following instruction.
-    const std::string_view source(canonical_);
-    bool inCode = false;
-    ca::usize instructionBegin = 0;
-    for (ca::usize begin = 0; begin < source.size();) {
-        const auto newline = source.find('\n', begin);
-        const auto end = newline == std::string_view::npos ? source.size() : newline + 1;
-        auto line = source.substr(begin, (newline == std::string_view::npos ? end : newline) - begin);
-        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
-        if (!inCode) {
-            if (line == "        code: {") {
-                inCode = true;
-                instructionBegin = end;
-            }
+        auto result = jhasm::printer::JvmPrinter{}.printMethod(
+            classBytes_, Utf8StringRef::from_string_view(name), Utf8StringRef::from_string_view(desc));
+        if (result.is_ok()) {
+            methodJasm_ = std::move(*result.get());
+            offsets_ = instructionOffsets(methodJasm_.ref());
+        } else if (!result.errors().empty()) {
+            diagnostic_ = result.errors().front().message().to_utf8_string();
         }
-        else {
-            if (line == "        }") return;
-            constexpr std::string_view instructionIndent = "            ";
-            if (line.substr(0, instructionIndent.size()) == instructionIndent &&
-                line.size() > instructionIndent.size() &&
-                line.substr(instructionIndent.size(), 5) != "line ") {
-                lines_.push_back({instructionBegin, end});
-                instructionBegin = end;
-            }
-        }
-        begin = end;
+    } catch (const std::exception& error) {
+        diagnostic_ = ca::str::Utf8String::from_cstr(error.what());
     }
-    lines_.clear();
 }
 
-std::string JasmFallback::block(const CodeDom& dom, const std::vector<InsnId>& insns,
+std::string JasmFallback::block(const jbc::ir::CodeDom& dom, const std::vector<jbc::ir::InsnId>& insns,
                                 ca::usize startOrdinal)
 {
-    loadCanonical();
+    load();
     const auto& order = dom.order();
-    if (!insns.empty() && lines_.size() == order.size() &&
-        startOrdinal <= order.size() && insns.size() <= order.size() - startOrdinal &&
-        std::equal(insns.begin(), insns.end(), order.begin() + startOrdinal)) {
-        const auto begin = lines_[startOrdinal].begin;
-        const auto end = lines_[startOrdinal + insns.size() - 1].end;
-        return std::string(std::string_view(canonical_).substr(begin, end - begin));
+    if (insns.empty() || startOrdinal > order.size() || insns.size() > order.size() - startOrdinal ||
+        !std::equal(insns.begin(), insns.end(), order.begin() + startOrdinal))
+        return "instruction range unavailable";
+    const auto after = startOrdinal + insns.size();
+    if (offsets_.size() == order.size() + 1) {
+        const auto blockJasm = methodJasm_.ref().slice(offsets_[startOrdinal], offsets_[after]);
+        return blockJasm.to_utf8_string().to_std_string();
     }
 
-    std::string out;
-    for (const auto id : insns) appendDomInstruction(out, dom, id);
-    return out;
+    const auto* first = dom.peek(insns.front());
+    const auto* next = after < order.size() ? dom.peek(order[after]) : nullptr;
+    return unprintedBytes(raw_, first ? first->srcPc : raw_.size(), next ? next->srcPc : raw_.size(),
+                          std::string_view(diagnostic_), truncatedHeader_);
 }
 
 std::string JasmFallback::wholeMethod()
 {
-    loadCanonical();
-    if (canonical_.byte_length() != 0) return std::string(std::string_view(canonical_));
-    const auto& methods = session_.unit().methods;
-    if (methodIndex_ >= methods.size()) return {};
-    const auto& method = methods[methodIndex_];
-    if (method.code) {
-        const auto& dom = method.code->dom;
-        std::string out;
-        for (const auto id : dom.order()) appendDomInstruction(out, dom, id);
-        return out;
-    }
-    auto& file = session_.backing();
-    if (method.backingIndex >= file.methods.size()) return {};
-    const auto raw = rawCode(file, file.methods[method.backingIndex]);
-    if (raw.truncated) return rawHex(raw.bytes, "<truncated Code attribute>\n");
-    return rawDisassembly(raw.bytes);
+    load();
+    if (!methodJasm_.empty()) return methodJasm_.to_utf8_string().to_std_string();
+    return unprintedBytes(raw_, 0, raw_.size(), std::string_view(diagnostic_), truncatedHeader_);
 }
 
 void appendFailedBlock(std::string& out, std::string_view indent, std::string_view jasm)

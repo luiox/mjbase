@@ -28,7 +28,7 @@ Some cases need a JDK and `GTEST_SKIP` when one is missing. Artifacts land in th
 
 ### Java decompiler
 
-Include `mjbase/decompile/java.hpp` and call `mjbase::decompile::decompile(classBytes)` to recover Java source from one JVM classfile. The result contains UTF-8 source and a count of blocks that were retained as Jasm. An unreadable class returns `DecompileError::InvalidClass`.
+Include `mjbase/decompile/java.hpp` and call `mjbase::decompile::decompile(classBytes)` to recover Java source from one JVM classfile. The result contains UTF-8 source and a count of failed blocks. An unreadable class returns `DecompileError::InvalidClass`.
 
 ```sh
 xmake build mjbase-decompile
@@ -37,7 +37,9 @@ xmake run mjbase-decompile Example.class -o Example.java
 
 The CLI writes source to stdout when `-o` is omitted. A partial result keeps its source and reports the failed block count on stderr.
 
-The output uses JVM local slots, an operand stack and a Java `while`/`switch` dispatcher. Exception handlers run in classfile order. Each block that cannot be translated is preserved in a `/* FAILED: … */` comment and execution stops if it reaches that block. Output is intended for inspection and recompiles for supported source shapes. Classfile-only declarations, unfamiliar bootstrap methods and monitor instructions may require manual reconstruction.
+The decompiler uses verifier frames to recover typed Java locals, expressions and values carried across branches. It renders reducible control flow as Java conditionals, loops and switches. Irreducible edges can use a PC dispatcher over the recovered statements. A single protected range with a terminal handler can become a Java try/catch. More complex exception tables route exceptions in classfile order. Methods that cannot be lifted still get a block-by-block translation using JVM slots.
+
+An unsupported block is marked with `/* FAILED: … */`. Its instructions come from libjhasm's method printer. If libjhasm cannot print the method or its instructions cannot be mapped to the block, the comment identifies the failure and includes the available original Code bytes. Reaching a failed block terminates that path. Unfamiliar bootstrap methods, monitor instructions and classfile-only declarations can require manual reconstruction.
 
 ## Repository layout
 

@@ -7,10 +7,15 @@
 #include <string_view>
 #include <unordered_set>
 
+#include "mjbase/analysis/lvt_display_policy.hpp"
+
 #include "jbc/ir/code_editor.hpp"
 
 #include "jvm_internal.hpp"
 #include "jvm_jasm.hpp"
+#include "jvm_nested_names.hpp"
+#include "jvm_source_expression.hpp"
+#include "source_control.hpp"
 
 namespace mjbase::decompile {
 namespace {
@@ -61,6 +66,66 @@ void access(std::string& out, ca::u32 flags)
 bool wide(std::string_view descriptor)
 {
     return descriptor == "J" || descriptor == "D";
+}
+
+/// MethodParameters takes precedence over entry-live local variable records.
+std::vector<std::string> parameterNames(ClassSession& session, const jbc::ir::MethodUnit& method,
+                                        const jbc::type::MethodDesc& signature,
+                                        const std::unordered_set<std::string_view>& qualifiers)
+{
+    auto& file = session.backing();
+    std::vector<std::string_view> declared(signature.params.size());
+    std::vector<std::string> names;
+    if (!declared.empty() && method.backingIndex < file.methods.size()) {
+        auto& member = file.methods[method.backingIndex];
+        jbc::core::CodeAttr* code = nullptr;
+        for (auto& attribute : member.attrs) {
+            const auto name = file.utf8(attribute.nameCp);
+            if (name != "MethodParameters" && name != "Code") continue;
+            auto body = file.decodeAttr(attribute);
+            if (body.is_err()) continue;
+            if (name == "Code") {
+                if (body.unwrap()->kind() == jbc::core::AttrKind::Code)
+                    code = static_cast<jbc::core::CodeAttr*>(body.unwrap());
+            } else {
+                auto* table = ca::core::tag_cast::dyn_cast<jbc::core::MethodParametersAttr>(body.unwrap());
+                if (table && table->rows.size() == declared.size())
+                    for (ca::usize i = 0; i < declared.size(); ++i)
+                        declared[i] = file.utf8(table->rows[i].nameCp);
+            }
+        }
+        if (code) {
+            std::vector<ca::usize> slots;
+            ca::usize slot = (method.access & kStatic) ? 0 : 1;
+            for (const auto& type : signature.params) {
+                slots.push_back(slot);
+                slot += jbc::type::slotWidth(type);
+            }
+            for (auto& attribute : code->attrs) {
+                if (!file.cp.utf8Equals(attribute.nameCp, "LocalVariableTable")) continue;
+                auto body = file.decodeAttr(attribute);
+                if (body.is_err()) continue;
+                auto* table = ca::core::tag_cast::dyn_cast<jbc::core::LocalVariableTableAttr>(body.unwrap());
+                if (!table) continue;
+                for (const auto& row : table->rows) {
+                    if (row.startPc != 0 || !row.length) continue;
+                    const auto found = std::lower_bound(slots.begin(), slots.end(), row.slot);
+                    if (found == slots.end() || *found != row.slot) continue;
+                    const auto i = static_cast<ca::usize>(found - slots.begin());
+                    if (declared[i].empty() && file.utf8(row.descCp) == typeDescriptor(signature.params[i]))
+                        declared[i] = file.utf8(row.nameCp);
+                }
+            }
+        }
+    }
+    std::unordered_set<std::string_view> used;
+    for (auto name : declared) {
+        // JVM names can shadow the generated locals or a package in a qualified static call.
+        if (analysis::lvtNameTrustworthy(name) && name.front() != '$' && javaIdentifier(name) == name
+            && !qualifiers.count(name) && used.insert(name).second) names.emplace_back(name);
+        else names.push_back("$p" + std::to_string(names.size()));
+    }
+    return names;
 }
 
 std::optional<ca::u32> labelPc(const CodeDom& dom, LabelId label, bool allowEnd = false)
@@ -200,13 +265,7 @@ bool isTransfer(Op op)
         (op >= Op::IRETURN && op <= Op::RETURN) || op == Op::ATHROW;
 }
 
-struct Handler
-{
-    ca::u32 start;
-    ca::u32 end;
-    ca::u32 target;
-    std::string_view type;
-};
+using Handler = detail::SourceHandler;
 
 std::optional<std::vector<Handler>> exceptionHandlers(ClassSession& session, const CodeUnit& code)
 {
@@ -268,7 +327,8 @@ void emitHandlers(std::string& out, const std::vector<Handler>& handlers)
 /// bytecode prefix that passes original parameters directly to this or super.
 ca::usize emitConstructorPrefix(std::string& out, ClassSession& session, const CodeDom& dom,
                                const CodeEditor::Block& block,
-                               const jbc::type::MethodDesc& declaration)
+                               const jbc::type::MethodDesc& declaration,
+                               const std::vector<std::string>& names)
 {
     if (block.insns.empty()) return 0;
     const auto* receiver = dom.peek(block.insns.front());
@@ -306,7 +366,7 @@ ca::usize emitConstructorPrefix(std::string& out, ClassSession& session, const C
                 const auto expected = typeDescriptor(signature.params[arg]);
                 if (found->descriptor != expected) return 0;
                 if (arg) call += ", ";
-                call += "$p" + std::to_string(found - parameters.begin());
+                call += names[found - parameters.begin()];
             }
             line(out, kBodyIndent, call + ");");
             return i + 1;
@@ -323,7 +383,7 @@ ca::usize emitConstructorPrefix(std::string& out, ClassSession& session, const C
 }
 
 void emitSlots(std::string& out, const CodeUnit& code, const jbc::type::MethodDesc& descriptor,
-               bool receiver, ca::u32 entry)
+               bool receiver, ca::u32 entry, const std::vector<std::string>& names)
 {
     line(out, kBodyIndent, "java.lang.Object[] $locals = new java.lang.Object["
           + std::to_string(code.maxLocals) + "];");
@@ -339,7 +399,7 @@ void emitSlots(std::string& out, const CodeUnit& code, const jbc::type::MethodDe
     for (ca::usize i = 0; i < descriptor.params.size(); ++i) {
         const auto type = typeDescriptor(descriptor.params[i]);
         line(out, kBodyIndent, "$locals[" + std::to_string(slot) + "] = "
-            + detail::slotValue("$p" + std::to_string(i), type) + ";");
+            + detail::slotValue(names[i], type) + ";");
         slot += wide(type) ? 2 : 1;
     }
 }
@@ -382,9 +442,139 @@ void emitWholeFailure(std::string& out, detail::JasmFallback& fallback, bool ini
         line(out, kBodyIndent, "throw new java.lang.UnsupportedOperationException(\"JVM method\");");
 }
 
+/// Recover the javac layout with one terminal catch handler. The prefix and
+/// protected range only fall through at their original boundaries. In particular
+/// a value computed before end_pc is saved *inside* the try when returned after it.
+bool emitProtectedSource(std::string& out, const std::vector<detail::SourceBlock>& blocks,
+                         const Handler& handler, bool& usesRaise)
+{
+    using Block = detail::SourceBlock;
+    const auto indexOf = [&](ca::u32 pc) {
+        return static_cast<ca::usize>(std::lower_bound(blocks.begin(), blocks.end(), pc,
+            [](const Block& block, ca::u32 value) { return block.pc < value; }) - blocks.begin());
+    };
+    const auto start = indexOf(handler.start);
+    const auto end = indexOf(handler.end);
+    const auto target = indexOf(handler.target);
+    if (start >= end || end > target || target >= blocks.size() ||
+        blocks[start].pc != handler.start || blocks[end].pc != handler.end ||
+        blocks[target].pc != handler.target) return false;
+
+    auto linear = [&](ca::usize first, ca::usize limit, std::string_view indent) {
+        for (ca::usize i = first; i < limit; ++i) {
+            const auto& block = blocks[i];
+            const bool terminal = block.exit == Block::Exit::Terminal;
+            if (terminal ? i + 1 != limit :
+                (block.exit != Block::Exit::Jump || i + 1 >= blocks.size() ||
+                 block.target != blocks[i + 1].pc)) return false;
+            for (const auto& statement : block.statements) line(out, indent, statement);
+        }
+        return true;
+    };
+
+    if ((start && blocks[start - 1].exit == Block::Exit::Terminal) ||
+        (end < target && blocks[end - 1].exit == Block::Exit::Terminal) ||
+        blocks[target - 1].exit != Block::Exit::Terminal) return false;
+
+    if (!linear(0, start, kBodyIndent)) return false;
+    line(out, kBodyIndent, "try {");
+    if (!linear(start, end, "            ")) return false;
+
+    // A classfile may catch a checked exception from code whose Java declarations
+    // do not mention it. A Throwable catch with a filter remains valid Java.
+    const bool unfiltered = handler.type.empty() || handler.type == "java/lang/Throwable";
+    const bool runtime = handler.type == "java/lang/RuntimeException" ||
+                         handler.type == "java/lang/ArithmeticException" ||
+                         handler.type == "java/lang/NullPointerException" ||
+                         handler.type == "java/lang/IllegalArgumentException" ||
+                         handler.type == "java/lang/IndexOutOfBoundsException" ||
+                         handler.type == "java/lang/Error";
+    const auto catchType = runtime ? javaClass(handler.type) : std::string("java.lang.Throwable");
+    line(out, kBodyIndent, "} catch (" + catchType + " $caught) {");
+    if (!runtime && !unfiltered) {
+        line(out, "            ", "if (!($caught instanceof " + javaClass(handler.type) +
+             ")) throw $mj$raise($caught);");
+        usesRaise = true;
+    }
+    std::vector<Block> catchBody(blocks.begin() + target, blocks.end());
+    if (!detail::renderStructured(catchBody, out, "            ")) return false;
+    line(out, kBodyIndent, "}");
+    return linear(end, target, kBodyIndent);
+}
+
+/// Returns whether the emitted source needs the unchecked rethrow helper.
+/// A missing result selects block recovery for this method.
+std::optional<bool> emitSourceBody(std::string& out, ClassSession& session, ca::usize methodIndex,
+                                   const CodeUnit& code, const std::vector<CodeEditor::Block>& blocks,
+                                   const std::vector<Handler>& handlers, ca::usize prefix,
+                                   const std::vector<std::string>& names, bool initializer,
+                                   detail::JasmFallback& fallback, ca::usize& failed,
+                                   std::string_view returnType)
+{
+    if (initializer && !handlers.empty()) return std::nullopt;
+    auto method = detail::translateSource(session, methodIndex, code, blocks, prefix, names);
+    if (!method || method->blocks.empty()) return std::nullopt;
+    if (!method->failedBlocks.empty()) {
+        // Throwing a synthetic failure inside an original protected range would
+        // let the bytecode's handler intercept it. The dispatcher exits first.
+        if (initializer) return std::nullopt;
+        ca::usize ordinal = 0;
+        auto missing = method->failedBlocks.begin();
+        for (ca::usize i = 0; i < blocks.size() && missing != method->failedBlocks.end(); ++i) {
+            if (i == *missing) {
+                // A valid block can exceed the typed lifter's capabilities while
+                // the slot-based path can still translate it. Preserve that code.
+                std::optional<ca::u32> next;
+                if (i + 1 < blocks.size()) next = method->blocks[i + 1].pc;
+                std::string probe;
+                if (emitBlock(probe, session, code, blocks[i], next, i == 0 ? prefix : 0,
+                              returnType, false)) return std::nullopt;
+                std::string comment;
+                detail::appendFailedBlock(comment, {}, fallback.block(code.dom, blocks[i].insns, ordinal));
+                if (!comment.empty() && comment.back() == '\n') comment.pop_back();
+                const auto exit = handlers.empty()
+                    ? "throw new java.lang.UnsupportedOperationException(\"JVM block " +
+                      std::to_string(method->blocks[i].pc) + "\");"
+                    : std::string("break $dispatch;");
+                method->blocks[i].statements = {std::move(comment), exit};
+                ++missing;
+            }
+            ordinal += blocks[i].insns.size();
+        }
+    }
+    if (initializer) {
+        // In Java an initializer has implicit completion and cannot return.
+        if (method->blocks.size() != 1 || method->blocks[0].statements.empty() ||
+            method->blocks[0].statements.back() != "return;") return std::nullopt;
+        method->blocks[0].statements.pop_back();
+    }
+
+    std::string source;
+    bool usesRaise = false;
+    if (!handlers.empty()) {
+        if (!method->failedBlocks.empty() || handlers.size() != 1 ||
+            !emitProtectedSource(source, method->blocks, handlers.front(), usesRaise)) {
+            source.clear();
+            if (!detail::renderDispatched(method->blocks, source, kBodyIndent, handlers))
+                return std::nullopt;
+            if (!method->failedBlocks.empty())
+                line(source, kBodyIndent, "throw new java.lang.UnsupportedOperationException(\"JVM block \" + $pc);");
+            usesRaise = true;
+        }
+    } else if (!detail::renderStructured(method->blocks, source, kBodyIndent) &&
+               !detail::renderDispatched(method->blocks, source, kBodyIndent)) {
+        return std::nullopt;
+    }
+    if (!method->constructorCall.empty()) line(out, kBodyIndent, method->constructorCall);
+    for (const auto& declaration : method->declarations) line(out, kBodyIndent, declaration);
+    out += source;
+    failed += method->failedBlocks.size();
+    return usesRaise || source.find("$mj$raise(") != std::string::npos;
+}
+
 bool emitCode(std::string& out, ClassSession& session, const std::vector<ca::u8>& bytes,
               ca::usize index, const jbc::type::MethodDesc& descriptor, bool constructor,
-              bool initializer, ca::usize& failed)
+              bool initializer, ca::usize& failed, const std::vector<std::string>& names)
 {
     detail::JasmFallback fallback(bytes, session, index);
     auto promoted = jbc::ir::promoteMethod(session, index);
@@ -406,9 +596,14 @@ bool emitCode(std::string& out, ClassSession& session, const std::vector<ca::u8>
 
     const auto returnType = descriptor.ret_void ? std::string("V") : typeDescriptor(descriptor.ret);
     const auto priorFailures = failed;
-    const auto prefix = constructor && handlers->empty()
-        ? emitConstructorPrefix(out, session, code.dom, blocks.front(), descriptor) : 0;
-    emitSlots(out, code, descriptor, receiver, code.dom.peek(blocks.front().entry)->srcPc);
+    const auto entry = code.dom.peek(blocks.front().entry)->srcPc;
+    const bool entryProtected = std::any_of(handlers->begin(), handlers->end(),
+        [entry](const Handler& handler) { return entry >= handler.start && entry < handler.end; });
+    const auto prefix = constructor && !entryProtected
+        ? emitConstructorPrefix(out, session, code.dom, blocks.front(), descriptor, names) : 0;
+    if (auto source = emitSourceBody(out, session, index, code, blocks, *handlers, prefix,
+                                     names, initializer, fallback, failed, returnType)) return *source;
+    emitSlots(out, code, descriptor, receiver, entry, names);
 
     std::string cases;
     ca::usize ordinal = 0;
@@ -542,7 +737,8 @@ void emitThrows(std::string& out, ClassSession& session, const jbc::ir::MethodUn
 }
 
 bool emitMethod(std::string& out, ClassSession& session, const std::vector<ca::u8>& bytes,
-                ca::usize index, std::string_view shortName, bool isInterface, ca::usize& failed)
+                ca::usize index, std::string_view shortName, bool isInterface, ca::usize& failed,
+                const std::unordered_set<std::string_view>& qualifiers)
 {
     const auto& unit = session.unit();
     const auto& method = unit.methods[index];
@@ -564,6 +760,7 @@ bool emitMethod(std::string& out, ClassSession& session, const std::vector<ca::u
         return false;
     }
     const auto descriptor = std::move(parsed).unwrap();
+    const auto names = parameterNames(session, method, descriptor, qualifiers);
 
     out += '\n';
     out += kMemberIndent;
@@ -585,7 +782,7 @@ bool emitMethod(std::string& out, ClassSession& session, const std::vector<ca::u
         out += '(';
         for (ca::usize param = 0; param < descriptor.params.size(); ++param) {
             if (param) out += ", ";
-            out += javaType(typeDescriptor(descriptor.params[param])) + " $p" + std::to_string(param);
+            out += javaType(typeDescriptor(descriptor.params[param])) + " " + names[param];
         }
         out += ')';
         emitThrows(out, session, method);
@@ -597,7 +794,7 @@ bool emitMethod(std::string& out, ClassSession& session, const std::vector<ca::u
 
     out += " {\n";
     const auto result = emitCode(out, session, bytes, index, descriptor, constructor,
-                                 initializer && !isInterface, failed);
+                                 initializer && !isInterface, failed, names);
     line(out, kMemberIndent, "}");
     return result;
 }
@@ -638,9 +835,16 @@ ca::core::Result<JavaSource, DecompileError> decompile(const std::vector<ca::u8>
     for (const auto& field : unit.fields) emitField(out, *session, field, isInterface);
 
     ca::usize failed = 0;
+    std::unordered_set<std::string_view> qualifiers{"java"};
+    auto& file = session->backing();
+    for (ca::u32 i = 1; i < file.cp.size(); ++i) {
+        if (file.cp.tagOf(i) != jbc::core::CpTag::Class) continue;
+        const auto className = file.className(i);
+        qualifiers.insert(className.substr(0, className.find('/')));
+    }
     bool needsThrowHelper = false;
     for (ca::usize i = 0; i < unit.methods.size(); ++i) {
-        if (emitMethod(out, *session, classBytes, i, shortName, isInterface, failed))
+        if (emitMethod(out, *session, classBytes, i, shortName, isInterface, failed, qualifiers))
             needsThrowHelper = true;
     }
     if (needsThrowHelper) {
@@ -650,6 +854,7 @@ ca::core::Result<JavaSource, DecompileError> decompile(const std::vector<ca::u8>
         out += "        throw (E) exception;\n    }\n";
     }
     out += "}\n";
+    detail::qualifyMemberClasses(out, file);
     return ca::core::Ok(JavaSource{
         ca::str::Utf8String::from_data_unchecked(reinterpret_cast<const ca::u8*>(out.data()), out.size()),
         failed});

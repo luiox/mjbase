@@ -54,10 +54,6 @@ std::vector<std::string> dynamicArguments(const jbc::type::MethodDesc& signature
     ca::u32 slot = 0;
     for (const auto& type : signature.params) {
         auto descriptor = typeDescriptor(type);
-        // String conversion of an array or another reference uses Object semantics.
-        // It must not select StringBuilder.append(char[]) or append(CharSequence).
-        if (descriptor != "Ljava/lang/String;" && (descriptor[0] == '[' || descriptor[0] == 'L'))
-            descriptor = "Ljava/lang/Object;";
         const auto stack = "$stack[$sp + " + std::to_string(slot) + "]";
         args.push_back(javaValue(stack, descriptor));
         slot += jbc::type::slotWidth(type);
@@ -93,7 +89,8 @@ bool appendRecipe(std::string& expression, std::u16string_view recipe,
 
 }   // namespace
 
-bool emitStringConcat(ClassSession& session, const Insn& in, std::string& out, std::string_view indent)
+std::string stringConcatExpression(ClassSession& session, const Insn& in,
+                                   const std::vector<std::string>& arguments)
 {
     using asm_classpath::BootstrapFamily;
     using asm_classpath::HandleDispatch;
@@ -102,7 +99,7 @@ bool emitStringConcat(ClassSession& session, const Insn& in, std::string& out, s
     asm_classpath::IndyResolution indy;
     if (!asm_classpath::resolveIndyInsn(session, in, indy) ||
         indy.family != BootstrapFamily::StringConcatFactory || indy.name.empty() ||
-        indy.bootstrap.dispatch() != HandleDispatch::Static || indy.bootstrap.isInterface) return false;
+        indy.bootstrap.dispatch() != HandleDispatch::Static || indy.bootstrap.isInterface) return {};
 
     constexpr std::string_view plainType = "(Ljava/lang/invoke/MethodHandles$Lookup;"
         "Ljava/lang/String;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;";
@@ -112,55 +109,75 @@ bool emitStringConcat(ClassSession& session, const Insn& in, std::string& out, s
     const bool plain = indy.bootstrap.name == "makeConcat" && indy.bootstrap.desc == plainType;
     const bool withRecipe = indy.bootstrap.name == "makeConcatWithConstants"
         && indy.bootstrap.desc == recipeType;
-    if (!plain && !withRecipe) return false;
+    if (!plain && !withRecipe) return {};
 
     auto parsed = jbc::type::parseMethodDescriptor(indy.desc);
-    if (parsed.is_err()) return false;
+    if (parsed.is_err()) return {};
     const auto signature = std::move(parsed).unwrap();
     const auto words = jbc::type::paramSlotCount(signature);
-    if (signature.ret_void || typeDescriptor(signature.ret) != "Ljava/lang/String;" || words > 200)
-        return false;
+    if (signature.ret_void || typeDescriptor(signature.ret) != "Ljava/lang/String;" || words > 200
+        || signature.params.size() != arguments.size())
+        return {};
 
     auto& file = session.backing();
     const auto& cp = file.cp;
     auto* slot = file.findClassAttr("BootstrapMethods");
-    if (!slot) return false;
+    if (!slot) return {};
     auto decoded = file.decodeAttr(*slot);
-    if (decoded.is_err()) return false;
+    if (decoded.is_err()) return {};
     const auto* table = ca::core::tag_cast::dyn_cast<BootstrapMethodsAttr>(decoded.unwrap());
     const auto bootstrapIndex = cp.at(in.cp).a;
-    if (!table || bootstrapIndex >= table->entries.size()) return false;
+    if (!table || bootstrapIndex >= table->entries.size()) return {};
 
     const auto& staticArgs = table->entries[bootstrapIndex].args;
-    const auto dynamic = dynamicArguments(signature);
+    auto dynamic = arguments;
+    for (ca::usize i = 0; i < dynamic.size(); ++i) {
+        const auto type = typeDescriptor(signature.params[i]);
+        // String conversion must use Object.toString even for char[] and CharSequence.
+        if (type != "Ljava/lang/String;" && (type.front() == '[' || type.front() == 'L'))
+            dynamic[i] = "(java.lang.Object)(" + dynamic[i] + ")";
+    }
     std::string expression = "new java.lang.StringBuilder()";
     if (plain) {
-        if (!staticArgs.empty()) return false;
+        if (!staticArgs.empty()) return {};
         for (const auto& argument : dynamic) append(expression, argument);
     } else {
-        if (staticArgs.empty() || !cp.valid(staticArgs.front())) return false;
+        if (staticArgs.empty() || !cp.valid(staticArgs.front())) return {};
         const auto& recipe = cp.at(staticArgs.front());
         if (recipe.tag != CpTag::String || !cp.valid(recipe.a) || cp.at(recipe.a).tag != CpTag::Utf8)
-            return false;
+            return {};
         auto text = jstr::mutf8_to_utf16(jstr::MUtf8StringRef(cp.utf8Of(recipe.a)));
-        if (text.is_err()) return false;
+        if (text.is_err()) return {};
 
         std::vector<std::string> constants;
         constants.reserve(staticArgs.size() - 1);
         for (ca::usize i = 1; i < staticArgs.size(); ++i) {
             auto value = staticArgument(session, staticArgs[i]);
-            if (value.empty()) return false;
+            if (value.empty()) return {};
             constants.push_back(std::move(value));
         }
-        if (!appendRecipe(expression, text.unwrap(), dynamic, constants)) return false;
+        if (!appendRecipe(expression, text.unwrap(), dynamic, constants)) return {};
     }
 
+    return expression + ".toString()";
+}
+
+bool emitStringConcat(ClassSession& session, const Insn& in, std::string& out, std::string_view indent)
+{
+    ClassSession::MemberSem site;
+    if (!session.memberOf(in, site)) return false;
+    auto parsed = jbc::type::parseMethodDescriptor(site.desc);
+    if (parsed.is_err()) return false;
+    const auto signature = std::move(parsed).unwrap();
+    const auto expression = stringConcatExpression(session, in, dynamicArguments(signature));
+    if (expression.empty()) return false;
+    const auto words = jbc::type::paramSlotCount(signature);
     if (words != 0) {
         out.append(indent);
         out += "$sp -= " + std::to_string(words) + ";\n";
     }
     out.append(indent);
-    out += "$stack[$sp] = " + expression + ".toString();\n";
+    out += "$stack[$sp] = " + expression + ";\n";
     out.append(indent);
     out += "$sp += 1;\n";
     return true;
