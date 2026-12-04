@@ -977,6 +977,83 @@ TEST(MjAsmRemapperTest, rewritesClassDescriptorsAndCallSites)
     EXPECT_EQ("[[LNewType;", classTextOf(back->backing(), multiInsn->cp));
 }
 
+/// invokestatic / invokespecial 引接口方法（接口的静态 / 私有方法）：引用条目是
+/// InterfaceMethodref，改写后形态不变。按操作码定成 Methodref 的话运行期解析会抛
+/// IncompatibleClassChangeError（JVMS 5.4.3.3），往返也回不到原样
+TEST(MjAsmRemapperTest, keepsInterfaceMethodrefBehindStaticAndSpecialCalls)
+{
+    ClassBytesBuilder b("OldCaller");
+    test::MethodSpec use;
+    use.access    = 0x0009;
+    use.name      = "use";
+    use.desc      = "()V";
+    use.maxStack  = 1;
+    use.maxLocals = 0;
+    use.emit      = [](test::CodeEmit& e) {
+        e.op(jbc::core::Op::INVOKESTATIC);
+        e.u16(e.ifaceMethodRef("OldIface", "oldStatic", "()V"));
+        e.op(jbc::core::Op::INVOKESPECIAL);
+        e.u16(e.ifaceMethodRef("OldIface", "oldPrivate", "()V"));
+        e.invoke(jbc::core::Op::INVOKESTATIC, "OldOwner", "oldMethod", "()V");
+        e.op(jbc::core::Op::RETURN);
+    };
+    const Bytes bytes = b.assemble({use});
+
+    MemberRemapPlan plan;
+    plan.mapClass("OldIface", "NewIface");
+    plan.mapClass("OldOwner", "NewOwner");
+    plan.mapMethod("OldIface", "oldStatic", "()V", "NewIface", "newStatic", "()V");
+    plan.mapMethod("OldIface", "oldPrivate", "()V", "NewIface", "newPrivate", "()V");
+    plan.mapMethod("OldOwner", "oldMethod", "()V", "NewOwner", "newMethod", "()V");
+
+    auto session = openSession(bytes);
+    ASSERT_TRUE(session);
+    // 夹具自检：前两处的引用条目是 InterfaceMethodref（tag 11），第三处是 Methodref
+    for (ca::usize pos = 0; pos < 3; ++pos) {
+        const jbc::ir::Insn* insn = insnAt(*session, "use", pos);
+        ASSERT_NE(insn, nullptr) << pos;
+        ASSERT_TRUE(session->backing().cp.valid(insn->cp)) << pos;
+        EXPECT_EQ(static_cast<int>(session->backing().cp.tagOf(insn->cp)), pos == 2 ? 10 : 11)
+            << pos;
+    }
+    auto cf = applyAndReparse(*session, plan, RemapPolicy::bytecodeOnly());
+    ASSERT_TRUE(cf);
+
+    auto out = writeClassOf(*session);
+    ASSERT_FALSE(out.empty());
+    auto back = openSession(out);
+    ASSERT_TRUE(back);
+
+    struct Call
+    {
+        ca::usize          pos;
+        jbc::core::Op      op;
+        jbc::core::CpTag   tag;
+        std::string_view   owner;
+        std::string_view   name;
+    };
+    const Call calls[] = {
+        {0, jbc::core::Op::INVOKESTATIC, jbc::core::CpTag::InterfaceMethodref, "NewIface",
+         "newStatic"},
+        {1, jbc::core::Op::INVOKESPECIAL, jbc::core::CpTag::InterfaceMethodref, "NewIface",
+         "newPrivate"},
+        // 类方法：Methodref 改写后还是 Methodref
+        {2, jbc::core::Op::INVOKESTATIC, jbc::core::CpTag::Methodref, "NewOwner", "newMethod"},
+    };
+    for (const Call& call : calls) {
+        const jbc::ir::Insn* insn = insnAt(*back, "use", call.pos);
+        ASSERT_NE(insn, nullptr) << call.pos;
+        EXPECT_EQ(insn->op, call.op) << call.pos;
+        ASSERT_TRUE(back->backing().cp.valid(insn->cp)) << call.pos;
+        EXPECT_EQ(back->backing().cp.tagOf(insn->cp), call.tag) << call.pos;
+        const MemberRefText target = memberRefOf(back->backing(), insn->cp);
+        ASSERT_TRUE(target.ok) << call.pos;
+        EXPECT_EQ(call.owner, target.owner) << call.pos;
+        EXPECT_EQ(call.name, target.name) << call.pos;
+        EXPECT_EQ("()V", target.desc) << call.pos;
+    }
+}
+
 // 旧例 2：mapsDescriptorsWithoutApplyingClassTree
 TEST(MjAsmRemapperTest, mapsDescriptorsWithoutApplyingClassTree)
 {

@@ -913,11 +913,18 @@ bool remapMethodInsn(const RemapCtx& ctx, Insn& in)
         newDesc  = ctx.plan.mapMethodDescriptor(desc);
     }
     if (newOwner == owner && newName == name && newDesc == desc) return false;
-    const auto kind = in.op == Op::INVOKEINTERFACE
-                          ? ClassSession::MemberSem::Kind::InterfaceMethod
-                          : ClassSession::MemberSem::Kind::Method;
-    return ctx.session.setMember(in, kind, utf8ToCp(newOwner), utf8ToCp(newName),
-                                 utf8ToCp(newDesc));
+    // 引用条目的形态跟原条目走，不按操作码定：invokestatic / invokespecial 也可以
+    // 调接口方法（接口的静态 / 私有方法），条目本是 InterfaceMethodref。按操作码改成
+    // Methodref 后运行期走的是方法解析，属主是接口直接抛 IncompatibleClass-
+    // ChangeError（JVMS 5.4.3.3），往返也回不到原样。libjbc 的 memberOf 给的 kind
+    // 同样按操作码定，不能拿来判，这里读条目自己的 tag
+    const ConstantPool& cp          = ctx.cf.cp;
+    const bool         isInterface  = cp.valid(in.cp) && cp.tagOf(in.cp) == CpTag::InterfaceMethodref;
+    return ctx.session.setMember(
+        in,
+        isInterface ? ClassSession::MemberSem::Kind::InterfaceMethod
+                    : ClassSession::MemberSem::Kind::Method,
+        utf8ToCp(newOwner), utf8ToCp(newName), utf8ToCp(newDesc));
 }
 
 /// @brief invokedynamic：描述符/合成方法名 + BSM 链。
