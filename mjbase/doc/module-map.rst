@@ -118,7 +118,7 @@ mjbase 模块地图
    * - project
      - ✅
      - project
-     - analysis_project（schema v1/v2 登记解析）+ project_store（事务/锁/恢复/section 引擎）；新设计部分：edit_ledger / edit_ledger_store（编辑台账行模型与存储）+ analysis_cache（xref/decompile 缓存 section 落盘），设计见 :ref:`schema-v2`、:ref:`container-cache`
+     - analysis_project（登记文件解析）+ project_store（bundle 存储引擎：布局、清单与事务、section 读写、恢复、单写者锁，实现按职责分在 project_store/ 目录）+ edit_ledger / edit_ledger_store（编辑台账行模型与存储）+ analysis_cache（xref/decompile 缓存 section 落盘），设计见 :ref:`schema-v2`、:ref:`container-cache`
      - 契约值原封（schema/kind 串/sha256 形状/engine 自述串/锁语义）；平台分支照搬；analysis_db 与出口遮蔽面见第九批
 
 第三批（叶子与 CLI/JASM 面）
