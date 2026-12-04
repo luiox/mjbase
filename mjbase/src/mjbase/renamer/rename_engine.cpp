@@ -789,7 +789,7 @@ RenamerRunResult RenamerEngine::run(mjbase::model::ResourceContainer&   containe
     // ── 7. 构造 RenamePlan + NameChangeRecord ──
     std::set<ca::usize> acceptedProposals;
     // 成员改名的 owner 若无类名映射，补恒等类行：Tiny-V2 等类嵌套格式的导出以
-    // 类行为挂载点，缺行会静默丢成员映射（往返恒等验收基准）。
+    // 类行为挂载点，缺行会静默丢成员映射。
     const auto ensureOwnerRow = [&result](const std::string& owner) {
         if (result.record.mapping().getClassMapping(utf8Ref(owner)) == nullptr) {
             result.record.mappingMut().addClass(utf8Ref(owner), utf8Ref(owner));
@@ -859,8 +859,8 @@ RenamerRunResult RenamerEngine::run(mjbase::model::ResourceContainer&   containe
 
         // 字段继承别名（plan-only，不入 record/导出）：javac 可能以子类为 owner
         // 发出继承字段的 field 指令（getfield B.f，f 实际声明于超类 A），而
-        // 应用面只按精确 (owner,name,desc) 查规则。rename_core 同款口径
-        // 补齐：子类 B 沿 super 链解析出的声明 owner 恰为本字段 owner 时，逐子类
+        // 应用面只按精确 (owner,name,desc) 查规则。补齐口径：
+        // 子类 B 沿 super 链解析出的声明 owner 恰为本字段 owner 时，逐子类
         // 补 (B, oldName, desc) → 新名别名规则。SRG/mapping 记录仍只含声明处一条。
         const ClassKey ownerKey = context->hierarchy_.findClass(change.owner);
         if (!ownerKey.valid()) continue;
@@ -908,12 +908,12 @@ RenamerRunResult RenamerEngine::run(mjbase::model::ResourceContainer&   containe
 
     // 方法继承别名（plan-only，不入 record/导出）：闭世界子类继承了改名方法但
     // 未自行声明时，其继承引用（invokevirtual B.m，m 实际声明于超类 A）在应用面
-    // 的精确规则查找下会漏改。rename_core 同款口径补齐：
+    // 的精确规则查找下会漏改。补齐口径：
     //   1) C 未声明 (oldName, desc)（声明者由闭包规则覆盖）；
     //   2) C 的继承闭包封闭（不延伸到容器外类）；
     //   3) C 是组内任一成员 owner 的子类型；
     // 满足则补 (C, oldName, desc) → 组新名别名规则。同一 (C, oldName, desc)
-    // 被两组以不同新名称命时歧义——整条放弃（旧核心同口径）。
+    // 被两组以不同新名称命时歧义——整条放弃。
     {
         struct MethodAliasCandidate
         {
@@ -978,7 +978,7 @@ RenamerRunResult RenamerEngine::run(mjbase::model::ResourceContainer&   containe
     // ── 8. plan-only 或应用（应用面复用 asm/remapper 域，见 rename_engine.hpp）──
     if (!options.planOnly) {
         if (result.plan.empty()) {
-            // 空 plan + 非 plan-only：无可应用内容即成功（zero-applied 旧口径；
+            // 空 plan + 非 plan-only：无可应用内容即成功（zero-applied；
             // applyResourceRemapPlan 对空 plan 返回 false，直接调用会被误判失败）。
             result.applied = true;
         }

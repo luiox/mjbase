@@ -66,7 +66,7 @@ std::string quoted(std::string_view value)
 /// 手滑前导零查无此条 → unknown-handle 响亮报错），token 必须逐字节相等。
 ///
 /// 返回条目拷贝（optional 按值）——不得返回指向 findByShadowName 临时 vector
-/// 内部的指针（悬垂 UB，mjt 9e72e9f 实修，本移植自始按值交付）。
+/// 内部的指针（悬垂 UB）。
 std::optional<ShadowAliasEntry> findClassByHandle(const ShadowAliasTable&     table,
                                                   const ca::str::Utf8String&  index,
                                                   const ca::str::Utf8String&  token,
@@ -340,7 +340,7 @@ ShadowSlotResult resolveShadowSlot(const ShadowAliasTable& table,
 
     case ShadowRefForm::Malformed:
         if (table.empty()) {
-            // 引用形状但无表可查：缺 sidecar 硬报错（§6 末行），不静默回落。
+            // 引用形状但无表可查：缺 sidecar 硬报错，不静默回落。
             return failure(ShadowSlotError::MissingSidecar,
                            "reference-shaped input " + quoted(input) +
                                " requires a loaded shadow sidecar, but none is loaded");
@@ -384,7 +384,7 @@ ShadowSlotResult resolveShadowDescriptor(const ShadowAliasTable& table,
             ++cursor;
             const auto nameBegin = cursor;
             while (cursor < input.size() && input[cursor] != ';') {
-                // 泛型签名标记：fail-loud（Sig 属性 v2 另批）。
+                // 泛型签名标记：fail-loud。
                 if (input[cursor] == '<' || input[cursor] == '>') {
                     result = failure(ShadowSlotError::MalformedHandle,
                                      "generic signature marker '" + std::string(1, input[cursor]) +
@@ -723,7 +723,7 @@ ca::str::Utf8String shadowRefHandleOf(const ShadowAliasTable& table, const Shado
     const std::string_view token(entry.token8);
     if (token.size() != 8) return {};
     if (entry.kind == ShadowKind::Class) {
-        // 类影子名必须呈 `Class_<纯数字>` 规范形（§2 文法前缀）；手工名不发句柄。
+        // 类影子名必须呈 `Class_<纯数字>` 规范形（文法前缀）；手工名不发句柄。
         const std::string_view shadow(entry.shadowName);
         if (shadow.size() <= 6 || shadow.compare(0, 6, "Class_") != 0) return {};
         for (std::size_t i = 6; i < shadow.size(); ++i) {
