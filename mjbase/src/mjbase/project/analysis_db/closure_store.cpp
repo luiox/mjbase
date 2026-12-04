@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "mjbase/project/analysis_db/detail/batch.hpp"
+#include "mjbase/project/analysis_db/detail/fingerprint_payload.hpp"
 #include "mjbase/project/analysis_db/detail/sqlite.hpp"
 #include "mjbase/project/analysis_db/detail/schema.hpp"
 
@@ -90,23 +91,6 @@ ca::Result<std::vector<ca::i64>, AnalysisDbError> readClosureMembersPaged(
         members.push_back(sqlite3_column_int64(statement.raw, 0));
     }
     return ca::Ok(std::move(members));
-}
-
-/// @brief 载荷定宽编码：u32/i64 小端逐字节追加（canonical 序列化只需进程内
-///        确定性——载荷不持久化，库里只存哈希）。
-void appendU32Le(std::vector<ca::u8>& out, ca::u32 value)
-{
-    for (int i = 0; i < 4; ++i) {
-        out.push_back(static_cast<ca::u8>((value >> (8 * i)) & 0xFFu));
-    }
-}
-
-void appendI64Le(std::vector<ca::u8>& out, ca::i64 value)
-{
-    const auto bits = static_cast<ca::u64>(value);
-    for (int i = 0; i < 8; ++i) {
-        out.push_back(static_cast<ca::u8>((bits >> (8 * i)) & 0xFFu));
-    }
 }
 
 /// @brief 追加一张表的变更敏感聚合三元组（COUNT/MAX/SUM，空表 COALESCE 0）。
