@@ -45,9 +45,8 @@ struct RenamerOptions
     bool planOnly = true;
     /// 应用面门控（bytecode/reflectionStrings/annotations/signatures/resources），
     /// planOnly=false 时生效。默认 RemapPolicy{} 只改字节码面，类资源 URI 随
-    /// 类改名移动——类 URI 门 = bytecode 口径（与旧栈及 morpher 9507ecf39
-    /// 先例一致；resources 门只管 services/manifest/文本资源面），renamer
-    /// 应用面继承。
+    /// 类改名移动——类 URI 门 = bytecode 口径（resources 门只管
+    /// services/manifest/文本资源面）。
     mjbase::asm_remapper::RemapPolicy policy{};
 };
 
@@ -87,8 +86,8 @@ struct RejectedProposal
 /// @brief 改名审计记录：IntermediateMapping 底座 + source/confidence 溯源 +
 ///        被拒流水。
 ///
-/// 映射底座可经 MappingFormatRegistry 导出（Tiny-V2 往返恒等为验收基准）；
-/// 溯源与被拒流水随记录对象在内存中供审计。别名规则（继承字段/闭世界继承
+/// 映射底座可经 MappingFormatRegistry 导出；溯源与被拒流水随记录对象在内存中
+/// 供审计。别名规则（继承字段/闭世界继承
 /// 方法）只入 plan，不入本记录。
 class NameChangeRecord
 {
