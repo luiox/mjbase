@@ -1,9 +1,9 @@
 // EmptyClassRemoverTest / UnusedClassRemoverTest / UnusedFieldRemoverTest /
 // GlobalUnusedMethodRemoverTest / GlobalUnusedPassContractTest 段（批 A：
 // 未使用成员清理家族，容器级四件）。类与方法夹具一律 jasm 文本装配
-//（JvmJasmService），原 structural_pass_util 手拼载体退役；注解 / 签名 /
+//（JvmJasmService）；注解 / 签名 /
 // Module / ModuleMainClass 等属性面仍经 libjbc DOM 补槽（AttrSlot::makeNew
-// + RawAttr / AnnotationsAttr）后写回——例外②申报面：基类从 jasm 装配
+// + RawAttr / AnnotationsAttr）后写回——例外②：基类从 jasm 装配
 // 出发、构造范围限于该属性本身（属性字节受控且不依赖本地语料）。
 //
 // 与形态差（均已在注释逐用例声明）：
@@ -272,7 +272,7 @@ Bytes buildModuleInfo()
     return writeDom(*cf, "module-info");
 }
 
-// ── 非私有档位 / fail-closed / 悬垂防护夹具（本批新增，新栈策略面）──────────
+// ── 非私有档位 / fail-closed / 悬垂防护夹具（新栈策略面）──────────
 
 /// 档位夹具：private live/dead + package-private/protected/public 四档死成员 +
 /// main 使用 live 侧（dead 全部无引用；字段面 protected 为实例字段、无 clinit
@@ -330,7 +330,7 @@ Bytes buildCallerCalleeClass(bool annotateCaller, bool fieldFace)
 /// factory（App 类可达但不实例化——`<init>` 不经调用边入闭包，必须靠保留面根）。
 Bytes buildConstructorReachClass()
 {
-    // <init> 补 aload 0 + Object.<init> 超调（例外①申报：原字节形无超调，
+    // <init> 补 aload 0 + Object.<init> 超调（例外①：原字节形无超调，
     // <init> 出口的未初始化 this 规则下不可装配；ctor 无条件入根与
     // deadFromCtor 调用边两面同实）。
     const std::string ctor =
@@ -1024,7 +1024,7 @@ TEST(MjPassKeepRuleTest, NonMatchingRuleKeepsBaselineBehavior)
     EXPECT_TRUE(hasMethod(reload(container, "App.class"), "livePrivateMethod", "()V"));
 }
 
-// ── 可见性档位（本批放开面：非私有死成员删除）────────────────────────────────
+// ── 可见性档位（非私有死成员删除）────────────────────────────────
 //
 // 档位语义见 unused_member_remover.hpp 模块头注：NonPublic（默认）候选全部非
 // public 死成员、public 面 fail-closed 保守；PrivateOnly 是旧策略回归档；

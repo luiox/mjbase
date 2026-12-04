@@ -1,7 +1,7 @@
 // UnusedCheckCleaner：requireNonNull 三元组删除 + 静态方法豁免 + 形态守卫。
 //
 // 夹具纪律：类骨架与方法体一律 jasm 文本装配（JvmJasmService）；实例方法
-// 经 `.method public` 形（无 static）走 this 播种，字节级 builder 不再用。
+// 经 `.method public` 形（无 static）走 this 播种。
 #include <gtest/gtest.h>
 
 #include <string>

@@ -4,18 +4,17 @@
 ///              门面拒绝逐条反证、幂等、注册面）。
 ///
 /// 夹具纪律：类骨架与方法体一律 jasm 文本装配（JvmJasmService）；窄常量
-///（bipush/sipush）装配器按自身口径规范化为 LDC——跨类常量 re-intern 面
-/// 随之改由 ldc 载体承担（原 bipush 无 CP 载荷对照随字节级 builder 一并
-/// 退役）。语义断言走「改写 → 重读会话 → 指令序列事实」roundtrip 口径；
-/// 拒绝面以字节逐位保持钉死。行为等价的 JVM 硬验收在
+///（bipush/sipush）装配器按自身口径规范化为 LDC——跨类常量 re-intern 面由
+/// ldc 载体承担。语义断言走「改写 → 重读会话 → 指令序列事实」roundtrip 口径；
+/// 拒绝面以字节逐位保持钉死。行为等价的 JVM 校验在
 /// method_inliner_jvm_test.cpp。
 ///
-/// 纪律例外①申报：分支/switch 落方法末边界的非法形态 jasm 不表达——从装
+/// 纪律例外①：分支/switch 落方法末边界的非法形态 jasm 不表达——从装
 /// 配合法基座出发，经首方法 Code 单点重锚（branchToMethodEnd /
 /// switchDefaultToMethodEnd）产出偏差输入，前后 relaxed validate 自检
 ///（改写前 Ok / 改写后 Fail）对随夹具内置。
 ///
-/// 纪律例外②申报：NestHost/NestMembers 属性 jasm 无指令面——从装配合法
+/// 纪律例外②：NestHost/NestMembers 属性 jasm 无指令面——从装配合法
 /// 骨架出发经 CP/AttrSlot DOM 追加 Raw 槽（withNestHost / withNestMembers）。
 ///
 /// v2 拼接形：非 static 被调统一带接收者 null 守卫（ALOAD fresh 槽 →
@@ -227,7 +226,7 @@ Bytes withNestMembers(Bytes bytes, const std::vector<std::string_view>& members)
 
 /// 纪律例外①载面（分支落方法末边界）：把首方法 Code 里第一条 opcode 分支
 ///（2 字节偏移形，target = opPc + off）单点重锚到 code_length。装配基座
-/// 改写前 expectValidateOk、改写后 expectValidateFail——申报的非法形态
+/// 改写前 expectValidateOk、改写后 expectValidateFail——非法形态
 /// 自检对随夹具内置。
 Bytes branchToMethodEnd(Bytes bytes, ca::u8 op)
 {
@@ -516,7 +515,7 @@ TEST(MjPassMethodInlinerTest, InlinesVirtualPrivateSameClass)
 {
     ResourceContainer container;
     // 单类装配：pv（private 实例）+ run（调用方）——javac 11+ 对同类
-    // private 实例调用发 invokevirtual，探针实测。
+    // private 实例调用发 invokevirtual。
     addClassResource(container, "PV.class", asmDefaultClass("PV",
         {
             {"private", "pv", "(I)I",
@@ -588,7 +587,7 @@ TEST(MjPassMethodInlinerTest, InlinesNestmatePrivateStatic)
                                                     "      imul\n      ireturn\n"}}),
                                   "H"));
     // B：NestHost → H；m(I)I：iload_0; invokestatic A.priv; ireturn
-    //（javac 11+ 跨 nest private static 调用形态，探针实测。）
+    //（javac 11+ 跨 nest private static 调用形态。）
     addClassResource(container, "B.class",
                      withNestHost(asmDefaultClass("B",
                                                   {{"public static", "m", "(I)I",
@@ -683,7 +682,7 @@ TEST(MjPassMethodInlinerTest, InlinesProtectedStaticViaSubclass)
     }
 }
 
-// ── 正例（v2）：private 接口方法经 invokeinterface（javac 17 实测形态）──
+// ── 正例（v2）：private 接口方法经 invokeinterface（javac 17 形态）──
 
 TEST(MjPassMethodInlinerTest, InlinesPrivateInterfaceMethod)
 {
@@ -704,7 +703,7 @@ TEST(MjPassMethodInlinerTest, InlinesPrivateInterfaceMethod)
     ASSERT_FALSE(pa.areAllPreserved());
 
     const auto facts = methodFacts(resourceBytes(container, "PI.class"), "use", "(I)I");
-    // 接口 private 方法不参与分派（探针实测：同签名 public 实现不被命中）→
+    // 接口 private 方法不参与分派（同签名 public 实现不被命中）→
     // 唯一目标；声明者 = 接口自身 = 调用方，免访问面门。
     const std::vector<InsnFact> expect = {
         {Op::ALOAD_0, 0, {}},
@@ -1221,7 +1220,7 @@ TEST(MjPassMethodInlinerTest, RejectsSwitchTargetToMethodEnd)
     // SWE.f(I)I：iload_0; lookupswitch(0 pairs, default→方法末边界); pop;
     // ireturn——switch 随体已放行，末边界目标门仍拒（v1 门不放宽）。
     // 例外①载面：装配合法基座（default 落 Ld）后 default 单点重锚到
-    // code_length；重锚后 pop/ireturn 段与原夹具同为死段。
+    // code_length；重锚后 pop/ireturn 段为死段。
     const Bytes f = switchDefaultToMethodEnd(asmDefaultClass("SWE",
         {
             {"public static", "f", "(I)I",

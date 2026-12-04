@@ -1,9 +1,8 @@
 /// ClassRenamerTest：类改名 + 描述符/调用点同步 + URI 重写 + Multi-Release
-/// 族契约 + 泛型 Signature / type annotation 结构化同步，并补齐独立直接用例
+/// 族契约 + 泛型 Signature / type annotation 结构化同步，另含独立直接用例
 ///（空容器 / 不可解析资源 / 命名确定性）。
 ///
-/// 夹具纪律：类骨架一律 jasm 文本装配（JvmJasmService），原 FixtureBuilder /
-/// ClassBytesBuilder 手拼载体退役。例外②：Signature 与
+/// 夹具纪律：类骨架一律 jasm 文本装配（JvmJasmService）。例外②：Signature 与
 /// RuntimeVisibleTypeAnnotations 属性 jasm 无声明面——从装配合法基座出发经
 /// CP/AttrSlot DOM 挂已解码槽（SignatureAttr / TypeAnnotationsAttr）。
 #include <gtest/gtest.h>
@@ -168,7 +167,7 @@ TEST(MjPassClassRenamerTest, RenamesClassesAndRewritesDescriptorsAndCallSites)
     EXPECT_EQ(target.descOf(*id), "(Lpkg/Class1;)Lpkg/Class1;");
 }
 
-// 补齐直接用例：默认包类（旧名无 '/'）落在 "Class<N>"。
+// 直接用例：默认包类（旧名无 '/'）落在 "Class<N>"。
 TEST(MjPassClassRenamerTest, RenamesDefaultPackageClassesToRootName)
 {
     mjbase::model::ResourceContainer container;
@@ -194,7 +193,7 @@ TEST(MjPassClassRenamerTest, RenamesDefaultPackageClassesToRootName)
     EXPECT_EQ(cf.thisName(), "Class0");
 }
 
-// 补齐直接用例：空容器 / 仅不可解析资源 → all()，容器原样。
+// 直接用例：空容器 / 仅不可解析资源 → all()，容器原样。
 TEST(MjPassClassRenamerTest, KeepsContainerUntouchedWhenNothingLoadable)
 {
     mjbase::model::ResourceContainer container;
@@ -217,10 +216,9 @@ TEST(MjPassClassRenamerTest, KeepsContainerUntouchedWhenNothingLoadable)
 
 // ── Multi-Release 族契约 ────────────────────────────────────────────────────
 //
-// 旧行为（已证实的破坏缺陷，本组用例钉死修复后契约）：装载序只按内名排序，
-// base 与 versions/N 变体内名相同并列；命名计划按内名键控，族内第二次发名
-// 覆盖第一次；写回一律 `新名.class`——族内两份写回同一 URI，旧 URI 双删后一
-// 次 replaceResource 胜出，多版本对坍缩成单条目、另一份静默丢失。
+// 本组用例钉死的契约：base 与 versions/N 变体内名相同，族内共享一个新名（只消耗
+// 一个编号），各成员写回各自的条目路径——多版本对不坍缩成单条目、没有一份丢失；
+// 编号不随容器迭代序漂移。
 
 /// app/Main：call()V 内 INVOKESTATIC app/Api.touch()V（族引用改写面）。
 Bytes buildApiCaller()
@@ -331,7 +329,7 @@ TEST(MjPassClassRenamerTest, RenamesMultiReleaseFamilyWithoutCollapsing)
 TEST(MjPassClassRenamerTest, FamilyRenamingIsInsertionOrderIndependent)
 {
     // 同一逻辑容器两种插入序 → 输出 URI 集与族新名完全一致（排序键 (内名,
-    // URI) 全序，编号不随容器迭代序漂移——旧行为在此非确定）。
+    // URI) 全序，编号不随容器迭代序漂移）。
     const auto runOnce = [] {
         mjbase::model::ResourceContainer container;
         addClassResource(container, "META-INF/versions/11/app/Api.class", buildApiMember());
@@ -396,10 +394,9 @@ TEST(MjPassClassRenamerTest, RenamesVariantOnlyFamilyKeepingVersionShape)
     EXPECT_EQ(cf.thisName(), "app/Class0");
 }
 
-// B8 8.3 收口：泛型 Signature 与 type annotation 的类引用随类映射结构化同步
-//（此前 bytecodeOnly 面滞留旧名）。边界钉死：通配符载荷、'.' 段链（对齐映射
-// 逐段替换；独立新名整链坍缩为扁平新名）、注解 type_index 与 'c' 元素值全部
-// 落新名，非类名字节（类型变量/通配符）原样。
+// 泛型 Signature 与 type annotation 的类引用随类映射结构化同步。边界钉死：通配符
+// 载荷、'.' 段链（对齐映射逐段替换；独立新名整链坍缩为扁平新名）、注解
+// type_index 与 'c' 元素值全部落新名，非类名字节（类型变量/通配符）原样。
 TEST(MjPassClassRenamerTest, RewritesGenericSignatureAndTypeAnnotationReferences)
 {
     // 依赖类：Tool（泛型被引用类）、Tool$Inner（'.' 段链后缀段→独立新名）、

@@ -1,4 +1,4 @@
-/// MethodInliner 在真 JVM 上的硬验收：javac 编译真实样本（v1 跨类 static 纯
+/// MethodInliner 在真 JVM 上的校验：javac 编译真实样本（v1 跨类 static 纯
 /// 函数内联、前向分支体内联、超预算站点放弃；v2 去虚化（final 方法/final
 /// 类/private 不参与分派）、nestmate 跨类 private（invokestatic/invokevirtual
 /// 双形态）、private 接口方法、浅循环体、switch 体）→ pass 改写 → 产物目录
@@ -6,7 +6,7 @@
 /// 改写类过 verifier、行为等价的直接证据；另验壳保留/放弃类字节逐位保持
 /// 与二次运行幂等。JDK 不可用的机器整测跳过。
 ///
-/// JDK 17 javac 口径（探针实测）：同类/跨 nest private 实例方法一律
+/// JDK 17 javac 口径：同类/跨 nest private 实例方法一律
 /// invokevirtual、private static 一律 invokestatic、private 接口实例方法
 /// invokeinterface——v2 去虚化判据覆盖三种形态，断言不随 JDK 小版本漂移
 ///（JEP 181 起 javac 形态已稳定）。
@@ -272,7 +272,7 @@ TEST(MjPassMethodInlinerJvm, RewrittenClassesRunOnRealJvm)
         EXPECT_EQ(mainAgain->get(), mainSettled);
     }
 
-    // ── 5. 硬验收：改写产物真 java 执行（verifier 接受 + 行为等价）──
+    // ── 5. 改写产物真 java 执行（verifier 接受 + 行为等价）──
     const fs::path dst = outDir / "hb/jvm/inl";
     fs::create_directories(dst);
     for (const char* name : kClassNames) {

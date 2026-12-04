@@ -1,7 +1,7 @@
-/// IllegalClassFileCleaner 单元测试：清洗器判据验收 + 补齐独立直接用例。
+/// IllegalClassFileCleaner 单元测试：清洗器判据校验 + 独立直接用例。
 /// 断言口径：不可解析字节原样保留；可解析资源清洗后仍可解析；改动走两阶段
 /// 提交；PA 与实际改动一致。
-/// F 线清洗批起规则面为两级流水全量：libjclassfile 前置级 5 条挂账规则
+/// 规则面为两级流水全量：libjclassfile 前置级 5 条规则
 /// （属性级 CP 校验剔除 / 越界跳转与 LDC 桩替 / LVT·LVTT·LNT 修剪 / BSM 压缩
 /// 与 condy 手术 / 无效句柄出池）+ libjbc 级 2 条结构规则；craft 畸形样本
 /// 逐规则验收 + 合法输入字节逐位不动断言。
@@ -11,7 +11,7 @@
 /// - 例外①（装配器可判的非法形）：装配合法基座 → mutateClassFile DOM 单点
 ///   偏差（越界跳转偏移 / LDC2_W 槽类别错挂 / LDC 悬垂索引），改写前后
 ///   relaxed validate 自检 Ok→Fail 内置。
-/// - 例外①申报（前置级规则面，validate 语义未覆盖）：异常表越界/空区间、
+/// - 例外①（前置级规则面，validate 语义未覆盖）：异常表越界/空区间、
 ///   成员描述符残缺、BSM/句柄/condy 深层 CP 形——偏差后不做 Fail 断言
 ///  （relaxed validate 不含此三门），以清洗 pass 实跑为最终证明。
 /// - 例外②（jasm 无属性指令面）：ConstantValue / BootstrapMethods /
@@ -23,7 +23,6 @@
 ///   BSM 条目维度的非法形（句柄 kind/tag 错挂）writer 同拒——两处 BSM
 ///   用例同样合法基座写回后 patchMethodHandleKind 翻转（前置级
 ///   isValidMethodHandle 同矩阵判拒 → 条目剔除/出池级联）。
-/// 原 CraftBuilder 手拼载体随字节级 builder 一并退役。
 #include <gtest/gtest.h>
 
 #include <filesystem>
@@ -176,7 +175,7 @@ Bytes rewriteBranchOffset(const Bytes& bytes, ca::u8 op, ca::u16 off)
 
 /// 把首方法 Code 里第一条 ldc（op）的 CP 操作数改写为 newIdx。
 /// expectFailAfter=true 时改写后 expectValidateFail（悬垂索引越界为验证级
-/// 非法形）；LDC 族常量类别错挂 validate 不判（前置级规则面申报，见文件头
+/// 非法形）；LDC 族常量类别错挂 validate 不判（前置级规则面，见文件头
 /// 与用例注）——置 false 跳过 Fail 断言，以清洗 pass 实跑为最终证明。
 Bytes rewriteLdcOperand(const Bytes& bytes, ca::u8 op, ca::u16 newIdx,
                         bool expectFailAfter = true)
@@ -374,8 +373,8 @@ TEST(MjPassIllegalClassFileCleanerTest, PreservesUnparseableClassBytes)
     EXPECT_EQ(res->get(), invalidBytes);
 }
 
-// 补齐直接用例：非法描述符成员整条剔除，合法成员保留；PA none()；产物可重读。
-// 例外①申报面：描述符残缺（"HI" / "(V)V"）为前置级规则面——装配器词表不收，
+// 直接用例：非法描述符成员整条剔除，合法成员保留；PA none()；产物可重读。
+// 例外①：描述符残缺（"HI" / "(V)V"）为前置级规则面——装配器词表不收，
 // 从装配合法四成员基座出发经 DOM 单点改写 descCp（addUtf8 新条目不共池），
 // 偏差后不做 Fail 断言（relaxed validate 不判描述符残缺），清洗实跑为最终证明。
 TEST(MjPassIllegalClassFileCleanerTest, StripsIllegalDescriptorMembers)
@@ -422,9 +421,9 @@ TEST(MjPassIllegalClassFileCleanerTest, StripsIllegalDescriptorMembers)
     EXPECT_EQ(cf.nameOf(cf.methods[0]), "goodMethod");
 }
 
-// 补齐直接用例：越界/空区间异常表条目剪除，合法条目保留。
+// 直接用例：越界/空区间异常表条目剪除，合法条目保留。
 // 合法条目取 (0,1,1)——前置级语义以「最后一条指令起始偏移」为上界，夹具取
-// 两边界语义下都合法的形态。例外①申报面：越界/空区间条目为前置级规则面
+// 两边界语义下都合法的形态。例外①：越界/空区间条目为前置级规则面
 //（validate 不判），合法条目 jasm 表达（{L0, L1, L1, *}=pc(0,1,1)），垃圾
 // 条目经 DOM 追加，清洗实跑为最终证明。
 TEST(MjPassIllegalClassFileCleanerTest, PrunesJunkExceptionTableEntries)
@@ -483,7 +482,7 @@ TEST(MjPassIllegalClassFileCleanerTest, PrunesJunkExceptionTableEntries)
     EXPECT_EQ(parsed.code->excTable[0].handlerPc, 1u);
 }
 
-// 补齐直接用例：结构本就干净的可解析类 → 字节逐位不变、PA all()。
+// 直接用例：结构本就干净的可解析类 → 字节逐位不变、PA all()。
 TEST(MjPassIllegalClassFileCleanerTest, LeavesValidClassUntouched)
 {
     const Bytes bytes = asmT("T", {"f I"},
@@ -509,7 +508,7 @@ TEST(MjPassIllegalClassFileCleanerTest, LeavesValidClassUntouched)
     EXPECT_EQ(res->get(), bytes);
 }
 
-// 补齐直接用例：非 class 资源不触碰（旧契约「非 class 资源不触碰」的直接验收）。
+// 直接用例：非 class 资源不触碰。
 TEST(MjPassIllegalClassFileCleanerTest, SkipsNonClassResources)
 {
     mjbase::model::ResourceContainer container;
@@ -532,7 +531,7 @@ TEST(MjPassIllegalClassFileCleanerTest, SkipsNonClassResources)
 
 // 用例（proguard 真实样本冒烟）：逐资源断言「字节未动或改后仍可解析」
 // 与 PA 一致性。changed>0 断言绑全量 IllegalStrippingTransformer 规则集
-// （属性级清洗），不在本批对齐子集的保证面内，故不照搬。
+// （属性级清洗），不在本件对齐子集的保证面内，故不照搬。
 TEST(MjPassIllegalClassFileCleanerTest, ProguardFixtureStaysParseable)
 {
     const auto root = std::filesystem::path("libs/libjclassfile/test_resource/obfuscated/proguard");
@@ -579,7 +578,7 @@ TEST(MjPassIllegalClassFileCleanerTest, ProguardFixtureStaysParseable)
     EXPECT_EQ(changed, pa.changed());
 }
 
-// ==================== F 线清洗批：libjclassfile 前置级 5 条挂账规则 ====================
+// ==================== libjclassfile 前置级 5 条规则 ====================
 // craft 畸形样本逐规则验收 + 合法输入字节不动。合法基座 jasm 装配；非法形
 // 经 mutateClassFile DOM 单点偏差（CP 物化走 libjbc add* 追加面），产物级
 // 断言经 libjclassfile 模型重读 + libjbc 可重读双面验收。
@@ -780,7 +779,7 @@ TEST(MjPassIllegalClassFileCleanerTest, KeepsInBoundsJumpUntouched)
 TEST(MjPassIllegalClassFileCleanerTest, StubsIllegalLdcInstructions)
 {
     // wide：LDC2_W 挂 Integer 条目（cat2 槽挂 cat1 条目）。validate 不判
-    // LDC 族常量类别（前置级规则面申报，见文件头）——Fail 断言跳过。
+    // LDC 族常量类别（前置级规则面，见文件头）——Fail 断言跳过。
     ca::u16 intIdx = 0;
     const Bytes wideBase = mutateClassFile(
         asmOne("T", "public static", "w", "()V", "      ldc 1L\n      return\n"),
@@ -880,7 +879,7 @@ TEST(MjPassIllegalClassFileCleanerTest, PrunesLvtLvttLntEntries)
 // 规则 4（级联形态）：LDC 引用指向无效 BSM 条目的 condy → LDC 桩替；该 condy
 // 不再被任何代码引用 → BootstrapMethods 整表移除 + 池内无主 condy 出池 +
 // 无效句柄出池。
-// 例外②申报面：BootstrapMethods/句柄/condy 深层 CP 形装配器不建模——合法
+// 例外②：BootstrapMethods/句柄/condy 深层 CP 形装配器不建模——合法
 // 基座（ldc 7）经 DOM 物化 CP 追加面 + Raw 类属性挂槽 + LDC 操作数单点改写
 // 产出被测形态；validate 不判句柄 kind 深语义，清洗实跑为最终证明。
 TEST(MjPassIllegalClassFileCleanerTest, CompactsBsmAndDropsCondyChain)
@@ -891,7 +890,7 @@ TEST(MjPassIllegalClassFileCleanerTest, CompactsBsmAndDropsCondyChain)
     expectValidateOk(plain);
     const Bytes base = mutateClassFile(plain, "condyChain", [&](jbc::core::ClassFile& cf) {
             // BSM 条目句柄按合法形物化（kind 6 + Methodref；writer 同矩
-            // 阵拒收错挂形）——非法形经写回后字节面翻转（申报见文件头）：
+            // 阵拒收错挂形）——非法形经写回后字节面翻转（见文件头）：
             // 前置级 isValidMethodHandle 判拒 → 条目剔除 → remap 把被指索
             // 引写 0xFFFF → LDC-condy 判废打桩 → dynamicRefs 空 → BSM 整表
             // 删 + 无主 condy/坏句柄出池。
@@ -899,7 +898,7 @@ TEST(MjPassIllegalClassFileCleanerTest, CompactsBsmAndDropsCondyChain)
             const ca::u32 nt      = cf.cp.addNameAndType(cf.cp.addUtf8("x"),
                                                          cf.cp.addUtf8("I"));
             const ca::u32 str     = cf.cp.addString(cf.cp.addUtf8("A"));
-            // 坏句柄走独立 Methodref（B2.x）：写回侧池压缩按 (kind,ref) 归
+            // 坏句柄走独立 Methodref：写回侧池压缩按 (kind,ref) 归
             // 并同参条目，同参双柄会被合并成单槽、nth 拆分失效。
             const ca::u32 mrefBad = cf.cp.addRef(
                 jbc::core::CpTag::Methodref, cf.cp.addClass(cf.cp.addUtf8("B2")), nt);
@@ -955,7 +954,7 @@ TEST(MjPassIllegalClassFileCleanerTest, CompactsBsmAndDropsCondyChain)
 
 // 规则 4（压缩+重映射形态）：condy 指向合法 BSM 条目、表内另有非法条目 →
 // 非法条目剔除、表压缩、condy 的 bootstrap 索引重映射后仍指合法条目，LDC 保留。
-// 例外②申报面同上。
+// 例外②同上。
 TEST(MjPassIllegalClassFileCleanerTest, RemapsCondyAfterBsmCompaction)
 {
     ca::u16 condy = 0;
@@ -964,14 +963,14 @@ TEST(MjPassIllegalClassFileCleanerTest, RemapsCondyAfterBsmCompaction)
     expectValidateOk(plain);
     const Bytes base = mutateClassFile(plain, "condyRemap", [&](jbc::core::ClassFile& cf) {
             // 条目 1 非法：句柄合法形物化（kind 6 + Methodref），写回后
-            // 字节面翻转（申报同上）——前置级判拒 → 条目剔除 + 表压缩 +
+            // 字节面翻转（同上）——前置级判拒 → 条目剔除 + 表压缩 +
             // condy 索引重映射仍指合法条目。
             const ca::u32 clsB  = cf.cp.addClass(cf.cp.addUtf8("B"));
             const ca::u32 nt    = cf.cp.addNameAndType(cf.cp.addUtf8("x"),
                                                        cf.cp.addUtf8("I"));
             const ca::u32 str   = cf.cp.addString(cf.cp.addUtf8("A"));
             const ca::u32 mref  = cf.cp.addRef(jbc::core::CpTag::Methodref, clsB, nt);
-            // 坏句柄走独立 Methodref（B2.x，归并申报同上）。
+            // 坏句柄走独立 Methodref（归并同上）。
             const ca::u32 mrefBad = cf.cp.addRef(
                 jbc::core::CpTag::Methodref, cf.cp.addClass(cf.cp.addUtf8("B2")), nt);
             const ca::u32 mhGood = cf.cp.addMethodHandle(6, mref);
@@ -993,7 +992,7 @@ TEST(MjPassIllegalClassFileCleanerTest, RemapsCondyAfterBsmCompaction)
         });
     ASSERT_NE(base.size(), 0u);
     // 例外①字节面：池内第 1 个 MethodHandle（mhBad，后加）kind 翻 9
-    //（REF_INVOKE_INTERFACE 挂 Methodref → 错挂非法形；申报同上）。
+    //（REF_INVOKE_INTERFACE 挂 Methodref → 错挂非法形；同上）。
     const Bytes bytes = patchMethodHandleKind(base, 1, 9);
     ASSERT_NE(bytes.size(), 0u);
     mjbase::model::ResourceContainer container;
@@ -1035,7 +1034,7 @@ TEST(MjPassIllegalClassFileCleanerTest, RemapsCondyAfterBsmCompaction)
 
 // 规则 5：无主且 reference kind 与被引条目不符的 MethodHandle → 出池。
 // 例外②：孤儿句柄经 DOM CP 追加面物化；kind/tag 错挂非法形写回侧拒收，
-// 以写回后字节面单点翻转载出（patchMethodHandleKind 申报）。
+// 以写回后字节面单点翻转载出（patchMethodHandleKind）。
 TEST(MjPassIllegalClassFileCleanerTest, RemovesInvalidMethodHandleFromPool)
 {
     const Bytes plain = asmOne("T", "public static", "m", "()V", "      nop\n      return\n");
@@ -1043,7 +1042,7 @@ TEST(MjPassIllegalClassFileCleanerTest, RemovesInvalidMethodHandleFromPool)
     expectValidateOk(plain);
     const Bytes legal = mutateClassFile(plain, "orphanBadHandle", [&](jbc::core::ClassFile& cf) {
             // 句柄按合法形追加（kind 5 需 Methodref，写回侧拒收 Fieldref
-            // 错挂）；非法形经写回后字节面单点翻转（申报同上）。
+            // 错挂）；非法形经写回后字节面单点翻转（同上）。
             const ca::u32 clsB = cf.cp.addClass(cf.cp.addUtf8("B"));
             const ca::u32 nt   = cf.cp.addNameAndType(cf.cp.addUtf8("f"),
                                                       cf.cp.addUtf8("I"));
@@ -1052,7 +1051,7 @@ TEST(MjPassIllegalClassFileCleanerTest, RemovesInvalidMethodHandleFromPool)
         });
     ASSERT_NE(legal.size(), 0u);
     // 例外①字节面偏差：kind 翻转为 5（REF_INVOKE_VIRTUAL 挂 Fieldref →
-    // 非法形，池中无主条目；申报同上）。
+    // 非法形，池中无主条目；同上）。
     const Bytes bytes = patchMethodHandleKind(legal, 0, 5);
     ASSERT_NE(bytes.size(), 0u);
 

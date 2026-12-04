@@ -1,12 +1,12 @@
-// InsnRearranger（#20 重排家族，方法级两件）：ArithmeticInsnRearranger 把
+// InsnRearranger（重排家族，方法级两件）：ArithmeticInsnRearranger 把
 // 连续 xLOAD;CONST;可交换算术;xSTORE 四元块按槽首现序分组重排；
 // CommutativeOperatorReorder 把交换律链内常量操作数后移使常量相邻。
 // 覆盖：跨槽归组（含 long/快捷形）、单块/同槽恒等不动、窗口/链起点与
 // 内部锚标签守卫、非交换律/异宽操作数/形状不齐保留、幂等、注册面。
 //
-// 夹具纪律：方法体一律 jasm 文本装配（JvmJasmService），原 FixtureBuilder
-// 手拼载体退役。装配器对 0-3 槽自动发快捷形——泛形（2 字节 xLOAD/xSTORE）
-// 载体改用 ≥4 槽表达，快捷形载体用 1/2 槽（等价面不变）。被载槽一律以实参
+// 夹具纪律：方法体一律 jasm 文本装配（JvmJasmService）。装配器对 0-3 槽自动
+// 发快捷形——泛形（2 字节 xLOAD/xSTORE）载体用 ≥4 槽表达，快捷形载体用 1/2
+// 槽。被载槽一律以实参
 // 形参覆盖（desc 给足 I/J 形参使槽有初始化定义——装配期帧分析拒收未定义
 // 槽的 int 型消费），字节语义同实。两处「可达但不合栈」的畸形链
 // （aconst_null 混入 int 链 / 形状不齐欠栈）以 goto 越段死代码表达（死段

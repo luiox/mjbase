@@ -1,4 +1,4 @@
-/// 静态数组字段标量化（#39 第一切片）单测：候选识别与拆分主链
+/// 静态数组字段标量化单测：候选识别与拆分主链
 /// （roundtrip 语义断言：改写 → writeClass → 重读会话 → 指令序列与
 /// 字段表面验证），保守跳过面（非常量下标 / 整体引用 / arraylength /
 /// 无分配 / 重赋 / 名冲突 / 非 private / 引用数组），注册面种子。
@@ -10,7 +10,7 @@
 /// 指令原样保留（canonical 夹具即 canonical 产出），断言按 LDC/PUTSTATIC
 /// 序列落。
 ///
-/// 纪律申报：无例外——本件全部夹具形态均落在装配器可表达域（含
+/// 夹具纪律：无例外——本件全部夹具形态均落在装配器可表达域（含
 /// anewarray [I 数组类型操作数与 ldc Class/ldc String 常量面）。
 #include <gtest/gtest.h>
 
@@ -500,7 +500,7 @@ Bytes buildPlain()
         });
 }
 
-// ── 实例字段切片夹具 ──
+// ── 实例字段夹具 ──
 
 /// 实例主链：tbl int[3]（private 实例字段），<init> 分配 + 两写，
 /// read()I 常量下标读一（aload_0; getfield; iconst; iaload; ireturn）。
@@ -686,7 +686,7 @@ TEST(MjPassStaticArrayFieldScalarizerContainerTest, ScalarizesTableHostAndLeaves
 }
 
 
-// ── #39 切片 3：引用元素类型精化（Object[] 声明 + 访问点证据） ──
+// ── 引用元素类型精化（Object[] 声明 + 访问点证据） ──
 
 namespace {
 

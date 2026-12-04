@@ -629,7 +629,7 @@ TEST(MjPassLocalVariableTableRebuilderTest, IdempotentSecondRun)
 // ── e) 注册面与 opt-in 接线：默认注册表种子 + 管线配置启用 + 默认链零变化 ──
 
 /// 注册名 = 真实类名，scope 标签 class；注册表工厂产默认口径（Rebuild）
-/// 实例且开箱可用（#104 StackOperationExpander 同款注册钉形）。
+/// 实例且开箱可用（StackOperationExpander 同款注册钉形）。
 TEST(MjPassLocalVariableTableRebuilderTest, RegisteredAsLocalVariableTableRebuilder)
 {
     using mjbase::spi::PassScope;

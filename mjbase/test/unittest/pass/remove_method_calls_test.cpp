@@ -1,19 +1,17 @@
-// MethodCallRemover（调用点收尾件，opt pass 波次）单测：点名删调用点的栈
+// MethodCallRemover（调用点收尾件）单测：点名删调用点的栈
 // 等价（四族 invoke / cat2 吞参 / 死局部 store / void 吞参）、放弃路径
 // （dup 前缀 / 方法句柄钉死 / 引用锚定 / 返回值被消费 / 容器不可读）、
 // 调用图边同步（none() 失效驱动重建）、默认 no-op 与无用结果白名单
 // 可配置面。
 //
-// 夹具纪律：方法体一律 jasm 文本装配（JvmJasmService），原
-// structural_pass_util 手拼载体退役；方法体断言仍经 libjbc 会话 promote
-// 后的 CodeDom 指令序完成（不依赖字节偏移）。三处按语义合法重表达：
+// 夹具纪律：方法体一律 jasm 文本装配（JvmJasmService）；方法体断言经 libjbc
+// 会话 promote 后的 CodeDom 指令序完成（不依赖字节偏移）。三处夹具构造要点：
 // - 方法句柄钉死面：condy ldc 表达——BSM 引用位 { invokestatic,
-//   Used.pick, ()I } 落 CP MethodHandle 条目（句柄扫描逐条目覆盖），
-//   钉死三元组与原 ldc 直载柄同实；
-// - 分支锚定面：原 goto 直落调用点（栈形断裂不可装配）以异常区间起点锚
-//   调用点同位重表达（labelsAt 对分支目标与异常边界同源留锚）；
-// - dup2 前缀面：原 return 欠清栈不可装配，窗尾补 pop2 清栈——放弃判定
-//   只看调用点前一条为 DUP2，面同实。
+//   Used.pick, ()I } 落 CP MethodHandle 条目（句柄扫描逐条目覆盖）；
+// - 分支锚定面：goto 直落调用点栈形断裂不可装配，改以异常区间起点锚
+//   调用点（labelsAt 对分支目标与异常边界同源留锚）；
+// - dup2 前缀面：return 欠清栈不可装配，窗尾补 pop2 清栈——放弃判定
+//   只看调用点前一条为 DUP2。
 #include <gtest/gtest.h>
 
 #include <memory>
@@ -640,7 +638,7 @@ TEST(MethodCallRemover, BranchyMethodRewrittenWithFrameRewire)
                                           jbc::core::Op::ICONST_0, jbc::core::Op::POP,
                                           jbc::core::Op::GOTO, jbc::core::Op::ICONST_1,
                                           jbc::core::Op::POP, jbc::core::Op::RETURN}));
-    // 帧再生落地：Code 属性带 StackMapTable（Strict 重算产物）。
+    // 帧再生：Code 属性带 StackMapTable（Strict 重算产物）。
     auto read = jbc::core::readClass(jbc::core::ByteView(caller->get()));
     ASSERT_TRUE(read.is_ok());
     auto cf = std::move(read).unwrap().file;

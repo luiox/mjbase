@@ -1,11 +1,10 @@
 // StrengthReducer：2^k 乘除强度削减（imul/lmul→shl；idiv/ldiv→dup+符号
 // 修正序列）+ 保守停止 + 负被除数差分矩阵 + 幂等 + maxStack 抬升 +
-// A1 帧链接线（resolver 注入 → SMT 再生被读侧接受）。
+// 帧链接线（resolver 注入 → SMT 再生被读侧接受）。
 //
 // 夹具纪律：类骨架与方法体一律 jasm 文本装配（JvmJasmService）；bipush/
-// sipush 窄常量装配器保形落地，`iload 0` 规范化为 ILOAD_0，maxStack 由
-// 装配器栈分析按真实峰值写入（与原字节级夹具手填值同实）。差分面：
-// asm_evaluator 已摘除（libjsim 接位，未落包前不引测试依赖），矩阵验证改为
+// sipush 窄常量装配器保形，`iload 0` 规范化为 ILOAD_0，maxStack 由
+// 装配器栈分析按真实峰值写入。差分面：矩阵验证按
 // 「发射形状逐操作数读取 + C++ 位精确模拟」——k/mask/符号移位量全部从
 // 重写后字节读出，按 JVM i32/i64 环绕与算术移位语义在 C++ 侧重放发射序列，
 // 对照原始体的闭式语义（wrap 乘 / 向零取整除）。
@@ -462,8 +461,8 @@ TEST(StrengthReducerTest, conservativeStopsLeaveSequenceIntact)
 TEST(StrengthReducerTest, labelAnchoredMemberBlocksRewrite)
 {
     {
-        // 标签锚在除数常量上：尾部 GOTO 回跳（死段回边，装配器放行——探针
-        // 实证；goto 落点无栈断言面）。注：窄常量经装配器规范化落 LDC。
+        // 标签锚在除数常量上：尾部 GOTO 回跳（死段回边，装配器放行；
+        // goto 落点无栈断言面）。注：窄常量经装配器规范化落 LDC。
         const Bytes in = assembleMethodClass(
             "m", "(I)I", "iload 0\nLd:\nbipush 2\nidiv\nireturn\ngoto Ld\n");
         const MethodPassRun r = runMethodPass(in, mjbase::pass::StrengthReducer{});
@@ -521,7 +520,7 @@ TEST(StrengthReducerTest, secondRunIsNoOp)
     EXPECT_EQ(second.out, first.out);
 }
 
-// ── A1 帧链接线：resolver 注入 → SMT 再生且被读侧接受 ──
+// ── 帧链接线：resolver 注入 → SMT 再生且被读侧接受 ──
 TEST(StrengthReducerTest, resolverWiredPipelineRegeneratesSmt)
 {
     mjbase::KeyPool                        pool;

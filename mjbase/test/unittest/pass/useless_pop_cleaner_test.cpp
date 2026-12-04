@@ -5,7 +5,7 @@
 //
 // 夹具纪律：类骨架与方法体一律 jasm 文本装配（JvmJasmService）。两处装配
 // 器 frame 门拒收的栈下溢形态（空栈 IADD、cat1 装载配 POP2）按纪律例外①
-// 申报：从装配合法类出发单点最小偏差（一个指令字节回改）+ 改动前后
+// 从装配合法类出发单点最小偏差（一个指令字节回改）+ 改动前后
 // relaxed validate 自检。
 #include <gtest/gtest.h>
 
@@ -249,7 +249,7 @@ TEST(UselessPopCleanerTest, branchTargetLoadRedirectsThroughPair)
 {
     // GOTO→LOAD 锚（装载是分支目标，POP 无锚可消）；ILOAD_1; POP; RETURN →
     // GOTO; RETURN（GOTO 随删除重定向到 RETURN）。goto 边携空栈入 ILOAD，
-    // iload 1 读未播种槽为装配器放行面（探针实证），全形合法可装配。
+    // iload 1 读未播种槽为装配器放行面，全形合法可装配。
     const MethodPassRun r =
         runMethodPass(oneMethod("m",
                                 R"JASM(
