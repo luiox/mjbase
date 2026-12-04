@@ -395,7 +395,7 @@ TEST(MjAnalysisProducerRegistryTest, RenamesSchemaKeepsColumnOrderAndIndexes)
     // 两条索引保持不动——重建表路径的纪律就是原样保留这两样。
     const auto path = freshDbPath("renames_schema");
     auto       db   = openOrDie(path);
-    ASSERT_TRUE(db.setClassRename(S("a/A"), S("Class_1")).is_ok());
+    ASSERT_TRUE(db.renameClass(S("a/A"), S("Class_1")).is_ok());
     ASSERT_TRUE(db.save().is_ok());
     ASSERT_TRUE(db.close().is_ok());
 
@@ -427,8 +427,8 @@ TEST(MjAnalysisProducerRegistryTest, RenameRowsCarryProducerAttribution)
 
     // 带生产者盖章写入：逐行可查（API 输出与裸表一致）。
     ASSERT_TRUE(
-        db.setClassRename(S("a/A"), S("Class_1"), S("deadbeef"), facadeId).is_ok());
-    ASSERT_TRUE(db.setMemberRename(DbMemberKind::Method, S("a/A"), S("run"), S("()V"),
+        db.renameClass(S("a/A"), S("Class_1"), S("deadbeef"), facadeId).is_ok());
+    ASSERT_TRUE(db.renameMember(DbMemberKind::Method, S("a/A"), S("run"), S("()V"),
                                    S("Method_1"), S("00000001"), facadeId)
                     .is_ok());
     {
@@ -443,7 +443,7 @@ TEST(MjAnalysisProducerRegistryTest, RenameRowsCarryProducerAttribution)
     }
 
     // 缺省（producerId 0）= 匿名写入：producer_id 落 NULL，记录输出 0。
-    ASSERT_TRUE(db.setClassRename(S("a/B"), S("Class_2")).is_ok());
+    ASSERT_TRUE(db.renameClass(S("a/B"), S("Class_2")).is_ok());
     {
         auto found = db.findClassRename(S("a/B"));
         ASSERT_TRUE(found.is_ok());
@@ -474,7 +474,7 @@ TEST(MjAnalysisProducerRegistryTest, RenameRowsCarryProducerAttribution)
     }
 
     // 后写者整体覆盖先写者：方法行归属随最后一次覆盖再翻回来。
-    ASSERT_TRUE(db.setMemberRename(DbMemberKind::Method, S("a/A"), S("run"), S("()V"),
+    ASSERT_TRUE(db.renameMember(DbMemberKind::Method, S("a/A"), S("run"), S("()V"),
                                    S("Method_2"), S("00000001"), facadeId)
                     .is_ok());
     {
@@ -506,9 +506,9 @@ TEST(MjAnalysisProducerRegistryTest, RenameProducerGateRejectsUnregisteredIds)
 
     // 未注册生产者 → Invalid（可诊断拒绝面，非裸 FK 报错）；负值同拒。
     EXPECT_EQ(AnalysisDbErrorKind::Invalid,
-              takeErrorKind(db.setClassRename(S("a/A"), S("Class_1"), S(""), 42)));
+              takeErrorKind(db.renameClass(S("a/A"), S("Class_1"), S(""), 42)));
     EXPECT_EQ(AnalysisDbErrorKind::Invalid,
-              takeErrorKind(db.setClassRename(S("a/A"), S("Class_1"), S(""), -1)));
+              takeErrorKind(db.renameClass(S("a/A"), S("Class_1"), S(""), -1)));
     std::vector<DbRenameRecord> batchSet;
     batchSet.push_back(classRecord("a/A", "Class_1"));
     EXPECT_EQ(AnalysisDbErrorKind::Invalid,
@@ -523,7 +523,7 @@ TEST(MjAnalysisProducerRegistryTest, RenameProducerGateRejectsUnregisteredIds)
     EXPECT_TRUE(std::move(all).unwrap().empty());
 
     // FK 兜底门：绕过 API 的直插对未知生产者必须拒写。
-    ASSERT_TRUE(db.setClassRename(S("a/A"), S("Class_1")).is_ok());
+    ASSERT_TRUE(db.renameClass(S("a/A"), S("Class_1")).is_ok());
     ASSERT_TRUE(db.save().is_ok());
     ASSERT_TRUE(db.close().is_ok());
     sqlite3* rw = openRawReadWrite(path);

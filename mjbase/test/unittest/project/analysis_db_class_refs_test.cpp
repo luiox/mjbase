@@ -1,0 +1,1322 @@
+/// @file
+/// @brief 类事实与引用事实：类/接口/成员登记、层次闭包查询与分页、引用的整库/切片
+///         替换、按目标与按来源反查及分页；引用目标 id 化的行形状、
+///         CHECK 门、登记时序等价、字节语义与查询计划。
+#include <gtest/gtest.h>
+
+#include <sqlite3.h>
+
+#include <filesystem>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "mjbase/project/analysis_db.hpp"
+#include "test_helper.hpp"
+#include "analysis_db_test_util.hpp"
+
+using namespace mjbase::project;
+using ca::str::Utf8String;
+using ca::str::Utf8StringRef;
+using namespace mjbase::project::db_test;
+
+//-- 类事实与引用事实 ---------------------------------------------------
+namespace {
+
+DbReferenceRecord referenceRecord(const char* sourceClass, const char* sourceMethod,
+                                  const char* sourceDesc, ca::i64 insn, DbReferenceKind kind,
+                                  const char* targetClass, const char* targetName,
+                                  const char* targetDesc)
+{
+    DbReferenceRecord record;
+    record.sourceClass      = Utf8String::from_cstr(sourceClass);
+    record.sourceMethod     = Utf8String::from_cstr(sourceMethod);
+    record.sourceDescriptor = Utf8String::from_cstr(sourceDesc);
+    record.insnIndex        = insn;
+    record.kind             = kind;
+    record.targetClass      = Utf8String::from_cstr(targetClass);
+    record.targetName       = Utf8String::from_cstr(targetName);
+    record.targetDescriptor = Utf8String::from_cstr(targetDesc);
+    return record;
+}
+
+/// @brief 引用行逐字段比较（DbReferenceRecord 无 operator==）。
+void expectSameRecords(const std::vector<DbReferenceRecord>& expected,
+                       const std::vector<DbReferenceRecord>& actual)
+{
+    ASSERT_EQ(expected.size(), actual.size());
+    for (ca::usize i = 0; i < expected.size(); ++i) {
+        EXPECT_EQ(expected[i].sourceClass.to_std_string(), actual[i].sourceClass.to_std_string());
+        EXPECT_EQ(expected[i].sourceMethod.to_std_string(),
+                  actual[i].sourceMethod.to_std_string());
+        EXPECT_EQ(expected[i].sourceDescriptor.to_std_string(),
+                  actual[i].sourceDescriptor.to_std_string());
+        EXPECT_EQ(expected[i].insnIndex, actual[i].insnIndex);
+        EXPECT_EQ(expected[i].kind, actual[i].kind);
+        EXPECT_EQ(expected[i].targetClass.to_std_string(), actual[i].targetClass.to_std_string());
+        EXPECT_EQ(expected[i].targetName.to_std_string(), actual[i].targetName.to_std_string());
+        EXPECT_EQ(expected[i].targetDescriptor.to_std_string(),
+                  actual[i].targetDescriptor.to_std_string());
+    }
+}
+
+/// @brief 期望基线行集：记录只移不拷（Utf8String 无拷贝），逐个 move 进
+///        向量——braced initializer_list 对只移类型走拷贝构造，不可用。
+template <typename... Rest>
+std::vector<DbReferenceRecord> recordSet(DbReferenceRecord first, Rest... rest)
+{
+    std::vector<DbReferenceRecord> rows;
+    rows.push_back(std::move(first));
+    (rows.push_back(std::move(rest)), ...);
+    return rows;
+}
+
+/// @brief 类名列表逐项比较（分页窗口与全量基线对拍用）。
+void expectSameNames(const std::vector<Utf8String>& expected,
+                     const std::vector<Utf8String>& actual)
+{
+    ASSERT_EQ(expected.size(), actual.size());
+    for (ca::usize i = 0; i < expected.size(); ++i) {
+        EXPECT_EQ(expected[i].to_std_string(), actual[i].to_std_string());
+    }
+}
+
+}   // namespace
+
+TEST(MjAnalysisDbTest, IngestsHierarchyMembersAndQueries)
+{
+    const auto path = freshDbPath("ingest");
+    auto       db   = openOrDie(path);
+
+    DbClassInput marker = classInput("demo/Marker", "");
+    marker.access       = 0x0200;
+
+    DbClassInput base = classInput("demo/Base", "java/lang/Object");
+    base.access       = 0x0020;
+    base.interfaces.push_back(Utf8String::from_cstr("demo/Marker"));
+    base.members.push_back(fieldInput("counter", "I"));
+    base.members.push_back(methodInput("run", "()V"));
+    base.members.push_back(methodInput("id", "()I"));
+
+    DbClassInput child = classInput("demo/Child", "demo/Base");
+    child.members.push_back(methodInput("run", "()V"));
+
+    std::vector<DbClassInput> inputs;
+    inputs.push_back(std::move(marker));
+    inputs.push_back(std::move(base));
+    inputs.push_back(std::move(child));
+    auto ingested = db.ingestClasses(0, std::move(inputs));
+    ASSERT_TRUE(ingested.is_ok());
+    EXPECT_EQ(3U, ingested.unwrap());
+
+    auto found = db.findClass(S("demo/Base"));
+    ASSERT_TRUE(found.is_ok());
+    auto baseInfo = std::move(found).unwrap();
+    ASSERT_TRUE(baseInfo.has_value());
+    EXPECT_GT(baseInfo->classId, 0);
+    EXPECT_EQ("demo/Base", baseInfo->internalName.to_std_string());
+    EXPECT_EQ("java/lang/Object", baseInfo->superName.to_std_string());
+    ASSERT_EQ(1U, baseInfo->interfaces.size());
+    EXPECT_EQ("demo/Marker", baseInfo->interfaces[0].to_std_string());
+
+    auto members = db.listMembers(S("demo/Base"));
+    ASSERT_TRUE(members.is_ok());
+    auto memberList = std::move(members).unwrap();
+    ASSERT_EQ(3U, memberList.size());
+    EXPECT_EQ(DbMemberKind::Field, memberList[0].kind);
+    EXPECT_EQ("counter", memberList[0].name.to_std_string());
+    EXPECT_EQ("id", memberList[1].name.to_std_string());
+    EXPECT_EQ("run", memberList[2].name.to_std_string());
+
+    auto member = db.findMember(DbMemberKind::Method, S("demo/Base"), S("run"), S("()V"));
+    ASSERT_TRUE(member.is_ok());
+    ASSERT_TRUE(std::move(member).unwrap().has_value());
+
+    auto chain = db.superChain(S("demo/Child"));
+    ASSERT_TRUE(chain.is_ok());
+    auto chainNames = std::move(chain).unwrap();
+    ASSERT_EQ(3U, chainNames.size());
+    EXPECT_EQ("demo/Child", chainNames[0].to_std_string());
+    EXPECT_EQ("demo/Base", chainNames[1].to_std_string());
+    EXPECT_EQ("java/lang/Object", chainNames[2].to_std_string());
+
+    auto direct = db.directSubclasses(S("demo/Base"));
+    ASSERT_TRUE(direct.is_ok());
+    auto directNames = std::move(direct).unwrap();
+    ASSERT_EQ(1U, directNames.size());
+    EXPECT_EQ("demo/Child", directNames[0].to_std_string());
+
+    auto all = db.allSubclasses(S("demo/Base"));
+    ASSERT_TRUE(all.is_ok());
+    auto allNames = std::move(all).unwrap();
+    ASSERT_EQ(1U, allNames.size());
+    EXPECT_EQ("demo/Child", allNames[0].to_std_string());
+
+    auto implementors = db.implementors(S("demo/Marker"));
+    ASSERT_TRUE(implementors.is_ok());
+    auto implementorNames = std::move(implementors).unwrap();
+    ASSERT_EQ(2U, implementorNames.size());
+    EXPECT_EQ("demo/Base", implementorNames[0].to_std_string());
+    EXPECT_EQ("demo/Child", implementorNames[1].to_std_string());
+
+    auto unknownChain = db.superChain(S("demo/Unknown"));
+    ASSERT_TRUE(unknownChain.is_ok());
+    EXPECT_TRUE(std::move(unknownChain).unwrap().empty());
+}
+
+TEST(MjAnalysisDbTest, ClassIngestRejectsDuplicateBatchWithoutWriting)
+{
+    const auto path = freshDbPath("ingest_atomic");
+    auto       db   = openOrDie(path);
+
+    DbClassInput base = classInput("demo/Base", "java/lang/Object");
+    base.access       = 0x0001;
+    std::vector<DbClassInput> first;
+    first.push_back(std::move(base));
+    ASSERT_TRUE(db.ingestClasses(0, std::move(first)).is_ok());
+
+    DbClassInput duplicate = classInput("demo/Base", "java/lang/Object");
+    duplicate.access       = 0x0010;
+    std::vector<DbClassInput> second;
+    second.push_back(classInput("demo/Other", "java/lang/Object"));
+    second.push_back(std::move(duplicate));
+    second.push_back(classInput("demo/Other", "java/lang/Object"));
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid, takeErrorKind(db.ingestClasses(0, std::move(second))));
+
+    auto found = db.findClass(S("demo/Base"));
+    ASSERT_TRUE(found.is_ok());
+    ASSERT_TRUE(std::move(found).unwrap().has_value());
+    auto other = db.findClass(S("demo/Other"));
+    ASSERT_TRUE(other.is_ok());
+    EXPECT_FALSE(std::move(other).unwrap().has_value());
+}
+
+TEST(MjAnalysisDbTest, ReferencesReplaceAtomicallyAndQueryBySourceAndTarget)
+{
+    const auto path = freshDbPath("refs");
+    auto       db   = openOrDie(path);
+
+    std::vector<DbClassInput> inputs;
+    inputs.push_back(classInput("demo/Base", "java/lang/Object"));
+    DbClassInput caller = classInput("demo/Caller", "java/lang/Object");
+    caller.members.push_back(methodInput("call", "()V"));
+    caller.members.push_back(fieldInput("slot", "I"));
+    inputs.push_back(std::move(caller));
+    inputs.push_back(classInput("demo/Child", "demo/Base"));
+    ASSERT_TRUE(db.ingestClasses(0, std::move(inputs)).is_ok());
+
+    std::vector<DbReferenceRecord> references;
+    references.push_back(referenceRecord("demo/Caller", "call", "()V", 3,
+                                         DbReferenceKind::Method, "demo/Base", "run", "()V"));
+    references.push_back(referenceRecord("demo/Caller", "call", "()V", 4,
+                                         DbReferenceKind::Field, "demo/Base", "counter", "I"));
+    references.push_back(referenceRecord("demo/Caller", "call", "()V", 5,
+                                         DbReferenceKind::Type, "demo/Base", "", ""));
+    references.push_back(referenceRecord("demo/Child", "", "", -1, DbReferenceKind::Type,
+                                         "demo/Base", "", ""));
+
+    auto replaced = db.replaceReferences(0, std::move(references));
+    ASSERT_TRUE(replaced.is_ok());
+    EXPECT_EQ(4U, replaced.unwrap());
+
+    auto count = db.referenceCount();
+    ASSERT_TRUE(count.is_ok());
+    EXPECT_EQ(4U, count.unwrap());
+
+    auto calls = db.referencesToMethod(S("demo/Base"), S("run"), S("()V"));
+    ASSERT_TRUE(calls.is_ok());
+    auto callRecords = std::move(calls).unwrap();
+    ASSERT_EQ(1U, callRecords.size());
+    EXPECT_EQ("demo/Caller", callRecords[0].sourceClass.to_std_string());
+    EXPECT_EQ("call", callRecords[0].sourceMethod.to_std_string());
+    EXPECT_EQ(3, callRecords[0].insnIndex);
+
+    auto fields = db.referencesToField(S("demo/Base"), S("counter"), S("I"));
+    ASSERT_TRUE(fields.is_ok());
+    EXPECT_EQ(1U, std::move(fields).unwrap().size());
+
+    auto toClass = db.referencesToClass(S("demo/Base"));
+    ASSERT_TRUE(toClass.is_ok());
+    EXPECT_EQ(4U, std::move(toClass).unwrap().size());
+
+    auto fromMember = db.referencesFromMember(S("demo/Caller"), S("call"), S("()V"));
+    ASSERT_TRUE(fromMember.is_ok());
+    EXPECT_EQ(3U, std::move(fromMember).unwrap().size());
+
+    auto fromClass = db.referencesFromClass(S("demo/Child"));
+    ASSERT_TRUE(fromClass.is_ok());
+    auto childRefs = std::move(fromClass).unwrap();
+    ASSERT_EQ(1U, childRefs.size());
+    EXPECT_EQ(-1, childRefs[0].insnIndex);
+    EXPECT_EQ(DbReferenceKind::Type, childRefs[0].kind);
+
+    std::vector<DbReferenceRecord> bad;
+    bad.push_back(referenceRecord("demo/Missing", "call", "()V", 0, DbReferenceKind::Method,
+                                  "demo/Base", "run", "()V"));
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid, takeErrorKind(db.replaceReferences(0, std::move(bad))));
+
+    count = db.referenceCount();
+    ASSERT_TRUE(count.is_ok());
+    EXPECT_EQ(4U, count.unwrap());
+}
+
+TEST(MjAnalysisDbTest, ReferenceValidationRejectsMalformedSites)
+{
+    const auto path = freshDbPath("refs_validation");
+    auto       db   = openOrDie(path);
+
+    std::vector<DbClassInput> inputs;
+    inputs.push_back(classInput("demo/Base", "java/lang/Object"));
+    ASSERT_TRUE(db.ingestClasses(0, std::move(inputs)).is_ok());
+
+    std::vector<DbReferenceRecord> classLevelMethod;
+    classLevelMethod.push_back(referenceRecord("demo/Base", "", "", -1,
+                                               DbReferenceKind::Method, "demo/Base", "run", "()V"));
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid,
+              takeErrorKind(db.replaceReferences(0, std::move(classLevelMethod))));
+
+    std::vector<DbReferenceRecord> methodWithoutSite;
+    methodWithoutSite.push_back(referenceRecord("demo/Base", "run", "()V", -1,
+                                                DbReferenceKind::Method, "demo/Base", "x", "()V"));
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid,
+              takeErrorKind(db.replaceReferences(0, std::move(methodWithoutSite))));
+
+    std::vector<DbReferenceRecord> typeWithName;
+    typeWithName.push_back(referenceRecord("demo/Base", "", "", -1, DbReferenceKind::Type,
+                                           "demo/Base", "x", ""));
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid,
+              takeErrorKind(db.replaceReferences(0, std::move(typeWithName))));
+}
+
+TEST(MjAnalysisDbTest, ReplaceReferencesFromMemberSwapsSliceAndLeavesOtherRows)
+{
+    const auto path = freshDbPath("refs_slice");
+    auto       db   = openOrDie(path);
+
+    std::vector<DbClassInput> inputs;
+    DbClassInput caller = classInput("demo/Caller", "java/lang/Object");
+    caller.members.push_back(methodInput("call", "()V"));
+    caller.members.push_back(methodInput("keep", "()J"));
+    caller.members.push_back(fieldInput("slot", "I"));
+    inputs.push_back(std::move(caller));
+    inputs.push_back(classInput("demo/Base", "java/lang/Object"));
+    ASSERT_TRUE(db.ingestClasses(0, std::move(inputs)).is_ok());
+
+    // 初版引用事实：call()V 两行、keep()J 两行、class 头一行。
+    std::vector<DbReferenceRecord> references;
+    references.push_back(referenceRecord("demo/Caller", "call", "()V", 3,
+                                         DbReferenceKind::Method, "demo/Base", "run", "()V"));
+    references.push_back(referenceRecord("demo/Caller", "call", "()V", 4,
+                                         DbReferenceKind::Field, "demo/Base", "counter", "I"));
+    references.push_back(referenceRecord("demo/Caller", "keep", "()J", 7,
+                                         DbReferenceKind::Type, "demo/Base", "", ""));
+    references.push_back(referenceRecord("demo/Caller", "keep", "()J", 8,
+                                         DbReferenceKind::Method, "demo/Base", "run", "()V"));
+    references.push_back(
+        referenceRecord("demo/Caller", "", "", -1, DbReferenceKind::Type, "demo/Base", "", ""));
+    ASSERT_TRUE(db.replaceReferences(0, std::move(references)).is_ok());
+
+    auto callMember = db.findMember(DbMemberKind::Method, S("demo/Caller"), S("call"), S("()V"));
+    ASSERT_TRUE(callMember.is_ok());
+    auto callRow = std::move(callMember).unwrap();
+    ASSERT_TRUE(callRow.has_value());
+    const ca::i64 callId = callRow->memberId;
+
+    // 切片替换：call()V 的旧引用（insn 3/4）全清，新引用（insn 30/31）全进。
+    std::vector<DbReferenceRecord> slice;
+    slice.push_back(referenceRecord("demo/Caller", "call", "()V", 30,
+                                    DbReferenceKind::Method, "demo/Base", "run", "()V"));
+    slice.push_back(referenceRecord("demo/Caller", "call", "()V", 31,
+                                    DbReferenceKind::Type, "demo/Base", "", ""));
+    auto replaced = db.replaceReferencesFromMember(0, callId, std::move(slice));
+    ASSERT_TRUE(replaced.is_ok());
+    EXPECT_EQ(2U, replaced.unwrap());
+
+    auto fromCall = db.referencesFromMember(S("demo/Caller"), S("call"), S("()V"));
+    ASSERT_TRUE(fromCall.is_ok());
+    auto callRefs = std::move(fromCall).unwrap();
+    ASSERT_EQ(2U, callRefs.size());
+    EXPECT_EQ(30, callRefs[0].insnIndex);
+    EXPECT_EQ(DbReferenceKind::Method, callRefs[0].kind);
+    EXPECT_EQ("demo/Base", callRefs[0].targetClass.to_std_string());
+    EXPECT_EQ("run", callRefs[0].targetName.to_std_string());
+    EXPECT_EQ(31, callRefs[1].insnIndex);
+    EXPECT_EQ(DbReferenceKind::Type, callRefs[1].kind);
+
+    // 切片语义核心验收：其他方法的引用逐行不动（行内容与行数原样）。
+    auto fromKeep = db.referencesFromMember(S("demo/Caller"), S("keep"), S("()J"));
+    ASSERT_TRUE(fromKeep.is_ok());
+    auto keepRefs = std::move(fromKeep).unwrap();
+    ASSERT_EQ(2U, keepRefs.size());
+    EXPECT_EQ(7, keepRefs[0].insnIndex);
+    EXPECT_EQ(DbReferenceKind::Type, keepRefs[0].kind);
+    EXPECT_EQ(8, keepRefs[1].insnIndex);
+    EXPECT_EQ(DbReferenceKind::Method, keepRefs[1].kind);
+
+    // class 头引用（source_member 为 NULL）同属切片之外；referencesFromClass
+    // 返回该类全部来源行（class 头 + 两个方法体 = 5），其中 insn -1 行仍在。
+    auto fromClass = db.referencesFromClass(S("demo/Caller"));
+    ASSERT_TRUE(fromClass.is_ok());
+    auto classRefs = std::move(fromClass).unwrap();
+    ASSERT_EQ(5U, classRefs.size());
+    ca::usize classLevelRows = 0;
+    for (const auto& record : classRefs) {
+        if (record.insnIndex == -1) {
+            ++classLevelRows;
+            EXPECT_TRUE(record.sourceMethod.is_empty());
+            EXPECT_EQ(DbReferenceKind::Type, record.kind);
+        }
+    }
+    EXPECT_EQ(1U, classLevelRows);
+
+    auto total = db.referenceCount();
+    ASSERT_TRUE(total.is_ok());
+    EXPECT_EQ(5U, total.unwrap());
+
+    // 空输入 = 清空该成员切片，别的行依旧不动。
+    std::vector<DbReferenceRecord> empty;
+    auto cleared = db.replaceReferencesFromMember(0, callId, std::move(empty));
+    ASSERT_TRUE(cleared.is_ok());
+    EXPECT_EQ(0U, cleared.unwrap());
+    fromCall = db.referencesFromMember(S("demo/Caller"), S("call"), S("()V"));
+    ASSERT_TRUE(fromCall.is_ok());
+    EXPECT_TRUE(std::move(fromCall).unwrap().empty());
+    total = db.referenceCount();
+    ASSERT_TRUE(total.is_ok());
+    EXPECT_EQ(3U, total.unwrap());
+}
+
+TEST(MjAnalysisDbTest, ReplaceReferencesFromMemberRejectsBadSliceWithoutWriting)
+{
+    const auto path = freshDbPath("refs_slice_invalid");
+    auto       db   = openOrDie(path);
+
+    std::vector<DbClassInput> inputs;
+    DbClassInput caller = classInput("demo/Caller", "java/lang/Object");
+    caller.members.push_back(methodInput("call", "()V"));
+    caller.members.push_back(methodInput("keep", "()J"));
+    caller.members.push_back(fieldInput("slot", "I"));
+    inputs.push_back(std::move(caller));
+    inputs.push_back(classInput("demo/Base", "java/lang/Object"));
+    ASSERT_TRUE(db.ingestClasses(0, std::move(inputs)).is_ok());
+
+    std::vector<DbReferenceRecord> references;
+    references.push_back(referenceRecord("demo/Caller", "call", "()V", 3,
+                                         DbReferenceKind::Method, "demo/Base", "run", "()V"));
+    ASSERT_TRUE(db.replaceReferences(0, std::move(references)).is_ok());
+
+    auto callMember = db.findMember(DbMemberKind::Method, S("demo/Caller"), S("call"), S("()V"));
+    ASSERT_TRUE(callMember.is_ok());
+    auto callRow = std::move(callMember).unwrap();
+    ASSERT_TRUE(callRow.has_value());
+    const ca::i64 callId = callRow->memberId;
+
+    // 不存在的 member_id：与 replaceReferences 对未登记来源一致，Invalid 且不写库。
+    std::vector<DbReferenceRecord> ghost;
+    ghost.push_back(referenceRecord("demo/Caller", "call", "()V", 9,
+                                    DbReferenceKind::Method, "demo/Base", "run", "()V"));
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid,
+              takeErrorKind(db.replaceReferencesFromMember(0, 424242, std::move(ghost))));
+    auto count = db.referenceCount();
+    ASSERT_TRUE(count.is_ok());
+    EXPECT_EQ(1U, count.unwrap());
+
+    // 字段不是合法引用来源：同样 Invalid。
+    auto fieldMember = db.findMember(DbMemberKind::Field, S("demo/Caller"), S("slot"), S("I"));
+    ASSERT_TRUE(fieldMember.is_ok());
+    auto fieldRow = std::move(fieldMember).unwrap();
+    ASSERT_TRUE(fieldRow.has_value());
+    std::vector<DbReferenceRecord> viaField;
+    viaField.push_back(referenceRecord("demo/Caller", "slot", "I", 0,
+                                       DbReferenceKind::Method, "demo/Base", "run", "()V"));
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid,
+              takeErrorKind(db.replaceReferencesFromMember(0, fieldRow->memberId,
+                                                           std::move(viaField))));
+
+    // 行内 source 与参数成员不一致：切片身份错位，Invalid 且 call()V 切片原样。
+    std::vector<DbReferenceRecord> mismatched;
+    mismatched.push_back(referenceRecord("demo/Caller", "keep", "()J", 9,
+                                         DbReferenceKind::Method, "demo/Base", "run", "()V"));
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid,
+              takeErrorKind(db.replaceReferencesFromMember(0, callId, std::move(mismatched))));
+
+    auto fromCall = db.referencesFromMember(S("demo/Caller"), S("call"), S("()V"));
+    ASSERT_TRUE(fromCall.is_ok());
+    auto callRefs = std::move(fromCall).unwrap();
+    ASSERT_EQ(1U, callRefs.size());
+    EXPECT_EQ(3, callRefs[0].insnIndex);
+
+    // class 级引用混入成员切片：形状合法但 source 与成员身份错位，同样 Invalid。
+    std::vector<DbReferenceRecord> malformed;
+    malformed.push_back(referenceRecord("demo/Caller", "", "", -1, DbReferenceKind::Type,
+                                        "demo/Base", "", ""));
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid,
+              takeErrorKind(db.replaceReferencesFromMember(0, callId, std::move(malformed))));
+    count = db.referenceCount();
+    ASSERT_TRUE(count.is_ok());
+    EXPECT_EQ(1U, count.unwrap());
+}
+
+TEST(MjAnalysisDbTest, ReplaceReferencesFromClassSwapsHeaderSliceAndLeavesOtherRows)
+{
+    const auto path = freshDbPath("refs_class_slice");
+    auto       db   = openOrDie(path);
+
+    std::vector<DbClassInput> inputs;
+    DbClassInput caller = classInput("demo/Caller", "java/lang/Object");
+    caller.members.push_back(methodInput("call", "()V"));
+    inputs.push_back(std::move(caller));
+    inputs.push_back(classInput("demo/Base", "java/lang/Object"));
+    inputs.push_back(classInput("demo/Other", "java/lang/Object"));
+    ASSERT_TRUE(db.ingestClasses(0, std::move(inputs)).is_ok());
+
+    // 初版引用事实：Caller 类头一行（Type demo/Base）+ call()V 方法体一行；
+    // Other 类头一行。类头行即 source_member 为 NULL 的行。
+    std::vector<DbReferenceRecord> references;
+    references.push_back(
+        referenceRecord("demo/Caller", "", "", -1, DbReferenceKind::Type, "demo/Base", "", ""));
+    references.push_back(referenceRecord("demo/Caller", "call", "()V", 3,
+                                         DbReferenceKind::Method, "demo/Base", "run", "()V"));
+    references.push_back(
+        referenceRecord("demo/Other", "", "", -1, DbReferenceKind::Type, "demo/Base", "", ""));
+    ASSERT_TRUE(db.replaceReferences(0, std::move(references)).is_ok());
+
+    auto callerClass = db.findClass(S("demo/Caller"));
+    ASSERT_TRUE(callerClass.is_ok());
+    auto callerRow = std::move(callerClass).unwrap();
+    ASSERT_TRUE(callerRow.has_value());
+    const ca::i64 callerId = callerRow->classId;
+
+    // 类头切片替换：Caller 旧类头行（demo/Base）清空，新两行落库（demo/New
+    // 未登记目标走文本分支）；call()V 方法体行与 Other 的类头行逐行不动。
+    std::vector<DbReferenceRecord> slice;
+    slice.push_back(
+        referenceRecord("demo/Caller", "", "", -1, DbReferenceKind::Type, "demo/New", "", ""));
+    slice.push_back(
+        referenceRecord("demo/Caller", "", "", -1, DbReferenceKind::Type, "demo/Base", "", ""));
+    auto replaced = db.replaceReferencesFromClass(0, callerId, std::move(slice));
+    ASSERT_TRUE(replaced.is_ok());
+    EXPECT_EQ(2U, replaced.unwrap());
+
+    auto fromCaller = db.referencesFromClass(S("demo/Caller"));
+    ASSERT_TRUE(fromCaller.is_ok());
+    auto callerRefs = std::move(fromCaller).unwrap();
+    ASSERT_EQ(3U, callerRefs.size());
+    ca::usize headerRows = 0;
+    ca::usize methodRows = 0;
+    for (const auto& record : callerRefs) {
+        if (record.insnIndex == -1) {
+            ++headerRows;
+            EXPECT_TRUE(record.sourceMethod.is_empty());
+            EXPECT_EQ(DbReferenceKind::Type, record.kind);
+        }
+        else {
+            ++methodRows;
+        }
+    }
+    EXPECT_EQ(2U, headerRows);
+    EXPECT_EQ(1U, methodRows);
+
+    // 切片语义核心验收：Other 的类头行原样（行数与目标都不变）。
+    auto fromOther = db.referencesFromClass(S("demo/Other"));
+    ASSERT_TRUE(fromOther.is_ok());
+    auto otherRefs = std::move(fromOther).unwrap();
+    ASSERT_EQ(1U, otherRefs.size());
+    EXPECT_EQ(-1, otherRefs[0].insnIndex);
+    EXPECT_EQ("demo/Base", otherRefs[0].targetClass.to_std_string());
+
+    auto total = db.referenceCount();
+    ASSERT_TRUE(total.is_ok());
+    EXPECT_EQ(4U, total.unwrap());
+
+    // 空输入 = 清空该类的类头切片，方法体行与 Other 依旧不动。
+    std::vector<DbReferenceRecord> empty;
+    auto cleared = db.replaceReferencesFromClass(0, callerId, std::move(empty));
+    ASSERT_TRUE(cleared.is_ok());
+    EXPECT_EQ(0U, cleared.unwrap());
+    fromCaller = db.referencesFromClass(S("demo/Caller"));
+    ASSERT_TRUE(fromCaller.is_ok());
+    callerRefs = std::move(fromCaller).unwrap();
+    ASSERT_EQ(1U, callerRefs.size());
+    EXPECT_EQ(3, callerRefs[0].insnIndex);
+    total = db.referenceCount();
+    ASSERT_TRUE(total.is_ok());
+    EXPECT_EQ(2U, total.unwrap());
+}
+
+TEST(MjAnalysisDbTest, ReplaceReferencesFromClassRejectsBadSliceWithoutWriting)
+{
+    const auto path = freshDbPath("refs_class_slice_invalid");
+    auto       db   = openOrDie(path);
+
+    std::vector<DbClassInput> inputs;
+    DbClassInput caller = classInput("demo/Caller", "java/lang/Object");
+    caller.members.push_back(methodInput("call", "()V"));
+    inputs.push_back(std::move(caller));
+    inputs.push_back(classInput("demo/Base", "java/lang/Object"));
+    inputs.push_back(classInput("demo/Other", "java/lang/Object"));
+    ASSERT_TRUE(db.ingestClasses(0, std::move(inputs)).is_ok());
+
+    std::vector<DbReferenceRecord> references;
+    references.push_back(
+        referenceRecord("demo/Caller", "", "", -1, DbReferenceKind::Type, "demo/Base", "", ""));
+    ASSERT_TRUE(db.replaceReferences(0, std::move(references)).is_ok());
+
+    auto callerClass = db.findClass(S("demo/Caller"));
+    ASSERT_TRUE(callerClass.is_ok());
+    auto callerRow = std::move(callerClass).unwrap();
+    ASSERT_TRUE(callerRow.has_value());
+    const ca::i64 callerId = callerRow->classId;
+
+    // 不存在的 class_id：与切片族一致，Invalid 且不写库。
+    std::vector<DbReferenceRecord> ghost;
+    ghost.push_back(
+        referenceRecord("demo/Caller", "", "", -1, DbReferenceKind::Type, "demo/Base", "", ""));
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid,
+              takeErrorKind(db.replaceReferencesFromClass(0, 424242, std::move(ghost))));
+    auto count = db.referenceCount();
+    ASSERT_TRUE(count.is_ok());
+    EXPECT_EQ(1U, count.unwrap());
+
+    // 带方法源的记录：对 replaceReferencesFromMember 合法，但类头切片不收。
+    std::vector<DbReferenceRecord> viaMethod;
+    viaMethod.push_back(referenceRecord("demo/Caller", "call", "()V", 3,
+                                        DbReferenceKind::Method, "demo/Base", "run", "()V"));
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid,
+              takeErrorKind(db.replaceReferencesFromClass(0, callerId, std::move(viaMethod))));
+
+    // 行内 source 类与参数类不一致：切片身份错位，同样 Invalid。
+    std::vector<DbReferenceRecord> mismatched;
+    mismatched.push_back(
+        referenceRecord("demo/Other", "", "", -1, DbReferenceKind::Type, "demo/Base", "", ""));
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid,
+              takeErrorKind(db.replaceReferencesFromClass(0, callerId, std::move(mismatched))));
+
+    count = db.referenceCount();
+    ASSERT_TRUE(count.is_ok());
+    EXPECT_EQ(1U, count.unwrap());
+
+    // 原类头行原样。
+    auto fromCaller = db.referencesFromClass(S("demo/Caller"));
+    ASSERT_TRUE(fromCaller.is_ok());
+    auto callerRefs = std::move(fromCaller).unwrap();
+    ASSERT_EQ(1U, callerRefs.size());
+    EXPECT_EQ(-1, callerRefs[0].insnIndex);
+    EXPECT_EQ("demo/Base", callerRefs[0].targetClass.to_std_string());
+}
+
+//-- 分页变体（引用与层次闭包查询，行偏移窗口） ------------------------------
+
+TEST(MjAnalysisDbTest, ReferencePagedQueriesMatchFullResults)
+{
+    const auto path = freshDbPath("refs_paged");
+    auto       db   = openOrDie(path);
+
+    std::vector<DbClassInput> inputs;
+    DbClassInput callerA = classInput("demo/A", "java/lang/Object");
+    callerA.members.push_back(methodInput("hit", "()V"));
+    callerA.members.push_back(methodInput("loop", "()V"));
+    DbClassInput callerB = classInput("demo/B", "java/lang/Object");
+    callerB.members.push_back(methodInput("visit", "()V"));
+    DbClassInput callerC = classInput("demo/C", "java/lang/Object");
+    callerC.members.push_back(methodInput("go", "()V"));
+    DbClassInput base = classInput("demo/Base", "java/lang/Object");
+    base.members.push_back(methodInput("run", "()V"));
+    base.members.push_back(fieldInput("counter", "I"));
+    base.members.push_back(fieldInput("next", "J"));
+    inputs.push_back(std::move(callerA));
+    inputs.push_back(std::move(callerB));
+    inputs.push_back(std::move(callerC));
+    inputs.push_back(std::move(base));
+    ASSERT_TRUE(db.ingestClasses(0, std::move(inputs)).is_ok());
+
+    // 8 行命中 demo/Base：三个方法体 + 一个 class 头，三种引用类别混排。
+    std::vector<DbReferenceRecord> references;
+    references.push_back(referenceRecord("demo/A", "hit", "()V", 1,
+                                         DbReferenceKind::Method, "demo/Base", "run", "()V"));
+    references.push_back(referenceRecord("demo/A", "loop", "()V", 2,
+                                         DbReferenceKind::Field, "demo/Base", "counter", "I"));
+    references.push_back(referenceRecord("demo/A", "loop", "()V", 3,
+                                         DbReferenceKind::Type, "demo/Base", "", ""));
+    references.push_back(referenceRecord("demo/B", "visit", "()V", 4,
+                                         DbReferenceKind::Method, "demo/Base", "run", "()V"));
+    references.push_back(referenceRecord("demo/B", "visit", "()V", 5,
+                                         DbReferenceKind::Type, "demo/Base", "", ""));
+    references.push_back(referenceRecord("demo/C", "go", "()V", 6,
+                                         DbReferenceKind::Method, "demo/Base", "run", "()V"));
+    references.push_back(referenceRecord("demo/C", "go", "()V", 7,
+                                         DbReferenceKind::Field, "demo/Base", "next", "J"));
+    references.push_back(referenceRecord("demo/C", "", "", -1, DbReferenceKind::Type,
+                                         "demo/Base", "", ""));
+    auto replaced = db.replaceReferences(0, std::move(references));
+    ASSERT_TRUE(replaced.is_ok());
+    EXPECT_EQ(8U, replaced.unwrap());
+
+    // 全量基线。
+    auto fullToClass = db.referencesToClass(S("demo/Base"));
+    ASSERT_TRUE(fullToClass.is_ok());
+    std::vector<DbReferenceRecord> toClassRows = std::move(fullToClass).unwrap();
+    ASSERT_EQ(8U, toClassRows.size());
+
+    // 整窗一次取全 = 全量（行序一致）。
+    auto whole = db.referencesToClassPaged(S("demo/Base"), 100, 0);
+    ASSERT_TRUE(whole.is_ok());
+    expectSameRecords(toClassRows, std::move(whole).unwrap());
+
+    // 3 行一页跨页拼接 = 全量：不重不漏，尾页只回剩余行。
+    std::vector<DbReferenceRecord> stitched;
+    for (ca::i64 offset = 0; offset < 8; offset += 3) {
+        auto page = db.referencesToClassPaged(S("demo/Base"), 3, offset);
+        ASSERT_TRUE(page.is_ok());
+        auto rows = std::move(page).unwrap();
+        ASSERT_LE(rows.size(), 3U);
+        // Utf8String 只移不拷：页行整体 move 进拼接窗口。
+        stitched.insert(stitched.end(), std::make_move_iterator(rows.begin()),
+                        std::make_move_iterator(rows.end()));
+    }
+    expectSameRecords(toClassRows, stitched);
+
+    auto tail = db.referencesToClassPaged(S("demo/Base"), 3, 6);
+    ASSERT_TRUE(tail.is_ok());
+    EXPECT_EQ(2U, std::move(tail).unwrap().size());
+
+    // offset 越界与 limit=0 都是空页（合法，非错误）。
+    auto beyond = db.referencesToClassPaged(S("demo/Base"), 3, 8);
+    ASSERT_TRUE(beyond.is_ok());
+    EXPECT_TRUE(std::move(beyond).unwrap().empty());
+    auto far = db.referencesToClassPaged(S("demo/Base"), 3, 1000);
+    ASSERT_TRUE(far.is_ok());
+    EXPECT_TRUE(std::move(far).unwrap().empty());
+    auto zero = db.referencesToClassPaged(S("demo/Base"), 0, 0);
+    ASSERT_TRUE(zero.is_ok());
+    EXPECT_TRUE(std::move(zero).unwrap().empty());
+
+    // 负窗口参数是契约错误：Invalid。
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid,
+              takeErrorKind(db.referencesToClassPaged(S("demo/Base"), -1, 0)));
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid,
+              takeErrorKind(db.referencesToClassPaged(S("demo/Base"), 3, -1)));
+
+    // 精确目标分页：与全量版同序，两页拼接等于全量。
+    auto fullToMethod = db.referencesToMethod(S("demo/Base"), S("run"), S("()V"));
+    ASSERT_TRUE(fullToMethod.is_ok());
+    std::vector<DbReferenceRecord> toMethodRows = std::move(fullToMethod).unwrap();
+    ASSERT_EQ(3U, toMethodRows.size());
+    auto methodHead = db.referencesToMethodPaged(S("demo/Base"), S("run"), S("()V"), 2, 0);
+    ASSERT_TRUE(methodHead.is_ok());
+    auto methodTail = db.referencesToMethodPaged(S("demo/Base"), S("run"), S("()V"), 2, 2);
+    ASSERT_TRUE(methodTail.is_ok());
+    std::vector<DbReferenceRecord> methodPages = std::move(methodHead).unwrap();
+    auto methodTailRows = std::move(methodTail).unwrap();
+    ASSERT_EQ(1U, methodTailRows.size());
+    methodPages.insert(methodPages.end(), std::make_move_iterator(methodTailRows.begin()),
+                       std::make_move_iterator(methodTailRows.end()));
+    expectSameRecords(toMethodRows, methodPages);
+
+    auto fullToField = db.referencesToField(S("demo/Base"), S("counter"), S("I"));
+    ASSERT_TRUE(fullToField.is_ok());
+    std::vector<DbReferenceRecord> toFieldRows = std::move(fullToField).unwrap();
+    ASSERT_EQ(1U, toFieldRows.size());
+    auto fieldPage = db.referencesToFieldPaged(S("demo/Base"), S("counter"), S("I"), 5, 0);
+    ASSERT_TRUE(fieldPage.is_ok());
+    expectSameRecords(toFieldRows, std::move(fieldPage).unwrap());
+
+    // 按源分页：referencesFromClassPaged 单行窗口逐步走完 = 全量。
+    auto fullFromA = db.referencesFromClass(S("demo/A"));
+    ASSERT_TRUE(fullFromA.is_ok());
+    std::vector<DbReferenceRecord> fromARows = std::move(fullFromA).unwrap();
+    ASSERT_EQ(3U, fromARows.size());
+    std::vector<DbReferenceRecord> fromAStitched;
+    for (ca::i64 offset = 0; offset < 3; ++offset) {
+        auto page = db.referencesFromClassPaged(S("demo/A"), 1, offset);
+        ASSERT_TRUE(page.is_ok());
+        auto rows = std::move(page).unwrap();
+        ASSERT_EQ(1U, rows.size());
+        fromAStitched.push_back(std::move(rows[0]));
+    }
+    expectSameRecords(fromARows, fromAStitched);
+
+    auto fullFromLoop = db.referencesFromMember(S("demo/A"), S("loop"), S("()V"));
+    ASSERT_TRUE(fullFromLoop.is_ok());
+    std::vector<DbReferenceRecord> fromLoopRows = std::move(fullFromLoop).unwrap();
+    ASSERT_EQ(2U, fromLoopRows.size());
+    auto loopPage = db.referencesFromMemberPaged(S("demo/A"), S("loop"), S("()V"), 10, 0);
+    ASSERT_TRUE(loopPage.is_ok());
+    expectSameRecords(fromLoopRows, std::move(loopPage).unwrap());
+
+    // 未登记目标/来源：全量与分页同为空页（非错误）。
+    auto ghostFull = db.referencesFromClass(S("demo/Nope"));
+    ASSERT_TRUE(ghostFull.is_ok());
+    EXPECT_TRUE(std::move(ghostFull).unwrap().empty());
+    auto ghostPage = db.referencesFromClassPaged(S("demo/Nope"), 5, 0);
+    ASSERT_TRUE(ghostPage.is_ok());
+    EXPECT_TRUE(std::move(ghostPage).unwrap().empty());
+    auto ghostMember = db.referencesFromMemberPaged(S("demo/Nope"), S("x"), S("()V"), 5, 0);
+    ASSERT_TRUE(ghostMember.is_ok());
+    EXPECT_TRUE(std::move(ghostMember).unwrap().empty());
+}
+
+TEST(MjAnalysisDbTest, HierarchyPagedQueriesMatchFullResults)
+{
+    const auto path = freshDbPath("hierarchy_paged");
+    auto       db   = openOrDie(path);
+
+    // 层次语料：Root 下两链一支（A→A1→A1x、A→A2、B），另有一支实现 If 接口。
+    std::vector<DbClassInput> inputs;
+    inputs.push_back(classInput("demo/Root", "java/lang/Object"));
+    inputs.push_back(classInput("demo/A", "demo/Root"));
+    inputs.push_back(classInput("demo/B", "demo/Root"));
+    inputs.push_back(classInput("demo/A1", "demo/A"));
+    inputs.push_back(classInput("demo/A2", "demo/A"));
+    inputs.push_back(classInput("demo/A1x", "demo/A1"));
+    DbClassInput wing = classInput("demo/Wing", "java/lang/Object");
+    wing.interfaces.push_back(Utf8String::from_cstr("demo/If"));
+    inputs.push_back(std::move(wing));
+    DbClassInput wingImpl = classInput("demo/WingImpl", "demo/Wing");
+    wingImpl.interfaces.push_back(Utf8String::from_cstr("demo/If"));
+    inputs.push_back(std::move(wingImpl));
+    ASSERT_TRUE(db.ingestClasses(0, std::move(inputs)).is_ok());
+
+    auto fullSubs = db.allSubclasses(S("demo/Root"));
+    ASSERT_TRUE(fullSubs.is_ok());
+    std::vector<Utf8String> subsRows = std::move(fullSubs).unwrap();
+    ASSERT_EQ(5U, subsRows.size());
+    EXPECT_EQ("demo/A", subsRows[0].to_std_string());
+    EXPECT_EQ("demo/B", subsRows[4].to_std_string());
+
+    // 整窗 = 全量；2 行一页跨页拼接 = 全量（不重不漏）。
+    auto whole = db.allSubclassesPaged(S("demo/Root"), 100, 0);
+    ASSERT_TRUE(whole.is_ok());
+    expectSameNames(subsRows, std::move(whole).unwrap());
+
+    std::vector<Utf8String> stitched;
+    for (ca::i64 offset = 0; offset < 5; offset += 2) {
+        auto page = db.allSubclassesPaged(S("demo/Root"), 2, offset);
+        ASSERT_TRUE(page.is_ok());
+        auto rows = std::move(page).unwrap();
+        ASSERT_LE(rows.size(), 2U);
+        stitched.insert(stitched.end(), std::make_move_iterator(rows.begin()),
+                        std::make_move_iterator(rows.end()));
+    }
+    expectSameNames(subsRows, stitched);
+
+    // 尾页只回剩余行；offset 越界与 limit=0 空页；负窗口参数 Invalid。
+    auto tail = db.allSubclassesPaged(S("demo/Root"), 2, 4);
+    ASSERT_TRUE(tail.is_ok());
+    auto tailRows = std::move(tail).unwrap();
+    ASSERT_EQ(1U, tailRows.size());
+    EXPECT_EQ("demo/B", tailRows[0].to_std_string());
+    auto beyond = db.allSubclassesPaged(S("demo/Root"), 2, 5);
+    ASSERT_TRUE(beyond.is_ok());
+    EXPECT_TRUE(std::move(beyond).unwrap().empty());
+    auto zero = db.allSubclassesPaged(S("demo/Root"), 0, 0);
+    ASSERT_TRUE(zero.is_ok());
+    EXPECT_TRUE(std::move(zero).unwrap().empty());
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid,
+              takeErrorKind(db.allSubclassesPaged(S("demo/Root"), -1, 0)));
+    EXPECT_EQ(AnalysisDbErrorKind::Invalid,
+              takeErrorKind(db.allSubclassesPaged(S("demo/Root"), 2, -1)));
+
+    // 接口实现类分页：与 implementors 全量同序，单行窗口逐步走完。
+    auto fullImpls = db.implementors(S("demo/If"));
+    ASSERT_TRUE(fullImpls.is_ok());
+    std::vector<Utf8String> implRows = std::move(fullImpls).unwrap();
+    ASSERT_EQ(2U, implRows.size());
+    EXPECT_EQ("demo/Wing", implRows[0].to_std_string());
+    EXPECT_EQ("demo/WingImpl", implRows[1].to_std_string());
+
+    std::vector<Utf8String> implStitched;
+    for (ca::i64 offset = 0; offset < 2; ++offset) {
+        auto page = db.implementorsPaged(S("demo/If"), 1, offset);
+        ASSERT_TRUE(page.is_ok());
+        auto rows = std::move(page).unwrap();
+        ASSERT_EQ(1U, rows.size());
+        implStitched.push_back(std::move(rows[0]));
+    }
+    expectSameNames(implRows, implStitched);
+    auto implBeyond = db.implementorsPaged(S("demo/If"), 1, 2);
+    ASSERT_TRUE(implBeyond.is_ok());
+    EXPECT_TRUE(std::move(implBeyond).unwrap().empty());
+
+    // 未登记类/接口：空页（非错误），与全量语义一致。
+    auto ghostSubs = db.allSubclassesPaged(S("demo/Nope"), 10, 0);
+    ASSERT_TRUE(ghostSubs.is_ok());
+    EXPECT_TRUE(std::move(ghostSubs).unwrap().empty());
+    auto ghostImpls = db.implementorsPaged(S("demo/Nope"), 10, 0);
+    ASSERT_TRUE(ghostImpls.is_ok());
+    EXPECT_TRUE(std::move(ghostImpls).unwrap().empty());
+}
+
+//-- 引用目标 id 化：行形状、CHECK 门、登记时序等价、字节语义、查询计划 --
+
+namespace {
+
+/// @brief 混合行形状语料（行形状检查与查询计划检查共用）：已登记目标与
+///        未登记目标混排，demo/Later 刻意不登记（成员引用文本行常驻）。
+///        五行覆盖四类行形状：Type 登记目标、Type 未登记目标、成员双登记、
+///        成员未登记。写完 save + close 收敛单文件。
+void writeMixedCorpus(const std::filesystem::path& path)
+{
+    auto db = openOrDie(path);
+    std::vector<DbClassInput> inputs;
+    DbClassInput alpha = classInput("demo/Alpha", "java/lang/Object");
+    alpha.members.push_back(methodInput("run", "()V"));
+    alpha.members.push_back(fieldInput("counter", "I"));
+    inputs.push_back(std::move(alpha));
+    DbClassInput beta = classInput("demo/Beta", "java/lang/Object");
+    beta.members.push_back(methodInput("go", "()V"));
+    inputs.push_back(std::move(beta));
+    inputs.push_back(classInput("demo/Gamma", "java/lang/Object"));
+    ASSERT_TRUE(db.ingestClasses(0, std::move(inputs)).is_ok());
+
+    std::vector<DbReferenceRecord> references;
+    references.push_back(referenceRecord("demo/Alpha", "run", "()V", 3,
+                                         DbReferenceKind::Method, "demo/Beta", "go", "()V"));
+    references.push_back(referenceRecord("demo/Alpha", "run", "()V", 4,
+                                         DbReferenceKind::Field, "demo/Alpha", "counter", "I"));
+    references.push_back(referenceRecord("demo/Alpha", "run", "()V", 5,
+                                         DbReferenceKind::Type, "demo/Gamma", "", ""));
+    references.push_back(referenceRecord("demo/Alpha", "run", "()V", 6,
+                                         DbReferenceKind::Type, "demo/External", "", ""));
+    references.push_back(referenceRecord("demo/Alpha", "run", "()V", 7,
+                                         DbReferenceKind::Method, "demo/Later", "later", "()V"));
+    ASSERT_TRUE(db.replaceReferences(0, std::move(references)).is_ok());
+    ASSERT_TRUE(db.save().is_ok());
+    ASSERT_TRUE(db.close().is_ok());
+}
+
+/// @brief 目标侧两分支 UNION ALL 查询的计划检查共用分支形状（镜像
+///        analysis_db.cpp 的 kReferenceTargetBranchSql）。
+const char* kTestTargetBranchSql =
+    "SELECT c.internal_name AS source_class, COALESCE(m.name, '') AS source_member, "
+    "       COALESCE(m.descriptor, '') AS source_descriptor, "
+    "       r.insn_index AS insn_index, r.ref_kind AS ref_kind, "
+    "       COALESCE(tc.internal_name, r.target_class) AS target_class, "
+    "       COALESCE(tm.name, r.target_name) AS target_name, "
+    "       COALESCE(tm.descriptor, r.target_desc) AS target_desc, "
+    "       r.source_class_id AS order_class, r.source_member_id AS order_member, "
+    "       r.insn_index AS order_insn, r.ref_id AS order_ref "
+    "FROM refs r "
+    "JOIN classes c ON c.class_id=r.source_class_id "
+    "LEFT JOIN members m ON m.member_id=r.source_member_id "
+    "LEFT JOIN classes tc ON tc.class_id=r.target_class_id "
+    "LEFT JOIN members tm ON tm.member_id=r.target_member_id ";
+
+/// @brief 引用查询输出形状（镜像 kReferenceSelectSql，计划里 source 探测
+///        用的就是这个 join 形状）。
+const char* kTestReferenceSelectSql =
+    "SELECT c.internal_name, COALESCE(m.name, ''), COALESCE(m.descriptor, ''), "
+    "       r.insn_index, r.ref_kind, "
+    "       COALESCE(tc.internal_name, r.target_class), "
+    "       COALESCE(tm.name, r.target_name), "
+    "       COALESCE(tm.descriptor, r.target_desc) "
+    "FROM refs r "
+    "JOIN classes c ON c.class_id=r.source_class_id "
+    "LEFT JOIN members m ON m.member_id=r.source_member_id "
+    "LEFT JOIN classes tc ON tc.class_id=r.target_class_id "
+    "LEFT JOIN members tm ON tm.member_id=r.target_member_id ";
+
+}   // namespace
+
+TEST(MjAnalysisDbTest, TargetRowsBinarizeAndCheckRejectsMixedShapes)
+{
+    const auto path = freshDbPath("refs_v5_shapes");
+    writeMixedCorpus(path);
+
+    // 四类行形状各就其位（v5 二元化：id 行文本三列清空、target_class 为
+    // NULL；文本行两个 id 列为 NULL；无混合行）。
+    sqlite3* raw = openRawReadOnly(path);
+    ASSERT_NE(nullptr, raw);
+    EXPECT_EQ(5, rawScalar(raw, "SELECT COUNT(*) FROM refs"));
+    EXPECT_EQ(1, rawScalar(raw,
+        "SELECT COUNT(*) FROM refs WHERE ref_kind=0 AND target_class_id IS NOT NULL "
+        "AND target_member_id IS NULL AND target_class IS NULL "
+        "AND target_name='' AND target_desc=''"));
+    EXPECT_EQ(1, rawScalar(raw,
+        "SELECT COUNT(*) FROM refs WHERE ref_kind=0 AND target_class_id IS NULL "
+        "AND target_member_id IS NULL AND target_class='demo/External' "
+        "AND target_name='' AND target_desc=''"));
+    EXPECT_EQ(2, rawScalar(raw,
+        "SELECT COUNT(*) FROM refs WHERE ref_kind!=0 AND target_class_id IS NOT NULL "
+        "AND target_member_id IS NOT NULL AND target_class IS NULL "
+        "AND target_name='' AND target_desc=''"));
+    EXPECT_EQ(1, rawScalar(raw,
+        "SELECT COUNT(*) FROM refs WHERE ref_kind=2 AND target_class_id IS NULL "
+        "AND target_member_id IS NULL AND target_class='demo/Later' "
+        "AND target_name='later' AND target_desc='()V'"));
+    sqlite3_close(raw);
+
+    // 三条 CHECK 与代码校验同源：混合行拒写（裸读写连接直插验证）。
+    sqlite3* rw = nullptr;
+    ASSERT_EQ(SQLITE_OK, sqlite3_open_v2(path.string().c_str(), &rw,
+                                         SQLITE_OPEN_READWRITE, nullptr));
+    const auto execRaw = [&](const char* sql) {
+        char*       message = nullptr;
+        const int   rc      = sqlite3_exec(rw, sql, nullptr, nullptr, &message);
+        std::string detail  = message != nullptr ? message : "";
+        sqlite3_free(message);
+        return std::make_pair(rc, detail);
+    };
+
+    // owner 走 id、成员走文本的混合行：CHECK((class_id IS NULL) != (class IS NULL)) 拒绝。
+    auto mixed = execRaw(
+        "INSERT INTO refs(source_class_id, insn_index, ref_kind, target_class_id, "
+        "target_class, target_name, target_desc) VALUES("
+        "(SELECT class_id FROM classes WHERE internal_name='demo/Alpha'), 900, 1, "
+        "(SELECT class_id FROM classes WHERE internal_name='demo/Beta'), "
+        "'demo/Beta', 'go', '()V')");
+    EXPECT_NE(SQLITE_OK, mixed.first);
+    EXPECT_NE(std::string::npos, mixed.second.find("CHECK"));
+
+    // 成员 id 行携带非空文本：CHECK(member_id IS NULL OR (name='' AND desc='')) 拒绝。
+    auto texted = execRaw(
+        "INSERT INTO refs(source_class_id, insn_index, ref_kind, target_class_id, "
+        "target_member_id, target_name, target_desc) VALUES("
+        "(SELECT class_id FROM classes WHERE internal_name='demo/Alpha'), 901, 1, "
+        "(SELECT class_id FROM classes WHERE internal_name='demo/Beta'), "
+        "(SELECT member_id FROM members WHERE name='counter'), 'counter', '')");
+    EXPECT_NE(SQLITE_OK, texted.first);
+    EXPECT_NE(std::string::npos, texted.second.find("CHECK"));
+
+    // Type 引用挂成员 id：CHECK(member_id IS NULL OR ref_kind != 0) 拒绝。
+    auto typed = execRaw(
+        "INSERT INTO refs(source_class_id, insn_index, ref_kind, target_class_id, "
+        "target_member_id) VALUES("
+        "(SELECT class_id FROM classes WHERE internal_name='demo/Alpha'), 902, 0, "
+        "(SELECT class_id FROM classes WHERE internal_name='demo/Gamma'), "
+        "(SELECT member_id FROM members WHERE name='counter'))");
+    EXPECT_NE(SQLITE_OK, typed.first);
+    EXPECT_NE(std::string::npos, typed.second.find("CHECK"));
+
+    // 正向对照：合法 id 行（双登记成员）可写，随后清理复原行数。
+    auto valid = execRaw(
+        "INSERT INTO refs(source_class_id, insn_index, ref_kind, target_class_id, "
+        "target_member_id) VALUES("
+        "(SELECT class_id FROM classes WHERE internal_name='demo/Alpha'), 903, 1, "
+        "(SELECT class_id FROM classes WHERE internal_name='demo/Beta'), "
+        "(SELECT member_id FROM members WHERE name='go'))");
+    EXPECT_EQ(SQLITE_OK, valid.first) << valid.second;
+    EXPECT_EQ(6, rawScalar(rw, "SELECT COUNT(*) FROM refs"));
+    EXPECT_EQ(SQLITE_OK, execRaw("DELETE FROM refs WHERE insn_index=903").first);
+    EXPECT_EQ(5, rawScalar(rw, "SELECT COUNT(*) FROM refs"));
+    sqlite3_close(rw);
+}
+
+TEST(MjAnalysisDbTest, TargetQueriesStayEquivalentAcrossRegistrationTiming)
+{
+    const auto path = freshDbPath("refs_v5_equivalence");
+    auto       db   = openOrDie(path);
+
+    std::vector<DbClassInput> inputs;
+    DbClassInput alpha = classInput("demo/Alpha", "java/lang/Object");
+    alpha.members.push_back(methodInput("run", "()V"));
+    alpha.members.push_back(fieldInput("counter", "I"));
+    inputs.push_back(std::move(alpha));
+    DbClassInput beta = classInput("demo/Beta", "java/lang/Object");
+    beta.members.push_back(methodInput("go", "()V"));
+    inputs.push_back(std::move(beta));
+    inputs.push_back(classInput("demo/Gamma", "java/lang/Object"));
+    ASSERT_TRUE(db.ingestClasses(0, std::move(inputs)).is_ok());
+
+    // 9 行混排语料：登记目标（id 行）与未登记目标（文本行）；demo/Later
+    // 刻意在引用写入之后才登记（登记时序交错）。行序 = 写入序。记录只移
+    // 不拷（Utf8String），基线行用工厂按需重建。
+    const auto r1 = [] { return referenceRecord("demo/Alpha", "run", "()V", 3,
+                                                DbReferenceKind::Method, "demo/Beta", "go", "()V"); };
+    const auto r2 = [] { return referenceRecord("demo/Alpha", "run", "()V", 4,
+                                                DbReferenceKind::Field, "demo/Alpha", "counter", "I"); };
+    const auto r3 = [] { return referenceRecord("demo/Alpha", "run", "()V", 5,
+                                                DbReferenceKind::Type, "demo/Gamma", "", ""); };
+    const auto r4 = [] { return referenceRecord("demo/Alpha", "run", "()V", 6,
+                                                DbReferenceKind::Type, "demo/External", "", ""); };
+    const auto r5 = [] { return referenceRecord("demo/Alpha", "run", "()V", 7,
+                                                DbReferenceKind::Method, "demo/Later", "later", "()V"); };
+    const auto r6 = [] { return referenceRecord("demo/Beta", "go", "()V", 0,
+                                                DbReferenceKind::Field, "demo/External", "extField", "I"); };
+    const auto r7 = [] { return referenceRecord("demo/Beta", "go", "()V", 1,
+                                                DbReferenceKind::Method, "demo/Beta", "go", "()V"); };
+    const auto r8 = [] { return referenceRecord("demo/Alpha", "", "", -1, DbReferenceKind::Type,
+                                                "demo/External", "", ""); };
+    const auto r9 = [] { return referenceRecord("demo/Beta", "", "", -1, DbReferenceKind::Type,
+                                                "demo/Gamma", "", ""); };
+    auto references = recordSet(r1(), r2(), r3(), r4(), r5(), r6(), r7(), r8(), r9());
+    ASSERT_TRUE(db.replaceReferences(0, std::move(references)).is_ok());
+    EXPECT_EQ(9U, db.referenceCount().unwrap());
+
+    const auto rowsOf = [&](auto result) {
+        EXPECT_TRUE(result.is_ok());
+        return std::move(result).unwrap();
+    };
+
+    // 按源反查（source 侧零改动面）：class 头行（member NULL）排最前，方法体
+    // 行按 insn 升序。
+    expectSameRecords(recordSet(r1(), r2(), r3(), r4(), r5()),
+                      rowsOf(db.referencesFromMember(S("demo/Alpha"), S("run"), S("()V"))));
+    expectSameRecords(recordSet(r8(), r1(), r2(), r3(), r4(), r5()),
+                      rowsOf(db.referencesFromClass(S("demo/Alpha"))));
+    expectSameRecords(recordSet(r6(), r7()),
+                      rowsOf(db.referencesFromMember(S("demo/Beta"), S("go"), S("()V"))));
+    expectSameRecords(recordSet(r9(), r6(), r7()), rowsOf(db.referencesFromClass(S("demo/Beta"))));
+
+    // 按目标反查：id 分支（登记目标）与文本分支（未登记目标）拼接结果与
+    // 名字键控基线逐行一致；demo/Later 尚未登记，全靠文本分支。
+    expectSameRecords(recordSet(r1(), r7()),
+                      rowsOf(db.referencesToMethod(S("demo/Beta"), S("go"), S("()V"))));
+    expectSameRecords(recordSet(r2()),
+                      rowsOf(db.referencesToField(S("demo/Alpha"), S("counter"), S("I"))));
+    expectSameRecords(recordSet(r6()),
+                      rowsOf(db.referencesToField(S("demo/External"), S("extField"), S("I"))));
+    expectSameRecords(recordSet(r5()),
+                      rowsOf(db.referencesToMethod(S("demo/Later"), S("later"), S("()V"))));
+    expectSameRecords(recordSet(r2()), rowsOf(db.referencesToClass(S("demo/Alpha"))));
+    expectSameRecords(recordSet(r1(), r7()), rowsOf(db.referencesToClass(S("demo/Beta"))));
+    expectSameRecords(recordSet(r3(), r9()), rowsOf(db.referencesToClass(S("demo/Gamma"))));
+    expectSameRecords(recordSet(r8(), r4(), r6()), rowsOf(db.referencesToClass(S("demo/External"))));
+    expectSameRecords(recordSet(r5()), rowsOf(db.referencesToClass(S("demo/Later"))));
+
+    // 未登记目标/成员：空结果（非错误）。
+    EXPECT_TRUE(rowsOf(db.referencesToClass(S("demo/Nowhere"))).empty());
+    EXPECT_TRUE(
+        rowsOf(db.referencesToMethod(S("demo/External"), S("nope"), S("()V"))).empty());
+
+    // UNION ALL 不重不漏：各目标命中数之和 == 库内引用总数（行按目标恰计
+    // 一次——id 形状与文本形状互斥，任何一行只可能落进一个分支）。
+    ca::usize summed = rowsOf(db.referencesToClass(S("demo/Alpha"))).size() +
+                       rowsOf(db.referencesToClass(S("demo/Beta"))).size() +
+                       rowsOf(db.referencesToClass(S("demo/Gamma"))).size() +
+                       rowsOf(db.referencesToClass(S("demo/External"))).size() +
+                       rowsOf(db.referencesToClass(S("demo/Later"))).size();
+    EXPECT_EQ(9U, summed);
+
+    // 分页窗口与全量同序：单行页拼接 = 全量（复合查询 + 外层排序 + 窗口）。
+    std::vector<DbReferenceRecord> toClassStitched;
+    for (ca::i64 offset = 0;; ++offset) {
+        auto page = db.referencesToClassPaged(S("demo/External"), 1, offset);
+        ASSERT_TRUE(page.is_ok());
+        auto rows = std::move(page).unwrap();
+        if (rows.empty()) break;
+        ASSERT_LE(rows.size(), 1U);
+        toClassStitched.push_back(std::move(rows[0]));
+    }
+    expectSameRecords(recordSet(r8(), r4(), r6()), toClassStitched);
+    std::vector<DbReferenceRecord> toMethodStitched;
+    for (ca::i64 offset = 0;; ++offset) {
+        auto page = db.referencesToMethodPaged(S("demo/Beta"), S("go"), S("()V"), 1, offset);
+        ASSERT_TRUE(page.is_ok());
+        auto rows = std::move(page).unwrap();
+        if (rows.empty()) break;
+        ASSERT_LE(rows.size(), 1U);
+        toMethodStitched.push_back(std::move(rows[0]));
+    }
+    expectSameRecords(recordSet(r1(), r7()), toMethodStitched);
+
+    // 登记时序交错第一段：Later 现在登记——既有文本行原样保留（身份只增
+    // 不删不改既有编码），目标反查经文本分支仍然命中。
+    std::vector<DbClassInput> laterBatch;
+    DbClassInput laterClass = classInput("demo/Later", "java/lang/Object");
+    laterClass.members.push_back(methodInput("later", "()V"));
+    laterBatch.push_back(std::move(laterClass));
+    ASSERT_TRUE(db.ingestClasses(0, std::move(laterBatch)).is_ok());
+    expectSameRecords(recordSet(r5()),
+                      rowsOf(db.referencesToMethod(S("demo/Later"), S("later"), S("()V"))));
+    expectSameRecords(recordSet(r5()), rowsOf(db.referencesToClass(S("demo/Later"))));
+
+    // 登记时序交错第二段：切片重写 A.run——同一逻辑目标改落 id 行，反查
+    // 结果逐行一致（insn 更新为 70），其余方向与切片语义对齐。
+    auto runMember = db.findMember(DbMemberKind::Method, S("demo/Alpha"), S("run"), S("()V"));
+    ASSERT_TRUE(runMember.is_ok());
+    const ca::i64 runId = std::move(runMember).unwrap()->memberId;
+    const auto r5b = [] { return referenceRecord("demo/Alpha", "run", "()V", 70,
+                                                 DbReferenceKind::Method, "demo/Later", "later", "()V"); };
+    auto slice = recordSet(r5b());
+    ASSERT_TRUE(db.replaceReferencesFromMember(0, runId, std::move(slice)).is_ok());
+    expectSameRecords(recordSet(r5b()),
+                      rowsOf(db.referencesToMethod(S("demo/Later"), S("later"), S("()V"))));
+    expectSameRecords(recordSet(r5b()),
+                      rowsOf(db.referencesFromMember(S("demo/Alpha"), S("run"), S("()V"))));
+    expectSameRecords(recordSet(r7()),
+                      rowsOf(db.referencesToMethod(S("demo/Beta"), S("go"), S("()V"))));
+    expectSameRecords(recordSet(r8(), r6()), rowsOf(db.referencesToClass(S("demo/External"))));
+    EXPECT_EQ(5U, db.referenceCount().unwrap());
+}
+
+TEST(MjAnalysisDbTest, TargetTextRoundTripsByteSemantics)
+{
+    const auto path = freshDbPath("refs_v5_bytes");
+    auto       db   = openOrDie(path);
+
+    // 对抗名（非合法 UTF-8 字节流，无 NUL——NUL 走既有 Invalid 校验）：
+    // 登记成员名（id 分支）与未登记 owner/成员名（文本分支）都要按字节往返。
+    const std::string binField("\xFF\x80z", 3);
+    const std::string rawOwner("\xC3\x28q", 3);
+    const std::string rawName("\xFF\xFE", 2);
+    const std::string rawDesc("\x80J", 2);
+
+    std::vector<DbClassInput> inputs;
+    DbClassInput alpha = classInput("demo/Alpha", "java/lang/Object");
+    alpha.members.push_back(methodInput("run", "()V"));
+    inputs.push_back(std::move(alpha));
+    DbClassInput bin = classInput("demo/Bin", "java/lang/Object");
+    DbMemberInput hostileField;
+    hostileField.kind       = DbMemberKind::Field;
+    hostileField.name       = Utf8String::from_data_unchecked(
+        reinterpret_cast<const ca::u8*>(binField.data()), binField.size());
+    hostileField.descriptor = Utf8String::from_cstr("I");
+    hostileField.access     = 0x0001;
+    bin.members.push_back(std::move(hostileField));
+    inputs.push_back(std::move(bin));
+    ASSERT_TRUE(db.ingestClasses(0, std::move(inputs)).is_ok());
+
+    // from_cstr 走严格 UTF-8 解码（非法字节静默落空串）——对抗名必须走
+    // from_data_unchecked 字节构造；读写两侧按字节绑定与还原，不解码。
+    const auto bytesOf = [](const std::string& raw) {
+        return Utf8String::from_data_unchecked(reinterpret_cast<const ca::u8*>(raw.data()),
+                                               raw.size());
+    };
+    const auto byteRecord = [&](const char* sourceClass, const char* sourceMethod,
+                                const char* sourceDesc, ca::i64 insn, DbReferenceKind kind,
+                                const std::string& targetClass, const std::string& targetName,
+                                const std::string& targetDesc) {
+        DbReferenceRecord record;
+        record.sourceClass      = Utf8String::from_cstr(sourceClass);
+        record.sourceMethod     = Utf8String::from_cstr(sourceMethod);
+        record.sourceDescriptor = Utf8String::from_cstr(sourceDesc);
+        record.insnIndex        = insn;
+        record.kind             = kind;
+        record.targetClass      = bytesOf(targetClass);
+        record.targetName       = bytesOf(targetName);
+        record.targetDescriptor = bytesOf(targetDesc);
+        return record;
+    };
+
+    auto r1 = byteRecord("demo/Alpha", "run", "()V", 0, DbReferenceKind::Field,
+                         "demo/Bin", binField, "I");
+    auto r2 = byteRecord("demo/Alpha", "run", "()V", 1, DbReferenceKind::Type,
+                         rawOwner, "", "");
+    auto r3 = byteRecord("demo/Alpha", "run", "()V", 2, DbReferenceKind::Field,
+                         rawOwner, rawName, rawDesc);
+    std::vector<DbReferenceRecord> references;
+    references.push_back(std::move(r1));
+    references.push_back(std::move(r2));
+    references.push_back(std::move(r3));
+    ASSERT_TRUE(db.replaceReferences(0, std::move(references)).is_ok());
+
+    const auto expectBytes = [](const Utf8String& actual, const std::string& expected) {
+        ASSERT_EQ(expected.size(), actual.byte_length());
+        EXPECT_EQ(0, std::memcmp(actual.data(), expected.data(), expected.size()));
+    };
+
+    // 按源反查逐行字节还原（读写两侧都走带长度的字节 API）。
+    auto fromRun = db.referencesFromMember(S("demo/Alpha"), S("run"), S("()V"));
+    ASSERT_TRUE(fromRun.is_ok());
+    auto runRows = std::move(fromRun).unwrap();
+    ASSERT_EQ(3U, runRows.size());
+    expectBytes(runRows[0].targetClass, "demo/Bin");
+    expectBytes(runRows[0].targetName, binField);
+    expectBytes(runRows[0].targetDescriptor, "I");
+    expectBytes(runRows[1].targetClass, rawOwner);
+    expectBytes(runRows[2].targetClass, rawOwner);
+    expectBytes(runRows[2].targetName, rawName);
+    expectBytes(runRows[2].targetDescriptor, rawDesc);
+
+    // id 分支：对抗名成员已登记，按字节键解析 member_id 命中。
+    auto toField = db.referencesToField(S("demo/Bin"), refOf(binField), S("I"));
+    ASSERT_TRUE(toField.is_ok());
+    auto fieldRows = std::move(toField).unwrap();
+    ASSERT_EQ(1U, fieldRows.size());
+    expectBytes(fieldRows[0].targetClass, "demo/Bin");
+    expectBytes(fieldRows[0].targetName, binField);
+
+    // 文本分支：未登记 owner 与成员按字节键命中。
+    auto toClass = db.referencesToClass(refOf(rawOwner));
+    ASSERT_TRUE(toClass.is_ok());
+    auto classRows = std::move(toClass).unwrap();
+    ASSERT_EQ(2U, classRows.size());
+    expectBytes(classRows[0].targetClass, rawOwner);
+    expectBytes(classRows[1].targetClass, rawOwner);
+    expectBytes(classRows[1].targetName, rawName);
+    expectBytes(classRows[1].targetDescriptor, rawDesc);
+
+    auto toRawField = db.referencesToField(refOf(rawOwner), refOf(rawName), refOf(rawDesc));
+    ASSERT_TRUE(toRawField.is_ok());
+    auto rawFieldRows = std::move(toRawField).unwrap();
+    ASSERT_EQ(1U, rawFieldRows.size());
+    expectBytes(rawFieldRows[0].targetClass, rawOwner);
+    expectBytes(rawFieldRows[0].targetName, rawName);
+    expectBytes(rawFieldRows[0].targetDescriptor, rawDesc);
+}
+
+TEST(MjAnalysisDbTest, ReferenceQueryPlansProbeIndexesWithoutFullScans)
+{
+    const auto path = freshDbPath("refs_v5_plans");
+    writeMixedCorpus(path);
+
+    sqlite3* raw = openRawReadOnly(path);
+    ASSERT_NE(nullptr, raw);
+
+    // 索引沿用清单：source 侧两条（漏建回归 0.575 → 1.672ms）+ v5 两条部分索引。
+    EXPECT_EQ(4, rawScalar(raw,
+        "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name IN "
+        "('refs_source_class','refs_source_member','refs_target_id','refs_target_text')"));
+
+    // 按源反查：refs_source_member / refs_source_class 索引下探，无 refs 裸扫。
+    {
+        auto details = rawQueryPlanDetails(
+            raw, std::string(kTestReferenceSelectSql) +
+                     "WHERE r.source_member_id=1 ORDER BY r.source_class_id, "
+                     "r.source_member_id, r.insn_index, r.ref_id");
+        EXPECT_TRUE(hasSearchOnIndex(details, "refs_source_member"));
+        EXPECT_FALSE(hasBareRefsScan(details));
+    }
+    {
+        auto details = rawQueryPlanDetails(
+            raw, std::string(kTestReferenceSelectSql) +
+                     "WHERE r.source_class_id=1 ORDER BY r.source_class_id, "
+                     "r.source_member_id, r.insn_index, r.ref_id");
+        EXPECT_TRUE(hasSearchOnIndex(details, "refs_source_class"));
+        EXPECT_FALSE(hasBareRefsScan(details));
+    }
+
+    // 目标成员反查（referencesToMethod/Field 形状）：id 分支 refs_target_id
+    // 双列探 + 文本分支 refs_target_text 四元组探，两分支都走索引。
+    {
+        const std::string compound =
+            std::string("SELECT v.source_class, v.source_member, v.source_descriptor, "
+                        "v.insn_index, v.ref_kind, v.target_class, v.target_name, "
+                        "v.target_desc FROM (") +
+            kTestTargetBranchSql +
+            "WHERE r.ref_kind=2 AND r.target_class_id=?1 AND r.target_member_id=?2 "
+            "UNION ALL " + kTestTargetBranchSql +
+            "WHERE r.ref_kind=2 AND r.target_class_id IS NULL AND r.target_class=?3 "
+            "AND r.target_name=?4 AND r.target_desc=?5 "
+            ") v ORDER BY v.order_class, v.order_member, v.order_insn, v.order_ref";
+        auto details = rawQueryPlanDetails(raw, compound);
+        EXPECT_TRUE(hasSearchOnIndex(details, "refs_target_id"));
+        EXPECT_TRUE(hasSearchOnIndex(details, "refs_target_text"));
+        EXPECT_FALSE(hasBareRefsScan(details));
+    }
+
+    // 目标类反查（referencesToClass 形状）：id 分支 refs_target_id 前缀探；
+    // 文本分支允许部分索引全扫（PoC 实测的诚实代价），但绝不裸扫表。
+    {
+        const std::string compound =
+            std::string("SELECT v.source_class, v.source_member, v.source_descriptor, "
+                        "v.insn_index, v.ref_kind, v.target_class, v.target_name, "
+                        "v.target_desc FROM (") +
+            kTestTargetBranchSql +
+            "WHERE r.target_class_id=?1 "
+            "UNION ALL " + kTestTargetBranchSql +
+            "WHERE r.target_class_id IS NULL AND r.target_class=?2 "
+            ") v ORDER BY v.order_class, v.order_member, v.order_insn, v.order_ref";
+        auto details = rawQueryPlanDetails(raw, compound);
+        EXPECT_TRUE(hasSearchOnIndex(details, "refs_target_id"));
+        bool textBranchOnIndex = false;
+        for (const auto& detail : details) {
+            if (detail.find("refs_target_text") != std::string::npos) textBranchOnIndex = true;
+        }
+        EXPECT_TRUE(textBranchOnIndex);
+        EXPECT_FALSE(hasBareRefsScan(details));
+    }
+
+    sqlite3_close(raw);
+}

@@ -291,8 +291,8 @@ mjbase 模块地图
    * - project/analysis_db
      - ✅
      - 新设计（:ref:`analysis-db`）
-     - 单文件 SQLite 工程库：稳定身份与重命名覆盖层、条目身份层（schema v3）、分析事实层、普查投影 census、出口遮蔽数据面（schema v4）、引用与层次闭包查询
-     - 概览与已落地面见 :ref:`analysis-db`；引擎 #117、PRAGMA 调优 #128、条目身份 #122、切片替换 #139、行偏移分页 #141、census #131/#142、遮蔽数据面 #126
+     - 单文件 SQLite 工程库，一个事实层一个分面（\ ``analysis_db/<层>.hpp``\ ）：身份与重命名覆盖层、条目身份、类/成员/引用事实、常量与资源串事实、producer 注册表、方法版本、可达闭包、出口遮蔽配置；查询面含引用反查与分页、层次闭包、文本搜索、普查投影、类相关性分析
+     - 分面表、名字口径与扩展方式见 :ref:`analysis-db`
    * - project/entry_shape · class_kind · library_origin
      - ✅
      - 新设计（#121 B4 钩子 + #132 L1）

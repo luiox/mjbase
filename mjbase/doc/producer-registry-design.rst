@@ -34,7 +34,7 @@ classes/members/interfaces 类与成员清单、refs 直接引用（目标侧 id
    * - ``replaceReferencesFromMember``
      - 仓内无生产调用方；方法级 pass 桥属私有侧管线消费面
      - 无任何记录
-   * - ``setClassRename`` / ``setMemberRename`` / ``setRenames`` 族 / ``replaceRenames``
+   * - ``renameClass`` / ``renameMember`` / ``setRenames`` / ``replaceRenames``
      - 仓内仅测试调用；覆盖层导入面属私有侧
      - 无任何记录
    * - ``replaceMaskRules`` / ``setMaskTrustLevel``
@@ -163,16 +163,10 @@ finished_at 与计数。整库导入的三段事务形状原样保留，一次�
 
 本变更是纯增量：三张新表加 renames 一列（见 3.4），不重排既有行、不改任何既有列
 语义。版本门纪律延续 fail-loud：打开时 user_version/application_id/meta.kind
-一并校验，不识别的版本拒绝打开，旧库由上层显式重建。重建动线成本有实测
-（rt.jar 36.3s、jdk17.jar 73.6s），renames 从既有覆盖层导入面重放，其 producer
-归属为执行重放的登录生产者。推荐路线下「旧行回填」不存在：重建库从空注册表起步，
-历史写入无法追溯、也不伪造归属。
-
-备选路线（原地升级）未采纳：打开时检测旧版本，单事务内 CREATE 三表 + renames
-加列 + 回填一行 legacy 生产者（key="legacy"、trust=untrusted）与一个 backfill
-批次。SQLite 单事务可保证无半迁移，代价是迁移代码与测试面长期背，且扫描事实无
-批次历史可填，回填的溯源价值接近零（只有 renames 行有真实占位对象）。维持
-fail-loud。
+一并校验，不识别的版本拒绝打开；版本门的例外（紧邻上一版原地迁移）与迁移步
+登记方式见 :ref:`analysis-db`\ 。renames 从既有覆盖层导入面重放，其 producer 归属
+为执行重放的写入方。旧行不回填：能打开的库都已带注册表三表，重建库从空注册表
+起步，历史写入无法追溯、也不伪造归属。
 
 3.4 与现有纪律的相容性
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -212,7 +206,7 @@ census 投影：censusClasses/censusMembers/censusContainer 不加 producer 维�
 
 既有写入口的归属化：ingestEntries / ingestClasses / replaceReferences /
 replaceReferencesFromMember / replaceReferencesFromClass 增加首参 batchId；
-setRenames 族、replaceRenames、
+renameClass / renameMember / setRenames、replaceRenames、
 replaceMaskRules、setMaskTrustLevel 增加尾参 producerId（renames 行级盖章，mask
 配置面归属）。签名一步到位，不保留匿名旧签名：消费方只有导入桥、MCP 出口、
 facade 与测试，面小且全部在本仓或已知适配面；隐式方案（连接绑定「当前生产者」
@@ -262,9 +256,8 @@ recordMaskRuleHits 不变：命中计数是聚合计数列，无行级事实可�
 真伪（注册表回答的是「写方自称是谁」，可信级别的处置是消费方策略）。
 
 full_import 批的逐类作用域行是 classOwnership 可答的必需项而非审计细节：导入若
-只写 input 加 refs_all 作用域，类事实归属对全部类返回空（PoC 实测确认该行为）。
-实现必须逐类落行（PoC 语料每次导入 263 行、单事务 9-91ms，成本可忽略），验收含
-负例：逐类行缺失时类归属必须为空而非回退到别的批次。
+只写 input 加 refs_all 作用域，类事实归属对全部类返回空。实现必须逐类落行（单事务
+合批，成本可忽略），验收含负例：逐类行缺失时类归属必须为空而非回退到别的批次。
 
 4. 验收
 -------
