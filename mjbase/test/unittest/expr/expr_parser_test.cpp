@@ -23,8 +23,8 @@ TEST(MjExprParserTest, parseHex)
     EXPECT_EQ(r.value.rawValue(), 255);
 }
 
-/// 回归：超界字面量按 u64 累积（无符号回绕，定义良好），词法期不再有 i64
-/// 有符号溢出 UB。2^64+3 回绕为 3，再按默认 B32 宽度截断后仍为 3。
+/// 超界字面量按 u64 累积（无符号回绕，定义良好），词法期无 i64 有符号溢出
+/// UB。2^64+3 回绕为 3，再按默认 B32 宽度截断后仍为 3。
 TEST(MjExprParserTest, parseHugeLiteralWrapsLikeEval)
 {
     auto e = parseExpression("18446744073709551619");   // 2^64 + 3
