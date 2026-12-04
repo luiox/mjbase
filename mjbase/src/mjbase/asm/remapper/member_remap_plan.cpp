@@ -13,9 +13,8 @@ namespace jbsig = jbc::type;
 
 /// @brief 字段描述符单类型重写：'['* 前缀保留，对象类型 `Lname;` 内部名重映射。
 ///
-/// jbc::core::Type 的 mapDesc/mapType 语义：数组维度原样保留、
-/// 元素类名随类映射同步改写、基本类型原样。畸形输入（未闭合/越界）原样返回，
-/// 不抛错（经 Type 解析会抛异常，此处改值语义 fail-closed）。
+/// 语义：数组维度原样保留、元素类名随类映射同步改写、基本类型原样。畸形输入
+/// （未闭合/越界）原样返回，不抛错（值语义 fail-closed）。
 template <typename MapName>
 std::string rewriteFieldDescriptorText(std::string_view desc, MapName&& mapName)
 {
@@ -45,7 +44,7 @@ std::string rewriteFieldDescriptorText(std::string_view desc, MapName&& mapName)
 
 /// @brief 方法描述符重写：逐参数类型 + 返回类型按字段描述符口径重拼。
 ///
-/// mapMethodDesc 语义（括号结构与参数次序保持）。
+/// 括号结构与参数次序保持。
 template <typename MapName>
 std::string rewriteMethodDescriptorText(std::string_view desc, MapName&& mapName)
 {
@@ -78,13 +77,13 @@ std::string rewriteMethodDescriptorText(std::string_view desc, MapName&& mapName
     return out;
 }
 
-/// @brief 结构化签名重写：libjbc jbc::type::signature 消费面（B8 8.3 收口）。
+/// @brief 结构化签名重写：libjbc jbc::type::signature 消费面。
 ///
 /// 解析树定界全部类类型出现（parseSignature 自动分派三形态），逐类类型按
 /// **完整内部名**（首段全名 + 后缀段按 '$' 连接，对齐 libjbc
 /// internalNameOf 口径）查类映射，命中以段级 span 补丁拼装新串——逐字节
 /// 边界来自解析树，杜绝扫描式改写的边界误读。形态纪律对齐 libjbc
-/// renameClassInSignature 契约（v1 段链形态轴）并延伸一个改名语义分支：
+/// renameClassInSignature 契约并延伸一个改名语义分支：
 ///   - **扁平段链**（单段、无 '.' 后缀段）：全名命中整段替换，新名原文写满
 ///     本段（跨 '$' 形态替换，跨混淆器映射还原的载体）；
 ///   - **真嵌套段链（部件对齐）**：新名按 '$' 部件对齐替换（每段消费

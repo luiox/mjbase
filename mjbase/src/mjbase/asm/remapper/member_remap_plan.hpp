@@ -1,7 +1,7 @@
 /// @file        member_remap_plan.hpp
 /// @brief       成员重映射规则计划：类/字段/方法的精确旧值到新值规则。
 ///
-/// 驻留存储换成 mjbase::KeyPool
+/// 驻留存储为 mjbase::KeyPool
 /// （内容寻址 u32 id），规则键统一为 `mjbase::MemberKey`——remap 计划的
 /// 键类型与 alias/reference 消费契约对齐；文本入参 intern 进计划自有池，
 /// 返回的 string_view 均指向池驻留文本，计划存活期内有效。
@@ -21,7 +21,7 @@
 
 namespace mjbase::asm_remapper {
 
-/// @brief 字段声明/引用重写规则（键 MemberKey 化）。
+/// @brief 字段声明/引用重写规则（键为 MemberKey）。
 ///
 /// oldKey 三段（owner/name/desc）是映射前的成员身份；oldKey.desc 为空 =
 /// 无描述符规则（映射文件形态），按 owner/name 匹配并保留现状描述符。
@@ -116,8 +116,8 @@ public:
 
     /// @brief 类映射全量枚举（旧名→新名对，池驻留视图；寿命 = 计划）。
     ///
-    /// 消费面：真改名身份注记（applyRemap 漏斗推导类规格）。枚举序 = 底层
-    /// 哈希桶序（无序）；消费方自行定序。
+    /// 消费面：真改名身份注记的类规格推导。枚举序 = 底层哈希桶序（无序）；
+    /// 消费方自行定序。
     std::vector<std::pair<std::string_view, std::string_view>> classMappings() const;
 
     /// @brief 字段规则只读枚举（规则键/值视图寿命 = 计划）。

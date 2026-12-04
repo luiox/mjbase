@@ -23,7 +23,7 @@ std::vector<ReplacePlan> InsnPlanner::plansFor(const jbc::ir::CodeDom& dom)
         }
         const ca::i32 end = fw->endExclusive;
 
-        // 有产出器的命中变成计划；无产出器仅跳过窗口（对齐旧 noHandler）。
+        // 有产出器的命中变成计划；无产出器仅跳过窗口。
         const ReplaceRule& rule = rules_[winnerIndex];
         if (rule.hasProducer()) {
             ReplaceContext ctx;

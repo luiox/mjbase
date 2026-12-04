@@ -1,7 +1,7 @@
 /// @file        replace_rule.hpp
 /// @brief       替换规则骨架：命中视图 + 替换序列产出器 + 替换计划。
 ///
-/// 根本差异（任务约定）：DSL 只产出**计划**，不执行编辑。
+/// 约定：DSL 只产出**计划**，不执行编辑。
 /// ReplacePlan 携带 order() 下标窗口与一组替换 Insn 值；编辑由调用方经
 /// CodeDom 原语执行。推荐执行配方（对单个计划，且计划基于当前 order()）：
 ///
@@ -34,8 +34,7 @@ namespace mjbase::asm_tmatcher {
 
 /// @brief 一次命中的只读视图（替换产出器的输入）。
 ///
-/// 语义对齐 ReplaceContext，去掉 builder/arena——产出器只读
-/// 命中窗口与捕获表，不再原地收集节点。
+/// 产出器只读命中窗口与捕获表，不在匹配期收集节点。
 struct ReplaceContext
 {
     const jbc::ir::CodeDom* dom = nullptr;         ///< 被匹配的 DOM

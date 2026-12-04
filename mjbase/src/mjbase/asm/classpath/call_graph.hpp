@@ -23,15 +23,15 @@
 /// @file        call_graph.hpp
 /// @brief       直接方法调用图：调用点提取、正反向索引、可达闭包。
 ///
-/// 底座换成 libjbc：
+/// 底座为 libjbc：
 /// 类字节经 makeSessionFromBytes 建会话，逐方法 collectCodeUnits 升格后
 /// 遍历 CodeDom 程序顺序，invoke 家族指令用 ClassSession::memberOf 把
 /// CP 操作数解析为 MemberSem{owner,name,desc}，再驻留成 MemberKey 边。
 ///
-/// 边模型（与旧版一致：只记精确编码的调用事实，分派策略留在图外）：
+/// 边模型（只记精确编码的调用事实，分派策略留在图外）：
 ///   - invokespecial / invokestatic / invokedynamic 记直边；
 ///   - invokevirtual / invokeinterface 记边但标记为虚分派（本层 unresolved，
-///     层次扩展批做目标重写；见 CallSite::isVirtualDispatch）；
+///     见 CallSite::isVirtualDispatch）；
 ///   - invokedynamic 的 CP 操作数没有 owner（memberOf 返回空视图），
 ///     callee 键的 owner 段驻留空串，消费者按 kind == Dynamic 分流；
 ///   - BSM 可解析时（见 indy.hpp），同一指令额外产出展开边：callee 为
@@ -105,7 +105,7 @@ struct CallSite
     /// Dynamic + Unknown = 未能展开的保守边，消费者应按未知效果处理。
     BootstrapFamily indyFamily = BootstrapFamily::Unknown;
 
-    /// @brief 虚分派边（virtual/interface）：目标待层次批解析，本层 unresolved。
+    /// @brief 虚分派边（virtual/interface）：本层 unresolved。
     bool isVirtualDispatch() const noexcept
     {
         return kind == InvokeKind::Virtual || kind == InvokeKind::Interface;
@@ -145,7 +145,7 @@ struct BuildError
 struct CallGraphOptions
 {
     /// 保留被引用但未在扫描集合中声明的目标节点（JDK/库/缺失类）。
-    /// false 时指向外部目标的调用点整条丢弃（与旧版语义一致）。
+    /// false 时指向外部目标的调用点整条丢弃。
     bool includeExternalTargets = true;
 };
 

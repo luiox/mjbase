@@ -461,9 +461,7 @@ Result<bool, RemapError> applyResourceRemapPlan(model::ResourceContainer& contai
 
         // 类 URI 换名门 = bytecode：类改名只重写字节内 name 而不挪 URI 会产出
         // 坏 jar（字节 this_class 指新名、路径仍挂旧名）。resources 门只管
-        // services/manifest/文本资源面，与类 URI 无关——与 morpher 侧
-        // 9507ecf39（同形门从 bytecode && resources 收敛到 bytecode）先例
-        // 同口径，mjt CLI 迁到 mjbase remapper 时不再翻挂。
+        // services/manifest/文本资源面，与类 URI 无关。
         if (policy.bytecode && uri == std::string_view(classResourceUri(oldName))) {
             const std::string newUri =
                 classResourceUri(std::string(plan.mapInternalName(oldName)));
@@ -479,8 +477,8 @@ Result<bool, RemapError> applyResourceRemapPlan(model::ResourceContainer& contai
     }
     renameClassResources(container, resourceRenames, changed);
     if (policy.resources) {
-        // META-INF/services 与 MANIFEST 主属性是 resources 面下的细分门
-        //（Q6），默认开——与既有 resources=true 行为一致。
+        // META-INF/services 与 MANIFEST 主属性是 resources 面下的细分门，
+        // 默认开——与既有 resources=true 行为一致。
         applyServiceResourceUpdates(
             container, collectServiceResourceUpdates(container, plan, policy.serviceLoader),
             changed);

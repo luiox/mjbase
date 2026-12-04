@@ -2,12 +2,12 @@
 /// @brief       匹配引擎：单游标裁决 findWinner + 纯匹配器 InsnMatcher。
 ///
 /// findWinner 是 InsnMatcher 与替换规则骨架（insn_planner）共享的调度
-/// 逻辑（findLongestMatch），模板化以同时接受
+/// 逻辑，模板化以同时接受
 /// vector<MatchSequence> 与 vector<ReplaceRule>——两者都须提供
 /// name()/step()。胜出条目的容器下标经 outIndex 透出（供 planner 取回
 /// 规则本体；名字可重复，不能按名字找回）。
 ///
-/// 匹配入口语义（任务清单）：
+/// 匹配入口语义：
 ///   - findFirst：对 order() 做滑窗扫描，返回首个命中（首个有命中的
 ///     起点位置；该位置上取哪个候选由 MatchPreference 决定）；
 ///   - findAll：全量扫描、命中区间不重叠（命中后游标跳到 endExclusive，
@@ -31,7 +31,7 @@ namespace mjbase::asm_tmatcher {
 
 /// @brief 命中候选的取舍偏好。
 enum class MatchPreference : ca::u8 {
-    Longest = 0,   ///< 同一起点上取游标最远的候选（旧 findLongestMatch 语义）
+    Longest = 0,   ///< 同一起点上取游标最远的候选
     First   = 1,   ///< 取候选列表的第一个（尊重贪婪/懒惰排列顺序）
 };
 

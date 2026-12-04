@@ -39,8 +39,8 @@ KeyPool& identityPool()
 }
 
 /// Andersen points-to 诊断出口：身份串为本分析域内部名（ASCII 域，
-/// 详见 andersen_points_to.hpp 的 pointsTo 出口注释）；#211 起求解器
-/// 直接交付 vector<Utf8String>，此处仅作调用面收口。
+/// 详见 andersen_points_to.hpp 的 pointsTo 出口注释）；求解器直接交付
+/// vector<Utf8String>，此处仅作调用面收口。
 std::vector<ca::str::Utf8String> andersenPointsTo(const mjbase::analysis::AndersenPointsToSolver& solver,
                                                   std::string_view variable)
 {
@@ -67,7 +67,7 @@ std::size_t PairViewHash::operator()(
 }
 
 // ---------------------------------------------------------------------------
-// mjbase::analysis 作用域：hpp 私有 buildFixedPoint 签名按前向声明引用本类型，
+// mjbase::asm_analyzer 作用域：hpp 私有 buildFixedPoint 签名按前向声明引用本类型，
 // 必须与实现同型（不放匿名命名空间）。
 // 方法上下文：一个被分析方法的静态视图（会话 + 代码 + 身份）
 // ---------------------------------------------------------------------------
@@ -486,7 +486,7 @@ std::optional<AliasMethodSummary> summarizeLinear(const AliasMethodContext& ctx,
                 if (e.tag == jbc::core::CpTag::Class && cp.isUtf8(e.a)) {
                     const std::string_view n = cp.utf8Of(e.a);
                     // 类型描述符：内部名（>1 字符）或数组描述符；单字符为原始/void
-                    // 排序，不成事实。
+                    // 排除，不成事实。
                     if (!n.empty() && (n.front() == '[' || n.size() > 1)) {
                         walk.stack.push_back(AliasValue::object("class:" + std::string(n)));
                         break;
@@ -724,7 +724,7 @@ std::optional<AliasMethodSummary> summarizeLinear(const AliasMethodContext& ctx,
                 walk.summary.callBindings.push_back(std::move(binding));
 
                 // 展开流以 callee 槽位播种（环上路径每方法至多一次）。展开结果
-                // 只依赖 (callee 槽位, 只读快照)：槽位级缓存复用（perf 批）——
+                // 只依赖 (callee 槽位, 只读快照)：槽位级缓存复用——
                 // 缓存未命中/超限时回退现算，输出与现算逐字节一致。
                 ca::usize calleeSlot = 0;
                 const bool slotResolved =
@@ -1110,8 +1110,7 @@ ControlFlowAliasFacts analyzeControlFlowFacts(const AliasMethodContext& ctx,
     env.ctx      = &ctx;
 
     // 探测跑：操作数依赖产点退回保守缺省（GETFIELD → field: 缺省，invoke →
-    // 具体身份/未知）。产点事实中操作数无关部分（this/param/new/class/
-    // string/array/getstatic）与旧解释器逐点一致。
+    // 具体身份/未知）。
     AliasDomain probeDom(env);
     jbc::analysis::DomainEngine<AliasValue> probeEngine(*env.cp, probeDom);
     jbc::analysis::DomainResult<AliasValue> probe = probeEngine.analyze(u, ctx.sig);
@@ -1121,7 +1120,7 @@ ControlFlowAliasFacts analyzeControlFlowFacts(const AliasMethodContext& ctx,
         return result;
     }
 
-    // 注入表：探测帧读操作数 → 前轮摘要实例化（旧解释器的 nary/unary 语义）。
+    // 注入表：探测帧读操作数 → 前轮摘要实例化。
     std::unordered_map<ca::u32, AliasValue> injected;
     {
         asm_analyzer::FrameQuery<AliasValue> probeQuery(u, std::move(probe));
@@ -1175,7 +1174,7 @@ ControlFlowAliasFacts analyzeControlFlowFacts(const AliasMethodContext& ctx,
         }
     }
 
-    // 主跑：注入后帧值与旧解释器在操作数无关链上逐点一致。
+    // 主跑：带注入表重跑引擎，帧值含操作数依赖事实。
     env.injected = &injected;
     AliasDomain mainDom(env);
     jbc::analysis::DomainEngine<AliasValue> mainEngine(*env.cp, mainDom);
@@ -1894,7 +1893,7 @@ void AliasAnalysis::expandFieldWritesTracked(const AliasMethodSummary&          
             source->expandFieldWritesTracked(*callee, visiting, inner, childGuardHits);
             visiting.pop_back();
             guardHits += childGuardHits;
-            // 子树全程无环重入 ⇒ inner 与外层 visit 无关，后序入库（perf 批）。
+            // 子树全程无环重入 ⇒ inner 与外层 visit 无关，后序入库。
             childCleanForCache = childGuardHits == 0;
         }
         for (const auto& write : inner) {

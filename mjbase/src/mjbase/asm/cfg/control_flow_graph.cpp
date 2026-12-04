@@ -36,7 +36,7 @@ bool endsNormalFlow(jbc::core::Op op) noexcept
     return isReturnOp(op) || op == jbc::core::Op::ATHROW || op == jbc::core::Op::RET;
 }
 
-/// 终止块判定（对齐旧 isTerminatedBlock）：return 族 + athrow；ret 不算。
+/// 终止块判定：return 族 + athrow；ret 不算。
 bool isTerminatingOp(jbc::core::Op op) noexcept
 {
     return isReturnOp(op) || op == jbc::core::Op::ATHROW;

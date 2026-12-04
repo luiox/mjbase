@@ -5,7 +5,7 @@
 ///   Class.forName(String) 产物、Class.get*Method/get*Constructor/get*Field
 ///   产物（Method/Constructor/Field，带 Class[] 实参描述符）、GETSTATIC 经
 ///   alias 字段槽回填的 string:/class: 值。其余一切 Unknown（fail-closed）。
-/// - 基类体系换 libjbc 域插件：ReflectionDomain 实现 IValueDomain<ReflectionValue>，
+/// - 基类体系为 libjbc 域插件：ReflectionDomain 实现 IValueDomain<ReflectionValue>，
 ///   栈/局部/cat2/控制流全部由 DomainEngine 承载；invoke 产点（引擎产点钩子
 ///   看不到操作数栈的能力缺口）经「迭代探测-注入」补齐——每轮 FrameQuery 后处理
 ///   重算 invoke 产点写入注入表，值单调增强至稳定（与 alias_analysis 两跑范式
@@ -18,7 +18,7 @@
 /// 消费方：reference_index（反射执行事实的接收者快照）与
 /// reflection_binding_analyzer（共享 normalizeClassName/classLiteralTrackingName/
 /// intConstantOf/primitiveDescriptorFromTypeField 等纯函数与 LDC 常量产出语义）。
-/// 与 mjbase::analysis::alias_analysis 内嵌反射接收者子集（buildReflectionClosure
+/// 与 mjbase::asm_analyzer::AliasAnalysis 内嵌反射接收者子集（buildReflectionClosure
 /// 的 reflectionReceivers）有重叠面，本件不改 alias_analysis 实现。
 #pragma once
 
@@ -69,7 +69,7 @@ std::string_view primitiveDescriptorFromTypeField(std::string_view owner, std::s
                                                   std::string_view desc);
 
 /// @brief 反射值：方法局部数据流里的反射对象抽象（basic
-///        形状载荷由引擎承担不再携带；文本一律 aliasInterned 驻留视图）。
+///        形状载荷由引擎承担，本值不携带；文本一律 aliasInterned 驻留视图）。
 struct ReflectionValue
 {
     enum class Kind
