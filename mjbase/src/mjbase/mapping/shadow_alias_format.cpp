@@ -17,6 +17,7 @@
 #include "libca/str/utf8_string.hpp"
 
 #include "mjbase/utf8_text.hpp"
+#include "mjbase/util/json_slots.hpp"
 
 namespace mjbase::mapping {
 namespace {
@@ -24,14 +25,11 @@ namespace {
 using ca::str::Utf8String;
 using ca::str::Utf8StringRef;
 
-ShadowAliasFileError makeError(ShadowAliasFileErrorKind kind, const std::string& message)
-{
-    ShadowAliasFileError error;
-    error.kind    = kind;
-    error.message = Utf8String::from_data(reinterpret_cast<const ca::u8*>(message.data()),
-                                          message.size());
-    return error;
-}
+using ShadowAliasFileDiag = util::BasicDiag<ShadowAliasFileError, ShadowAliasFileErrorKind>;
+
+constexpr auto makeError = &ShadowAliasFileDiag::make;
+
+constexpr util::JsonSlotReader<ShadowAliasFileDiag> kSlotReader{};
 
 /// alias 条目定位前缀："aliases[3]: "。DOM 无行号；sidecar 由工具写出、
 /// JSON 语法错误本身已带行号，schema 定位到条目序号即可。
@@ -94,35 +92,6 @@ ca::Result<void, ShadowAliasFileError> collectAliasSlots(const ca::json::JsonVal
         *slot = &value;
     }
     return ca::Ok();
-}
-
-/// 必填非空字符串槽。
-ca::Result<const ca::json::JsonValue*, ShadowAliasFileError> requiredString(
-    const ca::json::JsonValue* slot, const std::string& context, const char* field)
-{
-    if (slot == nullptr) {
-        return ca::Err(
-            makeError(ShadowAliasFileErrorKind::Schema, context + std::string("missing ") + field));
-    }
-    if (!slot->is_string() || slot->as_string().is_empty()) {
-        return ca::Err(makeError(ShadowAliasFileErrorKind::Schema,
-                                 context + std::string(field) + " must be a non-empty string"));
-    }
-    return ca::Ok(slot);
-}
-
-/// 可选字符串槽：未出现/空串 → nullptr。
-ca::Result<const ca::json::JsonValue*, ShadowAliasFileError> optionalString(
-    const ca::json::JsonValue* slot, const std::string& context, const char* field)
-{
-    if (slot == nullptr) return ca::Ok(static_cast<const ca::json::JsonValue*>(nullptr));
-    if (!slot->is_string()) {
-        return ca::Err(makeError(ShadowAliasFileErrorKind::Schema,
-                                 context + "field '" + field + "' must be a string"));
-    }
-    if (slot->as_string().is_empty())
-        return ca::Ok(static_cast<const ca::json::JsonValue*>(nullptr));
-    return ca::Ok(slot);
 }
 
 struct AliasCompareKey
@@ -244,15 +213,15 @@ ca::Result<IntermediateMapping, ShadowAliasFileError> parseDocument(
                                          "' (expected class|field|method)"));
         }
 
-        auto nameValue = requiredString(slots.name, context, "name");
+        auto nameValue = kSlotReader.requiredString(slots.name, context, "name");
         if (nameValue.is_err()) return ca::Err(std::move(nameValue).unwrap_err());
-        auto shadowValue = requiredString(slots.shadow, context, "shadow");
+        auto shadowValue = kSlotReader.requiredString(slots.shadow, context, "shadow");
         if (shadowValue.is_err()) return ca::Err(std::move(shadowValue).unwrap_err());
 
         // owner/desc：field/method 必填非空；class 必须缺省或空。
-        auto ownerValue = optionalString(slots.owner, context, "owner");
+        auto ownerValue = kSlotReader.optionalString(slots.owner, context, "owner");
         if (ownerValue.is_err()) return ca::Err(std::move(ownerValue).unwrap_err());
-        auto descValue = optionalString(slots.desc, context, "desc");
+        auto descValue = kSlotReader.optionalString(slots.desc, context, "desc");
         if (descValue.is_err()) return ca::Err(std::move(descValue).unwrap_err());
         if (isClass) {
             if (ownerValue.unwrap() != nullptr || descValue.unwrap() != nullptr) {
@@ -274,7 +243,7 @@ ca::Result<IntermediateMapping, ShadowAliasFileError> parseDocument(
                     context + "token column requires schema version 2 (file declares " +
                         std::to_string(requested) + ")"));
             }
-            auto tokenValue = optionalString(slots.token, context, "token");
+            auto tokenValue = kSlotReader.optionalString(slots.token, context, "token");
             if (tokenValue.is_err()) return ca::Err(std::move(tokenValue).unwrap_err());
             if (tokenValue.unwrap() != nullptr) {
                 const auto tokenText = tokenValue.unwrap()->as_string();

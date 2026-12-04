@@ -14,6 +14,7 @@
 
 #include "mjbase/asm/analyzer/alias_analysis.hpp"
 #include "mjbase/utf8_text.hpp"
+#include "mjbase/util/json_slots.hpp"
 
 namespace mjbase::renamer {
 namespace {
@@ -33,13 +34,26 @@ std::string_view viewOf(const ca::str::Utf8StringRef& value)
     return std::string_view(reinterpret_cast<const char*>(value.data()), value.byte_length());
 }
 
-SuggestionFileError makeError(SuggestionFileErrorKind kind, const std::string& message)
+/// 建议文件诊断的构造面：消息按原字节收进诊断，不做 UTF-8 校验。
+struct SuggestionFileDiag
 {
-    SuggestionFileError error;
-    error.kind    = kind;
-    error.message = ownText(message);
-    return error;
-}
+    using Error = SuggestionFileError;
+    using Kind  = SuggestionFileErrorKind;
+
+    static constexpr Kind kSchema = Kind::Schema;
+
+    static Error make(Kind kind, std::string_view message)
+    {
+        Error error;
+        error.kind    = kind;
+        error.message = ownText(message);
+        return error;
+    }
+};
+
+constexpr auto makeError = &SuggestionFileDiag::make;
+
+constexpr util::JsonSlotReader<SuggestionFileDiag> kSlotReader{};
 
 /// 顶层字段定位前缀："version (line 2)"；行号未知（0）时退回裸字段名。
 std::string atTopLevel(const char* field, ca::usize line)
@@ -210,37 +224,6 @@ ca::core::Result<void, SuggestionFileError> collectProposalSlots(
     return ca::core::Ok();
 }
 
-/// 校验"可选字符串"槽：出现时必须是 string。未出现/空串返回 nullptr（空串视同缺省）。
-ca::core::Result<const ca::json::JsonValue*, SuggestionFileError> optionalString(
-    const ca::json::JsonValue* slot, const std::string& context, const char* field)
-{
-    if (slot == nullptr) return ca::core::Ok(static_cast<const ca::json::JsonValue*>(nullptr));
-    if (!slot->is_string()) {
-        return ca::core::Err(makeError(SuggestionFileErrorKind::Schema,
-                                       context + "field '" + field + "' must be a string"));
-    }
-    if (slot->as_string().is_empty()) {
-        return ca::core::Ok(static_cast<const ca::json::JsonValue*>(nullptr));
-    }
-    return ca::core::Ok(slot);
-}
-
-/// 要求"必填非空字符串"。
-ca::core::Result<const ca::json::JsonValue*, SuggestionFileError> requiredString(
-    const ca::json::JsonValue* slot, const std::string& context, const char* field)
-{
-    if (slot == nullptr) {
-        return ca::core::Err(
-            makeError(SuggestionFileErrorKind::Schema, context + std::string("missing ") + field));
-    }
-    if (!slot->is_string() || slot->as_string().is_empty()) {
-        return ca::core::Err(makeError(SuggestionFileErrorKind::Schema,
-                                       context + std::string(field) +
-                                           " must be a non-empty string"));
-    }
-    return ca::core::Ok(slot);
-}
-
 ca::core::Result<NameSuggestionFile, SuggestionFileError> parseDocument(
     const ca::json::JsonDocument& document, const SuggestionLocationTracker& lines)
 {
@@ -358,9 +341,9 @@ ca::core::Result<NameSuggestionFile, SuggestionFileError> parseDocument(
                               "' (expected class|package|field|method)"));
         }
 
-        auto nameValue = requiredString(slots.name, context, "name");
+        auto nameValue = kSlotReader.requiredString(slots.name, context, "name");
         if (nameValue.is_err()) return ca::core::Err(std::move(nameValue).unwrap_err());
-        auto newNameValue = requiredString(slots.newName, context, "newName");
+        auto newNameValue = kSlotReader.requiredString(slots.newName, context, "newName");
         if (newNameValue.is_err()) return ca::core::Err(std::move(newNameValue).unwrap_err());
 
         if (slots.confidence == nullptr) {
@@ -378,9 +361,9 @@ ca::core::Result<NameSuggestionFile, SuggestionFileError> parseDocument(
         }
 
         // owner/desc：field/method 必填非空；class/package 必须缺省或空。
-        auto ownerValue = optionalString(slots.owner, context, "owner");
+        auto ownerValue = kSlotReader.optionalString(slots.owner, context, "owner");
         if (ownerValue.is_err()) return ca::core::Err(std::move(ownerValue).unwrap_err());
-        auto descValue = optionalString(slots.desc, context, "desc");
+        auto descValue = kSlotReader.optionalString(slots.desc, context, "desc");
         if (descValue.is_err()) return ca::core::Err(std::move(descValue).unwrap_err());
         const bool memberKind =
             kindValue == ProposalKind::Field || kindValue == ProposalKind::Method;
@@ -399,9 +382,9 @@ ca::core::Result<NameSuggestionFile, SuggestionFileError> parseDocument(
                               " proposal must not set owner/desc"));
         }
 
-        auto rationaleValue = optionalString(slots.rationale, context, "rationale");
+        auto rationaleValue = kSlotReader.optionalString(slots.rationale, context, "rationale");
         if (rationaleValue.is_err()) return ca::core::Err(std::move(rationaleValue).unwrap_err());
-        auto evidenceValue = optionalString(slots.evidence, context, "evidence");
+        auto evidenceValue = kSlotReader.optionalString(slots.evidence, context, "evidence");
         if (evidenceValue.is_err()) return ca::core::Err(std::move(evidenceValue).unwrap_err());
 
         NameProposal proposal(
