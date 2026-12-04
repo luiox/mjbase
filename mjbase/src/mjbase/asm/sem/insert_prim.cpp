@@ -1,8 +1,8 @@
 /// @file        insert_prim.cpp
 /// @brief       插入原语落地：标签重锚/fallthrough 批量插入与 copy-set
-///              前导装载（A5）。
+///              前导装载。
 ///
-/// 机械语义与 A2–A4 apply 内嵌实现逐位一致（提炼即等价，见文件头注）。
+/// 机械语义与 apply 的内嵌实现逐位一致（提炼即等价，见文件头注）。
 #include "mjbase/asm/sem/insert_prim.hpp"
 
 #include <algorithm>

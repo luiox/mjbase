@@ -4,9 +4,9 @@
 /// 按底座裁剪：
 ///   - 叶子按 `jbc::core::Op` 与操作数条件（cp 索引 / local 索引 /
 ///     立即数 / 分支目标标签解析结果）组合成谓词。
-///   - 组合子覆盖任务清单：seq / any（任意单条）/ opt / repeat（贪婪与
+///   - 组合子：seq / any（任意单条）/ opt / repeat（贪婪与
 ///     懒惰）/ alt；and_/not_/guard 由通用叶子谓词覆盖（谓词签名携带
-///     捕获表与 DOM，可表达守卫与否定条件），不再单列节点。
+///     捕获表与 DOM，可表达守卫与否定条件）。
 ///   - 捕获绑定「捕获名 → 窗口入口指令句柄」（InsnId），提取操作数是
 ///     调用方经 CodeDom::peek 的事。
 ///   - 候选排序即优先级：贪婪降序、懒惰升序。
@@ -113,7 +113,7 @@ private:
     }
 };
 
-/// @brief 匹配任意一条指令（任务清单中的 any：任意单条）。
+/// @brief 匹配任意一条指令（any：任意单条）。
 class AnyOneStep : public IMatchStep
 {
 public:
@@ -140,7 +140,7 @@ public:
 
 /// @brief 永不匹配的 step：非法构造参数（如 repeat 区间不合法）的显式失败态。
 ///
-/// 不抛错；新约定改为「构造成功、匹配恒败」，
+/// 不抛错；约定为「构造成功、匹配恒败」，
 /// 失败原因写进 name() 与 trace detail，调用方可观察。
 class NeverMatchStep : public IMatchStep
 {
@@ -215,7 +215,7 @@ public:
     }
 };
 
-/// @brief 选择组合（任务清单中的 alt）：任一子 step 成功即成功，合并所有候选。
+/// @brief 选择组合（alt）：任一子 step 成功即成功，合并所有候选。
 ///
 /// 候选按分支注册顺序拼接（不排序）：Longest 裁决在引擎层。
 class AltStep : public IMatchStep
@@ -256,7 +256,7 @@ public:
     }
 };
 
-/// @brief 可选组合（任务清单中的 opt）：匹配 0 或 1 次，贪婪优先。
+/// @brief 可选组合（opt）：匹配 0 或 1 次，贪婪优先。
 ///
 /// 等价 repeat(node, 0, 1) 的贪婪形态；需要懒惰语义时用
 /// `repeatLazy(node, 0, 1)`。候选按游标降序（先尝试匹配，再回退不匹配）。
@@ -289,7 +289,7 @@ public:
     }
 };
 
-/// @brief 重复组合（任务清单中的 repeat）：重复匹配 [min, max] 次。
+/// @brief 重复组合（repeat）：重复匹配 [min, max] 次。
 ///
 /// max < 0 表示无上限。候选排列即优先级：
 ///   - 贪婪（greedy=true）：游标降序，最长优先；
@@ -469,7 +469,7 @@ inline StepPtr anyRepeat()
 
 /// @brief 匹配 CP 形状（CP1/CP2/CP2Count/CP2Zero2/CP2Dims）且 cp 索引相等的指令。
 ///
-/// 新底座的 CodeDom 不解析常量池内容（cp 只是索引）；按 owner/name/desc
+/// 底座的 CodeDom 不解析常量池内容（cp 只是索引）；按 owner/name/desc
 /// 匹配调用点的调用方需先在池侧解出索引再传入。
 inline StepPtr cpIndex(ca::u32 index)
 {

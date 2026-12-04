@@ -8,7 +8,7 @@ namespace {
 
 using jbc::core::Op;
 
-/// 一元 int 条件（MathHelper::condition(int, opcode) 逐一对应）。
+/// 一元 int 条件。
 bool conditionI(ca::i32 v, Op op) noexcept
 {
     switch (op) {
@@ -22,7 +22,7 @@ bool conditionI(ca::i32 v, Op op) noexcept
     }
 }
 
-/// 二元 int 条件（MathHelper::condition(int, int, opcode) 逐一对应）。
+/// 二元 int 条件。
 bool conditionII(ca::i32 a, ca::i32 b, Op op) noexcept
 {
     switch (op) {
@@ -76,8 +76,7 @@ BranchPrediction predictBranch(const jbc::ir::CodeUnit& u, const ConstResult& fr
         return decide(conditionI(static_cast<ca::i32>(v->asI64()), op));
     }
 
-    // null 系：Null 常量与 String 常量（非空引用）可判定（旧 ReAnalyzer
-    // 预测器 prunesKnownNullBranch 的语义；旧 predictIf 对本族不判定）。
+    // null 系：Null 常量与 String 常量（非空引用）可判定。
     case Op::IFNULL:
     case Op::IFNONNULL: {
         const ConstLattice* v = operand(0);
@@ -109,7 +108,7 @@ BranchPrediction predictBranch(const jbc::ir::CodeUnit& u, const ConstResult& fr
                                   static_cast<ca::i32>(b->asI64()), op));
     }
 
-    // 引用相等：两侧均为已知引用常量即可比（旧 ReAnalyzer 预测器语义；
+    // 引用相等：两侧均为已知引用常量即可比：
     // Null 与 String 按 intern 语义判等——Null/Null 相等，Null/非空不等，
     // String/String 按内容）。
     case Op::IF_ACMPEQ:
@@ -130,7 +129,7 @@ BranchPrediction predictBranch(const jbc::ir::CodeUnit& u, const ConstResult& fr
     }
 
     // TABLESWITCH：CodeDom 契约 targets[i] 对应 key = a + i；越界键走
-    // default（与旧 predictTableSwitch 的 labels.size() 防越界分支同语义）。
+    // default（targets 下标越界同样走 default）。
     case Op::TABLESWITCH: {
         const ConstLattice* k = operand(0);
         if (k == nullptr || !k->isInt()) {

@@ -1,5 +1,5 @@
 /// @file        region_select.cpp
-/// @brief       RegionSelect 实现：v1 默认策略（预检/排序/冲突/探针）。
+/// @brief       RegionSelect 实现：默认策略（预检/排序/冲突/探针）。
 #include "mjbase/asm/sem/region_select.hpp"
 
 #include <algorithm>
@@ -107,9 +107,9 @@ bool hasOverlapTie(const std::vector<RegionCandidate>& candidates,
     return false;
 }
 
-/// v2 排除档（A8）：候选是否为「合成接力块」——apply 调用点块形态（批量
-/// 驱动 A7 实证的接力候选：apply 后调用点块自身满足全部预检与出口形，排
-/// 除档开启时驱动器跳过它，候选耗尽正常收敛）。判定规则见 region_select.hpp
+/// 排除档：候选是否为「合成接力块」——apply 调用点块形态（批量驱动的
+/// 接力候选：apply 后调用点块自身满足全部预检与出口形，排除档开启时
+/// 驱动器跳过它，候选耗尽正常收敛）。判定规则见 region_select.hpp
 /// selectRegion 注：单块 + 转发 goto + lone invokestatic（身份事实与
 /// planInline 的 NotOutlineSynthetic 同源）+ 其余指令限装载/复位族。
 /// 事实面不足或任一事实不符 → false（不排除；误排除方向安全但宁漏勿误）。
@@ -173,7 +173,7 @@ bool isOutlineRelayBlock(const RegionSelectRequest& req, const RegionCandidate& 
     return callCount == 1;
 }
 
-/// 候选级事实面预检（v1 规则 F2–F6；返回 false = 该候选被过滤）。
+/// 候选级事实面预检（规则 F2–F6；返回 false = 该候选被过滤）。
 bool passesFactPreflight(const RegionSelectPolicy& policy, const RegionSelectRequest& req,
                          const RegionCandidate& c)
 {
@@ -181,10 +181,10 @@ bool passesFactPreflight(const RegionSelectPolicy& policy, const RegionSelectReq
         return false;   /// 防御：空成员不交付（RegionView 口径，手构面兜底）。
     }
     if (policy.requireStraightLine && !c.straightLine) {
-        return false;   /// F2 判据 1：A2 v1 只开直线档。
+        return false;   /// F2 判据 1：只开直线档。
     }
     if (policy.requireNoHandlers && (!c.exceptionHomogeneous || !c.handlers.empty())) {
-        return false;   /// F3 判据 4 A2 收紧：同质且 handler 集为空（非同质
+        return false;   /// F3 判据 4：同质且 handler 集为空（非同质
                         ///  候选 handlers 恒空，以旗标同拒）。
     }
     const bool haveView = req.view != nullptr && req.unit != nullptr;
@@ -197,7 +197,7 @@ bool passesFactPreflight(const RegionSelectPolicy& policy, const RegionSelectReq
                 : req.unit->dom.peek(tail->insns.back());
         if (policy.requireExitGoto
             && (last == nullptr || last->op != jbc::core::Op::GOTO)) {
-            return false;   /// F4 v1 出口形态：末条指令 goto（goto_w 同拒，
+            return false;   /// F4 出口形态：末条指令 goto（goto_w 同拒，
                             ///  与 planOutline LastInsnNotGoto 同口径）。
         }
         if (req.frame != nullptr) {
@@ -236,7 +236,7 @@ bool passesFactPreflight(const RegionSelectPolicy& policy, const RegionSelectReq
             const jbc::ir::InsnId exitAnchor = tail->insns.back();
             for (const ca::u32 slot : written) {
                 if (req.liveness->localLiveAfter(exitAnchor, slot)) {
-                    return false;   /// 写回集非空：需多值返回通道，v1 拒。
+                    return false;   /// 写回集非空：需多值返回通道，拒。
                 }
             }
         }
@@ -265,8 +265,8 @@ RegionDecision selectRegion(const RegionSelectPolicy& policy,
     std::vector<ca::usize> passing;
     ca::usize excludedRelay = 0;
     for (ca::usize i = 0; i < req.candidates.size(); ++i) {
-        /// v2 排除档先于事实面预检：接力块跳过（不进优先序、不进探针）；
-        /// 档位关闭时零开销零行为差（v1 口径）。
+        /// 排除档先于事实面预检：接力块跳过（不进优先序、不进探针）；
+        /// 档位关闭时零开销零行为差。
         if (policy.excludeOutlineRelay && isOutlineRelayBlock(req, req.candidates[i])) {
             ++excludedRelay;
             continue;
@@ -278,7 +278,7 @@ RegionDecision selectRegion(const RegionSelectPolicy& policy,
     d.order = rankRegions(policy, req.candidates, passing);
     if (d.order.empty()) {
         /// 排除档参与了全拒 → AllExcluded（批量驱动据此判候选耗尽正常收敛）；
-        /// 纯 v1 预检全滤仍记 AllFiltered（口径不变）。
+        /// 纯预检全滤仍记 AllFiltered。
         d.note = excludedRelay > 0 ? RegionSelectNote::AllExcluded
                                    : RegionSelectNote::AllFiltered;
         return d;

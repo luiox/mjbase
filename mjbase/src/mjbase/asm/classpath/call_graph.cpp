@@ -464,8 +464,7 @@ Result<CallGraph, BuildError> CallGraphBuilder::build()
                         : memberKeyOf(g.pool(), classKeyOf(g.pool(), sem.owner),
                                       sem.name, sem.desc);
 
-                // 外部目标丢弃：未声明的 callee 不建节点、调用点不落
-                //（与旧版 includeExternalTargets=false 语义一致：节点不存在）。
+                // 外部目标丢弃：未声明的 callee 不建节点、调用点不落。
                 if (g.contains(calleeKey) || options_.includeExternalTargets) {
                     const ca::u32 calleeIdx = g.internNode(calleeKey);
                     const ca::u32 siteIdx = static_cast<ca::u32>(g.sites_.size());

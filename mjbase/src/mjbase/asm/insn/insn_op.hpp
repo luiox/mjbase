@@ -1,12 +1,10 @@
 /// @file        insn_op.hpp
 /// @brief       opcode 分类谓词全集与栈效应静态表。
 ///
-/// 语义来源：mbase asm/insn 的 InsnUtil 分类与 Stack 分析（isReturn/isIf/
-/// invertIf/getStack*Count 等），在 jbc::core::Op 值域上重写。两处有意的
-/// 语义修订：
-///   - 常量族补齐 LDC_W/LDC2_W（旧 isConstant 只认 LDC，宽形态被注释掉）；
-///   - isGoto 纳入 GOTO_W、isTerminator 纳入 RET——与 FrameEngine 的控制流
-///     终结判定（domain.hpp 的 ends 名单）对齐。
+/// 本文件提供 opcode 分类谓词（isReturn / isConditionalBranch / invertIf 等）、
+/// OpKind 主分类与栈效应静态表，定义在 jbc::core::Op 值域上。常量族覆盖
+/// LDC/LDC_W/LDC2_W 宽形态；isGoto 纳入 GOTO_W、isTerminator 纳入 RET——与
+/// FrameEngine 的控制流终结判定（domain.hpp 的 ends 名单）对齐。
 /// 栈效应与 jbc::analysis::FrameEngine 的槽位迁移语义一致：cat2 值占 2 槽，
 /// dup 族按「净新增槽位」计数（DUP_X2 为 {pop 0, push 1} 而非触碰 3 槽）。
 #pragma once
@@ -36,7 +34,7 @@ enum class OpKind : ca::u8 {
     Stack,         ///< pop/pop2/dup 族/swap
     Arithmetic,    ///< iadd..lxor（含移位与位运算；不含 iinc/lcmp）
     LocalInc,      ///< iinc
-    Conversion,    ///< i2l..i2s（数值转换；旧名 isTypeCastInsn）
+    Conversion,    ///< i2l..i2s（数值转换）
     Compare,       ///< lcmp/fcmpl/fcmpg/dcmpl/dcmpg
     Branch,        ///< if* / goto / jsr（含 ifnull 族与 *_w 宽形态）
     Switch,        ///< tableswitch / lookupswitch
@@ -75,7 +73,7 @@ bool isArithmetic(jbc::core::Op op) noexcept;           ///< 算术/移位/位�
 bool isConversion(jbc::core::Op op) noexcept;           ///< 数值转换（i2l..i2s）
 bool isCompare(jbc::core::Op op) noexcept;              ///< lcmp/f*cmp*/d*cmp*
 bool isBranch(jbc::core::Op op) noexcept;               ///< 一切跳转（if* / goto / jsr，含 _w）
-bool isConditionalBranch(jbc::core::Op op) noexcept;    ///< 条件跳转（if* 家族，旧名 isIf）
+bool isConditionalBranch(jbc::core::Op op) noexcept;    ///< 条件跳转（if* 家族）
 bool isGoto(jbc::core::Op op) noexcept;                 ///< 无条件跳转（goto/goto_w）
 bool isIfNull(jbc::core::Op op) noexcept;               ///< ifnull / ifnonnull
 bool isSwitch(jbc::core::Op op) noexcept;               ///< tableswitch / lookupswitch
@@ -84,15 +82,14 @@ bool isInvoke(jbc::core::Op op) noexcept;               ///< invokevirtual..invo
 bool isFieldAccess(jbc::core::Op op) noexcept;          ///< get/putstatic + get/putfield
 bool isThrow(jbc::core::Op op) noexcept;                ///< athrow
 bool isMonitor(jbc::core::Op op) noexcept;              ///< monitorenter / monitorexit
-/// 基本块终结指令：return/goto/switch/throw/if*/ret（ret 为新纳入，见文件头）。
+/// 基本块终结指令：return/goto/switch/throw/if*/ret。
 bool isTerminator(jbc::core::Op op) noexcept;
-/// 纯计算指令（无控制流/字段访问/调用/抛出）：常量/算术/转换/栈操作。
-/// 沿用旧 isPureComputation 语义：不含 compare（lcmp 等亦无副作用，
-/// 未纳入，保持行为兼容）。
+/// 纯计算指令（无控制流/字段访问/调用/抛出）：常量/算术/转换/栈操作；
+/// 不含 compare（lcmp 等无副作用，但不在本谓词内）。
 bool isPureComputation(jbc::core::Op op) noexcept;
 
 /// @brief 条件跳转取反（IFEQ↔IFNE / IF_ICMPLT↔IF_ICMPGE / IFNULL↔IFNONNULL 等）。
-///        非条件跳转 opcode 原样返回（旧契约不变）。
+///        非条件跳转 opcode 原样返回。
 jbc::core::Op invertIf(jbc::core::Op op) noexcept;
 
 // ---- 栈效应静态表 ----
@@ -124,7 +121,7 @@ struct StackEffect
 /// 这些族用 fieldStackEffect / invokeStackEffect 按描述符求值。
 StackEffect stackEffectOf(jbc::core::Op op) noexcept;
 
-/// @brief 执行前栈上至少需要的槽数（underflow 防线；旧 getConsumeStackCount 的完整版）。
+/// @brief 执行前栈上至少需要的槽数（underflow 防线）。
 ///
 /// 与 pop 的差异在 dup 族：DUP_X2 触碰 3 槽但净移除 0——本函数返回 3。
 /// 描述符依赖族（put*/invoke*/multianewarray）返回 kStackDependent。
