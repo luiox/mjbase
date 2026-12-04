@@ -1,4 +1,4 @@
-// mjbase jasm 保留原帧档单测（issue #190）。
+// mjbase jasm 保留原帧档单测。
 //
 // 覆盖面：ResourceJasmService::assemble 的 FrameMode 两档——Regenerate 对坏帧
 // 类如实失败（失败信号 = Error/Assemble 诊断，点名方法）；PreserveOriginal
@@ -14,7 +14,7 @@
 //      落盘且版本回填。
 //   2. branchy 类 1 字节 opcode 偏差（aconst_null→iconst_2，制造 int vs ref
 //      合并 Bottom 槽）：jhasm 对此类数据流 Strict 拒绝一律硬失败，与目标
-//      版本和 FrameMode 无关（探针实证）——偏差前后各一次 relaxed validate
+//      版本和 FrameMode 无关——偏差前后各一次 relaxed validate
 //      自检，用于钉「分析失败类两档同败」的申报边界。
 //
 // 边界申报：preserve 档豁免的是帧序列化，不是数据流分析；字节码本身分析
@@ -77,7 +77,7 @@ std::string branchClassSource()
 
 // 构造路线②，单点最小偏差：首支 aconst_null(0x01) → iconst_2(0x05)，join
 // 合并变 int vs ref → Bottom 槽。此类在 jhasm 数据流 Strict 阶段即被拒绝
-// （硬失败，与目标版本和 FrameMode 无关，探针实证）——只用于钉「分析失败
+// （硬失败，与目标版本和 FrameMode 无关）——只用于钉「分析失败
 // 类两档同败」的申报边界，不是 preserve 档的可救面。
 Bytes deviateFirstAconstNull(const Bytes& legal)
 {
@@ -107,7 +107,7 @@ Bytes deviateFirstAconstNull(const Bytes& legal)
 }
 
 // jsr/ret 子程序类（保留原帧档的目标面）：构造路线①，≤49 直装 + DOM 抬 61。
-// 指令流（探针实证）：jsr(3B) aconst_null(1B) areturn(1B) astore(2B) ret(2B)。
+// 指令流：jsr(3B) aconst_null(1B) areturn(1B) astore(2B) ret(2B)。
 std::string subroutineClassSource()
 {
     return R"JASM(.super java/lang/Object
@@ -258,7 +258,7 @@ TEST(MjFramePreserveTest, RegenerateFailsLoudlyOnBadFrameClass)
                          .assemble("example/SubroutineSubject.class", sourceName.ref(),
                                    sourceText.ref(), context, FrameMode::Regenerate);
     ASSERT_FALSE(applied.isOk());
-    // 失败信号锚帧序列化段（探针实证 libjhasm 0.3.3 钉版下的稳定消息）：
+    // 失败信号锚帧序列化段（libjhasm 0.3.3 钉版下的稳定消息）：
     // 区别于构造路线②的数据流硬失败，这正是 v49 杠杆可救的面。
     EXPECT_TRUE(containsErrorDiagnostic(applied.diagnostics,
                                         "StackMapTable generation failed"));
@@ -497,7 +497,7 @@ TEST(MjFramePreserveTest, PreserveOriginalComposesWithValidationGates)
 {
     // 构造路线② + relaxed 门（申报边界用例）：int vs ref 偏差类在 jhasm
     // 数据流 Strict 阶段即被硬失败——jhasm 对 Strict 拒绝一律失败，与目标
-    // 版本和 FrameMode 无关（探针实证）。preserve 档豁免的是帧序列化，不是
+    // 版本和 FrameMode 无关。preserve 档豁免的是帧序列化，不是
     // 数据流分析；分析失败类两档同败，本用例钉该边界下的失败信号与事务。
     const Bytes deviated = deviateFirstAconstNull(assembleJasm(branchClassSource(), 61));
     ASSERT_FALSE(deviated.empty());
