@@ -152,9 +152,9 @@ ModelResult<std::unique_ptr<ResourceContainer>> MountedContainerSet::mergedView(
         source->visitResources([&](std::string_view uri, const IResource& resource) {
             if (failure.is_err()) return;
             // 跨容器遮蔽：解析序首位保留（类路径口径，与 resolve() 一致）。
-            // 容器 addResource 现为 JVM 类加载末现口径（单 jar 命名空间维度），
+            // 容器 addResource 是 JVM 类加载末现口径（单 jar 命名空间维度），
             // 本折叠面显式钉住解析序 first-wins——跨容器遮蔽的记录由栈侧
-            // shadowedEntries 承载（含容器 id），合并视图不再借 addResource 记
+            // shadowedEntries 承载（含容器 id），合并视图不借 addResource 记
             // duplicateResourceUris。
             if (merged->hasResource(uri)) return;
             auto copied = cloneResourceOf(resource);
@@ -190,8 +190,8 @@ ModelResult<MountedContainerSet::ResolvedAddress> MountedContainerSet::resolveAd
     }
     const auto containerId = address.substr(0, split);
     auto       entryUri    = address.substr(split + separator.size());
-    // 复合寻址扩展位（RFC §5.3）：entryUri 残留 `!/` = 嵌套容器钻井（WAR 内
-    // JAR / fat jar 嵌套 / JMOD），本期只落接口不实现解包；嵌套成员作为派生
+    // 复合寻址扩展位：entryUri 残留 `!/` = 嵌套容器钻井（WAR 内
+    // JAR / fat jar 嵌套 / JMOD），只落接口不实现解包；嵌套成员作为派生
     // 容器缓存于 sections/ 的方案见 doc:container-cache-layout。
     // TODO(composite-addressing): 按 bang 链逐段下钻（每段解析为子容器，末端
     // 段为条目），multi-release 条目按 JVM 规则归并版本桶。
