@@ -1,12 +1,11 @@
 /// @file        jar_reader_writer_test.cpp
 /// @brief       jar 读/写测试：读真 jar、缺文件错误、写读回环、空 jar、UTF-8 条目名回环、
 ///              目录条目政策（无目录输入零合成 / 显式目录原样保留）、零长条目内容回空
-///              （jzip readJvm 签名扫描推断的读侧收口）与容器级 round-trip。
+///              与容器级 round-trip。
 ///
-/// 5 用例断言逐一对应：
-/// throw → Result 错误通道（is_err 断言），std::string → Utf8String。
-/// readHelloJar 的 fixture 借用 mbase 冻结线的 test_resource（单测 rundir 是
-/// 仓库根，路径与 mbase 原用例字面相同）；临时产物按约定只落 <root>/test/。
+/// 断言口径：错误走 Result 错误通道（is_err 断言），字符串为 Utf8String。
+/// 单测 rundir 是仓库根，fixture 路径以 mjbase/test_resource/ 起写；临时产物
+/// 按约定只落 <root>/test/。
 #include <gtest/gtest.h>
 #include <test_helper.hpp>
 #include <cstdio>
@@ -62,7 +61,7 @@ TEST(MjJarReaderTest, readHelloJar)
 
 TEST(MjJarReaderTest, readNonExistentJar)
 {
-    // JvmJarReader 在文件不存在时失败：mbase 抛异常 → mjbase 返回 Err(FileNotFound)。
+    // JvmJarReader 在文件不存在时失败：返回 Err(FileNotFound)。
     JvmJarReader reader(S("nonexistent.jar"));
     auto         result = reader.read([](const ca::str::Utf8String&, const std::vector<ca::u8>&) {});
     ASSERT_TRUE(result.is_err());
@@ -70,13 +69,11 @@ TEST(MjJarReaderTest, readNonExistentJar)
     EXPECT_EQ(kind, JarError::Kind::FileNotFound);
 }
 
-// ── 零长条目读侧 guard（jzip readJvm 签名扫描推断的收口）──────────
+// ── 零长条目读侧 guard ──────────────────────────────────────────
 
 // 0 字节 STORED 条目按规范回空内容，与条目名无关（目录占位条目与普通 0 字节
-// 文件条目同路径）。未收口的旧行为：jzip 的 JvmZipReader 对 0 字节 STORED
-// 条目按"扫到下一签名"推断数据区，把相邻原始头字节当条目内容回吐（字节级
-// 取证：目录条目在前回吐 77 字节邻接 LFH+数据、目录条目收尾回吐 99 字节
-// CEN）；CEN 收养侧对显式大小 0 不重对齐，垃圾直达 STORED 直通。夹具为
+// 文件条目同路径）。读侧 guard 屏蔽 jzip 的 JvmZipReader 对 0 字节 STORED 条目
+// 按"扫到下一签名"推断数据区、把相邻原始头字节当条目内容回吐的行为。夹具为
 // 手工构造的确定性 jar（test_resource/jar/zero_size_*.jar，python zipfile
 // 可正常打开）。
 TEST(MjJarReaderTest, readZeroSizeStoredEntriesReturnEmptyContent)
@@ -230,9 +227,8 @@ TEST(MjJarWriterTest, writeAndReadRoundtripWithUtf8EntryName)
 
 // ── 目录条目政策 ────────────────────────────────────────────────
 
-// 最小复现案（boar-main.jar 现场的缩小版）：无目录条目的双类 jar 进出，
-// 产物条目集必须与写入条目集全等——零目录占位新增。旧实现会为
-// "com/example/B.class" 自动补 "com/"、"com/example/" 两条 STORED 占位。
+// 无目录条目的双类 jar 进出，产物条目集必须与写入条目集全等——零目录
+// 占位新增（不得为 "com/example/B.class" 自动补 "com/"、"com/example/"）。
 TEST(MjJarWriterTest, writeNoDirEntriesKeepsEntrySetExact)
 {
     const char* tmpPath = "test/tmp_jar_nodirs_policy.jar";
@@ -386,7 +382,7 @@ TEST(MjJarWriterTest, writeEntryNameNormalizationCollapsesShapes)
     });
     ASSERT_TRUE(readResult.is_ok());
     ASSERT_EQ(names.size(), 7u);
-    // 归档序 = 原始名字排序（排序发生在规范化之前，与既有行为一致）：
+    // 归档序 = 原始名字排序（排序发生在规范化之前）：
     // "./p.class" < "a\\b.class" < "d/./e/" < "q/./r.class" < "s/../t.class"
     // < "u\\" < "x//y.class"。
     EXPECT_EQ(names[0], "p.class");
