@@ -13,6 +13,7 @@
 #include "mjbase/spi/pass_pipeline.hpp"
 
 #include "mjbase/util/cp_utf8.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 namespace mjbase::spi {
 
@@ -38,9 +39,8 @@ const jbc::ir::MethodUnit& methodById(const jbc::ir::ClassSession& s, jbc::ir::M
 /// 只可能来自越权改动）。
 AttrSlot& codeSlotOf(ClassFile& cf, const jbc::ir::MethodUnit& mu)
 {
-    for (AttrSlot& slot : cf.methods[mu.backingIndex].attrs) {
-        if (cf.cp.utf8Equals(slot.nameCp, "Code")) return slot;
-    }
+    AttrSlot* slot = util::findAttrByName(cf.cp, cf.methods[mu.backingIndex].attrs, "Code");
+    if (slot != nullptr) return *slot;
     throw std::runtime_error("frame_rewire: Code attribute missing for method '"
                              + std::string(cf.nameOf(cf.methods[mu.backingIndex])) + "'");
 }

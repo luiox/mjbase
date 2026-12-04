@@ -23,6 +23,7 @@
 #include "mjbase/spi/common_super_resolver.hpp"
 #include "mjbase/spi/strict_type_resolver.hpp"
 #include "mjbase/util/access_flags.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 namespace mjbase::pass {
 
@@ -41,15 +42,6 @@ constexpr std::string_view kLocalVariableTable     = "LocalVariableTable";
 constexpr std::string_view kLocalVariableTypeTable = "LocalVariableTypeTable";
 constexpr ca::usize        kNoSegment              = static_cast<ca::usize>(-1);
 constexpr std::string_view kObjectDesc             = "Ljava/lang/Object;";
-
-/// 属性槽按名定位（逐字节比较；CP 只追加，索引等值不可靠）。
-AttrSlot* findSlot(ClassFile& cf, std::vector<AttrSlot>& attrs, std::string_view name)
-{
-    for (AttrSlot& slot : attrs) {
-        if (cf.cp.utf8Equals(slot.nameCp, name)) return &slot;
-    }
-    return nullptr;
-}
 
 /// 扫描式 Utf8 intern：命中返回原索引，避免重复写调试表时膨胀常量池。
 ca::u32 internUtf8(ClassFile& cf, std::string_view text)
@@ -339,7 +331,8 @@ bool rebuildMethodCode(jbc::ir::ClassSession& session, const jbc::ir::MethodUnit
     outRows = outCarried = outVar = 0;
 
     ClassFile& cf        = session.backing();
-    AttrSlot*  codeSlot  = findSlot(cf, cf.methods[method.backingIndex].attrs, kCode);
+    AttrSlot*  codeSlot  =
+        util::findAttrByName(cf.cp, cf.methods[method.backingIndex].attrs, kCode);
     if (codeSlot == nullptr) {
         outSkipped = true;
         return false;
@@ -561,7 +554,8 @@ mjbase::spi::PreservedAnalyses LocalVariableTableRebuilder::run(
 
         if (options_.mode == LvtRebuildMode::Drop) {
             ClassFile& cf       = session.backing();
-            AttrSlot*  codeSlot = findSlot(cf, cf.methods[method.backingIndex].attrs, kCode);
+            AttrSlot*  codeSlot =
+                util::findAttrByName(cf.cp, cf.methods[method.backingIndex].attrs, kCode);
             if (codeSlot == nullptr) continue;
             auto decodedCode = cf.decodeAttr(*codeSlot);
             if (decodedCode.is_err()) {

@@ -16,6 +16,7 @@
 #include "mjbase/util/cp_utf8.hpp"
 #include "mjbase/util/access_flags.hpp"
 #include "mjbase/util/classfile_utf8.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 namespace mjbase::asm_remapper {
 namespace {
@@ -130,16 +131,6 @@ void upgradeLdcWidth(Insn& in) noexcept
     if (in.cp > 0xFF && in.op == Op::LDC) in.op = Op::LDC_W;
 }
 
-/// @brief 按名字在属性槽表中定位（逐槽比较名字字节；CP 只追加，索引等值不可靠）。
-AttrSlot* findAttrByName(const ClassFile& cf, std::vector<AttrSlot>& attrs,
-                         std::string_view name)
-{
-    for (AttrSlot& slot : attrs) {
-        if (cf.cp.utf8Equals(slot.nameCp, name)) return &slot;
-    }
-    return nullptr;
-}
-
 /// @brief 解码属性槽并取指定形态的已解码体（可变）；失败/形态不符返回 nullptr。
 ///
 /// 注解族槽先过嵌套深度预检（util/annotation_depth.hpp）：libjbc attr_codec
@@ -191,7 +182,7 @@ struct RemapCtx
     bool ensureBsm() const
     {
         if (bsm != nullptr) return true;
-        AttrSlot* slot = findAttrByName(cf, cf.attrs, "BootstrapMethods");
+        AttrSlot* slot = util::findAttrByName(cf.cp, cf.attrs, "BootstrapMethods");
         if (slot == nullptr) return false;
         if (cf.decodeAttr(*slot).is_err()) return false;
         auto* body = ca::core::tag_cast::cast<BootstrapMethodsAttr>(slot->body.get());
@@ -511,7 +502,7 @@ bool remapParameterAnnotationSlots(const RemapCtx& ctx, std::vector<AttrSlot>& a
 /// IllegalSignatureRemover）。
 bool remapSignatureAttr(const RemapCtx& ctx, std::vector<AttrSlot>& attrs)
 {
-    AttrSlot* slot = findAttrByName(ctx.cf, attrs, "Signature");
+    AttrSlot* slot = util::findAttrByName(ctx.cf.cp, attrs, "Signature");
     if (slot == nullptr) return false;
     auto* attr = decodedAttrOf<jbc::core::SignatureAttr>(ctx.cf, *slot);
     if (attr == nullptr) return false;
@@ -528,7 +519,7 @@ bool remapSignatureAttr(const RemapCtx& ctx, std::vector<AttrSlot>& attrs)
 ///        命中改槽、miss 原样；makeNew 置 New 走重编码。
 bool remapExceptionsAttr(const RemapCtx& ctx, MemberInfo& method)
 {
-    AttrSlot* slot = findAttrByName(ctx.cf, method.attrs, "Exceptions");
+    AttrSlot* slot = util::findAttrByName(ctx.cf.cp, method.attrs, "Exceptions");
     if (slot == nullptr) return false;
     auto d = decodeExceptionsBody(ctx.cf, *slot);
     if (d.is_err()) return false;
@@ -557,7 +548,7 @@ bool remapExceptionsAttr(const RemapCtx& ctx, MemberInfo& method)
 /// 公开解码入口读出。
 bool remapEnclosingMethodAttr(const RemapCtx& ctx)
 {
-    AttrSlot* slot = findAttrByName(ctx.cf, ctx.cf.attrs, "EnclosingMethod");
+    AttrSlot* slot = util::findAttrByName(ctx.cf.cp, ctx.cf.attrs, "EnclosingMethod");
     if (slot == nullptr) return false;
     auto d = decodeEnclosingMethodBody(ctx.cf, *slot);
     if (d.is_err()) return false;
@@ -606,7 +597,7 @@ bool remapEnclosingMethodAttr(const RemapCtx& ctx)
 ///        类名映射命中才 intern 新条目；makeNew 置 New 走重编码。
 bool remapModuleMainClassAttr(const RemapCtx& ctx)
 {
-    AttrSlot* slot = findAttrByName(ctx.cf, ctx.cf.attrs, "ModuleMainClass");
+    AttrSlot* slot = util::findAttrByName(ctx.cf.cp, ctx.cf.attrs, "ModuleMainClass");
     if (slot == nullptr) return false;
     auto d = jbc::core::decodeModuleMainClassBody(ctx.cf, *slot);
     if (d.is_err()) return false;
@@ -625,7 +616,7 @@ bool remapModuleMainClassAttr(const RemapCtx& ctx)
 ///        （类名映射命中才 intern 新条目）；makeNew 置 New 走重编码。
 bool remapNestHostAttr(const RemapCtx& ctx)
 {
-    AttrSlot* slot = findAttrByName(ctx.cf, ctx.cf.attrs, "NestHost");
+    AttrSlot* slot = util::findAttrByName(ctx.cf.cp, ctx.cf.attrs, "NestHost");
     if (slot == nullptr) return false;
     auto d = decodeNestHostBody(ctx.cf, *slot);
     if (d.is_err()) return false;
@@ -647,7 +638,7 @@ template <typename AttrT, typename DecodeFn>
 bool remapTypedClassListAttr(const RemapCtx& ctx, std::string_view attrName,
                              DecodeFn decode, std::vector<ca::u32> AttrT::* cpsMember)
 {
-    AttrSlot* slot = findAttrByName(ctx.cf, ctx.cf.attrs, attrName);
+    AttrSlot* slot = util::findAttrByName(ctx.cf.cp, ctx.cf.attrs, attrName);
     if (slot == nullptr) return false;
     auto d = decode(ctx.cf, *slot);
     if (d.is_err()) return false;
@@ -697,7 +688,7 @@ std::string_view innerSimpleName(std::string_view internalName) noexcept
 ///        经公开解码入口读出。
 bool remapInnerClassesAttr(const RemapCtx& ctx)
 {
-    AttrSlot* slot = findAttrByName(ctx.cf, ctx.cf.attrs, "InnerClasses");
+    AttrSlot* slot = util::findAttrByName(ctx.cf.cp, ctx.cf.attrs, "InnerClasses");
     if (slot == nullptr) return false;
     auto d = decodeInnerClassesBody(ctx.cf, *slot);
     if (d.is_err()) return false;
@@ -742,7 +733,7 @@ bool remapInnerClassesAttr(const RemapCtx& ctx)
 ///        解码拒绝的形状保守保真。
 bool remapAnnotationDefaultAttr(const RemapCtx& ctx, MemberInfo& method)
 {
-    AttrSlot* slot = findAttrByName(ctx.cf, method.attrs, "AnnotationDefault");
+    AttrSlot* slot = util::findAttrByName(ctx.cf.cp, method.attrs, "AnnotationDefault");
     if (slot == nullptr) return false;
     auto* attr = decodedAttrOf<AnnotationDefaultAttr>(ctx.cf, *slot);
     if (attr == nullptr) return false;
@@ -780,7 +771,7 @@ std::string_view recordComponentMappedName(const RemapCtx& ctx, std::string_view
 bool remapRecordAttr(const RemapCtx& ctx, std::string_view owner, bool signatures,
                      bool annotations)
 {
-    AttrSlot* slot = findAttrByName(ctx.cf, ctx.cf.attrs, "Record");
+    AttrSlot* slot = util::findAttrByName(ctx.cf.cp, ctx.cf.attrs, "Record");
     if (slot == nullptr) return false;
     auto d = decodeRecordBody(ctx.cf, *slot);
     if (d.is_err()) return false;
@@ -822,7 +813,7 @@ bool remapModuleAttrs(const RemapCtx& ctx)
 {
     bool changed = remapModuleMainClassAttr(ctx);
 
-    AttrSlot* slot = findAttrByName(ctx.cf, ctx.cf.attrs, "Module");
+    AttrSlot* slot = util::findAttrByName(ctx.cf.cp, ctx.cf.attrs, "Module");
     if (slot == nullptr) return changed;
     auto d = jbc::core::decodeModuleBody(ctx.cf, *slot);
     if (d.is_err()) return changed;
@@ -1305,7 +1296,7 @@ bool remapReflectionNames(const RemapCtx& ctx, CodeUnit& code, std::string_view 
 ///（嵌套槽状态随行）。
 bool remapCodeMetadata(const RemapCtx& ctx, MemberInfo& method)
 {
-    AttrSlot* codeSlot = findAttrByName(ctx.cf, method.attrs, "Code");
+    AttrSlot* codeSlot = util::findAttrByName(ctx.cf.cp, method.attrs, "Code");
     if (codeSlot == nullptr) return false;
     auto* code = decodedAttrOf<CodeAttr>(ctx.cf, *codeSlot);
     if (code == nullptr) return false;

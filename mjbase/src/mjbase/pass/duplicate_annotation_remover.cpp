@@ -1,4 +1,5 @@
 #include "mjbase/pass/duplicate_annotation_remover.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -38,14 +39,6 @@ constexpr std::string_view kRipa    = "RuntimeInvisibleParameterAnnotations";
 bool slotNameIs(const ClassFile& cf, const AttrSlot& slot, std::string_view name)
 {
     return cf.cp.utf8Equals(slot.nameCp, name);
-}
-
-AttrSlot* findSlot(ClassFile& cf, std::vector<AttrSlot>& attrs, std::string_view name)
-{
-    for (AttrSlot& slot : attrs) {
-        if (slotNameIs(cf, slot, name)) return &slot;
-    }
-    return nullptr;
 }
 
 /// 描述符内容是否已在 seen 集（同内容不同 CP 条目同判——键是描述符内容，
@@ -273,7 +266,7 @@ bool dedupeParameterAnnotationSlots(ClassFile& cf, std::vector<AttrSlot>& attrs)
 /// 本 Code 属性）；改动需父 Code 槽连带置脏。返回是否发生变化。
 bool dedupeCodeNestedTypeAnnotations(ClassFile& cf, MemberInfo& m)
 {
-    AttrSlot* codeSlot = findSlot(cf, m.attrs, kCode);
+    AttrSlot* codeSlot = util::findAttrByName(cf.cp, m.attrs, kCode);
     if (codeSlot == nullptr) return false;
     auto decoded = cf.decodeCode(m);
     if (decoded.is_err()) return false;
@@ -291,7 +284,7 @@ bool dedupeCodeNestedTypeAnnotations(ClassFile& cf, MemberInfo& m)
 /// 无 Record 槽/解码失败保守保持原样。返回是否发生变化。
 bool dedupeRecordComponentAnnotationSlots(ClassFile& cf)
 {
-    AttrSlot* recordSlot = findSlot(cf, cf.attrs, kRecord);
+    AttrSlot* recordSlot = util::findAttrByName(cf.cp, cf.attrs, kRecord);
     if (recordSlot == nullptr) return false;
     auto d = decodeRecordBody(cf, *recordSlot);
     if (d.is_err()) return false;

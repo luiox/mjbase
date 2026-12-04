@@ -17,6 +17,7 @@
 
 #include "mjbase/model/resource_container.hpp"
 #include "mjbase/model/resource_model.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 namespace mjbase::pass {
 
@@ -44,17 +45,6 @@ std::string sourceFileName(std::string_view internalName)
     for (const char c : internalName) out.push_back(c == '/' ? '.' : c);
     out.append(".java");
     return out;
-}
-
-/// 按名找成员属性槽（类级有 findClassAttr，成员级线性扫描同形）。
-jbc::core::AttrSlot* findMemberAttr(jbc::core::ClassFile&        cf,
-                                    std::vector<jbc::core::AttrSlot>& attrs,
-                                    std::string_view                name)
-{
-    for (jbc::core::AttrSlot& slot : attrs) {
-        if (cf.cp.utf8Equals(slot.nameCp, name)) return &slot;
-    }
-    return nullptr;
 }
 
 /// SourceFile/SourceDebug 覆盖式写入（已有槽改写、缺失槽新建）。
@@ -201,7 +191,7 @@ bool recoverClass(jbc::ir::ClassSession& session)
         }
         // 外层 Code 槽置脏（writer 按 needsReencode 重编码含嵌套属性）。
         if (jbc::core::AttrSlot* codeSlot =
-                findMemberAttr(backing, member.attrs, "Code")) {
+                util::findAttrByName(backing.cp, member.attrs, "Code")) {
             codeSlot->state = jbc::core::AttrSlot::State::Modified;
         } else {
             return false;
