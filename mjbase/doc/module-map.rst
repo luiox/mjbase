@@ -31,7 +31,7 @@ mjbase 模块地图
    * - util 叶件
      - pair/span/triple/time_util/annotation_depth 等无依赖小件；json_slots：JSON 槽位读取的通用校验与诊断构造面，按诊断类型参数化，纯头文件
      - ``util/json_slots.hpp`` 及 ``util/``\ 下其余头文件
-     - asm/remapper、ast（annotation_depth）；spi（time_util）；project（json_slots）；其余叶件仅测试
+     - asm/remapper、ast（annotation_depth）；spi（time_util）；mapping、renamer、project（json_slots）；其余叶件仅测试
    * - log
      - CA_LOG 门面，接 libca_log
      - ``log_init.hpp``
