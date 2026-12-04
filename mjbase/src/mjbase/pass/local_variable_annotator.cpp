@@ -27,6 +27,8 @@
 #include "mjbase/spi/strict_type_resolver.hpp"
 #include "mjbase/util/access_flags.hpp"
 #include "mjbase/util/attr_slot.hpp"
+#include "mjbase/util/cp_utf8.hpp"
+#include "local_variable_util.hpp"
 
 namespace mjbase::pass {
 
@@ -42,124 +44,14 @@ using jbc::core::CodeAttr;
 using jbc::core::LocalVariableTableAttr;
 using jbc::core::Op;
 
-constexpr std::string_view kCode                     = "Code";
-constexpr std::string_view kLocalVariableTable       = "LocalVariableTable";
-constexpr std::string_view kLocalVariableTypeTable   = "LocalVariableTypeTable";
-constexpr ca::usize        kNoSegment                = static_cast<ca::usize>(-1);
-
-/// 扫描式 Utf8 intern：命中返回原索引，避免重复写调试表时膨胀常量池。
-ca::u32 internUtf8(ClassFile& cf, std::string_view text)
-{
-    for (ca::u32 i = 1; i < cf.cp.size(); ++i) {
-        if (cf.cp.isUtf8(i) && cf.cp.utf8Equals(i, text)) return i;
-    }
-    return cf.cp.addUtf8(text);
-}
-
-/// 基本类型族 → 字段描述符；'A' 无法从操作码判定。
-std::string kindDesc(char kind)
-{
-    switch (kind) {
-    case 'I': return "I";
-    case 'L': return "J";
-    case 'F': return "F";
-    case 'D': return "D";
-    default: return {};
-    }
-}
-
-/// 帧值 → 字段描述符；无精确信息返回空。
-std::string vtypeDesc(const ja::VType& type)
-{
-    switch (type.k) {
-    case ja::VKind::Int: return "I";
-    case ja::VKind::Float: return "F";
-    case ja::VKind::Long: return "J";
-    case ja::VKind::Double: return "D";
-    case ja::VKind::Ref: {
-        if (type.name.empty()) return {};
-        if (type.name.front() == '[') return std::string(type.name);
-        return "L" + std::string(type.name) + ";";
-    }
-    default: return {};
-    }
-}
-
-/// 解析一个字段类型（描述符内），返回消耗的字节数与槽宽。
-bool nextFieldType(std::string_view desc, ca::usize& pos, std::string& out, ca::u32& width)
-{
-    if (pos >= desc.size()) return false;
-    const ca::usize start = pos;
-    switch (desc[pos]) {
-    case '[': {
-        ca::usize i = pos;
-        while (i < desc.size() && desc[i] == '[') ++i;
-        if (i >= desc.size()) return false;
-        if (desc[i] == 'L') {
-            const ca::usize semi = desc.find(';', i);
-            if (semi == std::string_view::npos) return false;
-            i = semi + 1;
-        } else {
-            ++i;
-        }
-        out   = std::string(desc.substr(start, i - start));
-        width = 1;
-        pos   = i;
-        return true;
-    }
-    case 'L': {
-        const ca::usize semi = desc.find(';', start);
-        if (semi == std::string_view::npos) return false;
-        out   = std::string(desc.substr(start, semi + 1 - start));
-        width = 1;
-        pos   = semi + 1;
-        return true;
-    }
-    case 'J':
-    case 'D':
-        out   = std::string(1, desc[pos]);
-        width = 2;
-        ++pos;
-        return true;
-    case 'I':
-    case 'F':
-    case 'B':
-    case 'C':
-    case 'S':
-    case 'Z':
-        out   = std::string(1, desc[pos]);
-        width = 1;
-        ++pos;
-        return true;
-    default: return false;
-    }
-}
-
-/// 方法描述符参数表 → (起始槽, 描述符)；返回参数占用的槽数。
-ca::u32 seedArgSlots(std::string_view desc, ca::u32 startSlot,
-                     std::vector<std::pair<ca::u32, std::string>>& out)
-{
-    ca::usize pos = 1;   // '('
-    ca::u32   slot = startSlot;
-    while (pos < desc.size() && desc[pos] != ')') {
-        std::string type;
-        ca::u32     width = 0;
-        if (!nextFieldType(desc, pos, type, width)) break;
-        out.emplace_back(slot, std::move(type));
-        slot += width;
-    }
-    return slot - startSlot;
-}
-
-/// 原 LVT 行快照（用于名字保留与声明类型兜底）。
-struct DeclaredRow
-{
-    ca::u32     slot = 0;
-    ca::u32     startPc = 0;
-    ca::u32     length = 0;
-    std::string name;
-    std::string desc;
-};
+using local_variable_util::DeclaredRow;
+using local_variable_util::kCode;
+using local_variable_util::kLocalVariableTable;
+using local_variable_util::kLocalVariableTypeTable;
+using local_variable_util::kNoSegment;
+using local_variable_util::kindDesc;
+using local_variable_util::seedArgSlots;
+using local_variable_util::vtypeDesc;
 
 /// 变量生命周期段：一个槽在两次异型赋值之间的一段。
 struct Segment
@@ -392,8 +284,8 @@ std::optional<MethodResult> annotateMethod(jbc::ir::ClassSession& session, ca::u
         LocalVariableTableAttr::Row row;
         row.startPc = segment.startPc;
         row.length  = segment.endPc - segment.startPc;
-        row.nameCp  = internUtf8(cf, name);
-        row.descCp  = internUtf8(cf, desc);
+        row.nameCp  = util::findOrAddUtf8(cf, name);
+        row.descCp  = util::findOrAddUtf8(cf, desc);
         row.slot    = segment.slot;
         result.rows.push_back(row);
 
@@ -414,7 +306,7 @@ std::optional<MethodResult> annotateMethod(jbc::ir::ClassSession& session, ca::u
         auto table = std::make_unique<LocalVariableTableAttr>();
         table->rows = std::move(result.rows);
         codeAttr->attrs.push_back(
-            AttrSlot::makeNew(internUtf8(cf, kLocalVariableTable), std::move(table)));
+            AttrSlot::makeNew(util::findOrAddUtf8(cf, kLocalVariableTable), std::move(table)));
     }
     codeSlot->state = AttrSlot::State::Modified;
     result.changed  = true;

@@ -955,4 +955,4 @@ CommutativeOperatorReorder
 非 pass 支撑件
 --------------
 
-``pass/``\ 目录内不注册为 pass 的支撑件，不设规格节：``window_rule.hpp``\ （窗口匹配 + 原子替换共享引擎）、``local_op.hpp``\ （局部变量指令解码）、``method_rewrite_util.hpp``\ （常量装载判定与物化共享面）、``default_pass_registry.cpp``\ （默认注册表组合根）、``builtin_pipelines.cpp``\ （内置命名管线装配——\ ``default-optimize``\ 与九个 ``phase.*``\ 管线）。注册面接口在 spi（\ :ref:`pass-contract-scope`\ 的三级作用域基类），装配落在本目录、依赖方向 pass ⇒ spi 单向。
+``pass/``\ 目录内不注册为 pass 的支撑件，不设规格节：``window_rule.hpp``\ （窗口匹配 + 原子替换共享引擎）、``local_op.hpp``\ （局部变量指令解码）、``method_rewrite_util.hpp``\ （常量装载判定与物化共享面）、``local_variable_util.hpp``\ （LVT 两个 pass 共用的参数播种与类型到描述符映射）、``default_pass_registry.cpp``\ （默认注册表组合根）、``builtin_pipelines.cpp``\ （内置命名管线装配——\ ``default-optimize``\ 与九个 ``phase.*``\ 管线）。注册面接口在 spi（\ :ref:`pass-contract-scope`\ 的三级作用域基类），装配落在本目录、依赖方向 pass ⇒ spi 单向。
