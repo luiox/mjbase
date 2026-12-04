@@ -25,6 +25,8 @@
 #include "mjbase/spi/frame_rewire.hpp"
 #include "mjbase/spi/strict_type_resolver.hpp"
 
+#include "mjbase/util/cp_utf8.hpp"
+
 namespace mjbase::pass {
 
 namespace {
@@ -176,13 +178,6 @@ bool canMoveToolClassInto(const jbc::ir::ClassSession& host, const jbc::ir::Clas
     return true;
 }
 
-/// 宿主 CP 查找或追加 Utf8（intern 纪律：命中既有池不膨胀）。
-ca::u32 findOrAddUtf8(jbc::core::ClassFile& cf, std::string_view s)
-{
-    if (const ca::u32 found = cf.cp.findUtf8(s); found != 0) return found;
-    return cf.cp.addUtf8(s);
-}
-
 /// 重建被搬移字段的 ConstantValue：adoptField 只搬元数据（libjbc 契约：
 /// 字段属性表不随迁），常量值在此按源语义 intern 进宿主 CP 后以新建属性
 /// 槽重挂——static final 常量的行为面等价。
@@ -246,7 +241,7 @@ void rebuildConstantValue(jbc::ir::ClassSession& src, const jbc::ir::FieldUnit& 
                                           static_cast<ca::u8>(newIdx)};
         jbc::core::MemberInfo& dm = dstCf.fields[dstField.backingIndex];
         dm.attrs.push_back(jbc::core::AttrSlot::makeNew(
-            findOrAddUtf8(dstCf, "ConstantValue"),
+            util::findOrAddUtf8(dstCf, "ConstantValue"),
             std::make_unique<jbc::core::RawAttr>(rebuilt)));
         return;
     }
