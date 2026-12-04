@@ -8,10 +8,8 @@
 #include "jbc/ir/code_editor.hpp"
 #include "jbc/ir/units.hpp"
 
-#include "jstr/conversion.hpp"
-#include "libca/str/utf16_string.hpp"
-
 #include "mjbase/pass/method_rewrite_util.hpp"
+#include "mjbase/util/classfile_utf8.hpp"
 
 namespace mjbase::pass {
 
@@ -108,9 +106,8 @@ bool evalConstStep(const jbc::ir::ClassSession& session, const Insn& in, std::ve
 }
 
 // 在快照 ids 的 [startPos, ...) 上求值常量整数栈，直到 op == terminator 的
-// 指令（终止指令本身不消费）。窗内任一成员锚定 incoming 标签即失配。
-// LABEL/LINE/FRAME 节点失配面的新栈等价形态）；终遇不支持指令、栈下溢或
-// 越过结尾都判失配。成功时 termPos 指向终止指令位置。
+// 指令（终止指令本身不消费）。窗内任一成员锚定 incoming 标签即失配；终遇
+// 不支持指令、栈下溢或越过结尾都判失配。成功时 termPos 指向终止指令位置。
 bool evalIntWindow(const jbc::ir::ClassSession& session, const CodeDom& dom,
                    const std::vector<InsnId>& ids, ca::usize startPos, Op terminator,
                    std::vector<ca::i32>& stack, ca::usize& termPos)
@@ -128,24 +125,6 @@ bool evalIntWindow(const jbc::ir::ClassSession& session, const CodeDom& dom,
         if (!evalConstStep(session, *n, stack)) return false;
     }
     return false;
-}
-
-/// UTF-16 码元序列 → MUTF-8 字节（Utf16String → UTF-8 → writer 编码
-/// 同构，接 CharArrToStrSimplifier 同款）。不可编码（不成代理等）返回 false
-/// = 整组失配（catch 后整组保留语义）。
-bool utf16ToMutf8(const std::vector<ca::u16>& codeUnits, std::string& out)
-{
-    ca::str::Utf16String utf16(codeUnits.data(), codeUnits.size());
-    try {
-        const std::string utf8 = utf16.to_utf8_string().ref().to_std_string();
-        const auto       mutf8 = jstr::utf8_to_mutf8(utf8);
-        if (mutf8.is_err()) return false;
-        out = mutf8.unwrap().bytes();
-    }
-    catch (...) {
-        return false;
-    }
-    return true;
 }
 
 // 匹配从 ids[i] 起的 `new String(常量 char[])` 形状。命中时 members 装入
@@ -222,7 +201,7 @@ bool matchNewStringCharArray(const jbc::ir::ClassSession& session, const CodeDom
     for (ca::usize k = 0; k < codeUnits.size(); ++k) {
         codeUnits[k] = static_cast<ca::u16>(units[k]);
     }
-    return utf16ToMutf8(codeUnits, text);
+    return util::utf16ToMutf8(codeUnits.data(), codeUnits.size(), text);
 }
 
 }   // namespace

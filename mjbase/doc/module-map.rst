@@ -29,9 +29,9 @@ mjbase 模块地图
      - ``utf8_text.hpp``
      - mapping、model、pass、renamer、project；analysis（semantic_fp）
    * - util 叶件
-     - pair/span/triple/time_util/annotation_depth 等只依赖 libca 的小件；json_slots：JSON 槽位读取的通用校验与诊断构造面，按诊断类型参数化，纯头文件；hex：字节序列与十六进制文本互转；cp_utf8：常量池 Utf8 条目的查重追加（libjbc findUtf8 与 addUtf8 的配对）；access_flags：JVM 访问标志位常量，同一位在不同位置含义不同时两个名字都给
-     - ``util/json_slots.hpp``、``util/hex.hpp``、``util/cp_utf8.hpp``、``util/access_flags.hpp`` 及 ``util/``\ 下其余头文件
-     - asm/remapper（annotation_depth、cp_utf8）、ast（annotation_depth）；spi（time_util、cp_utf8）；mapping、renamer、project（json_slots）；analysis、mapping、project、reference（hex）；pass（cp_utf8）；analysis、asm、hierarchy、jasm、pass、project、reference（access_flags）；其余叶件仅测试
+     - pair/span/triple/time_util/annotation_depth 等只依赖 libca 的小件；json_slots：JSON 槽位读取的通用校验与诊断构造面，按诊断类型参数化，纯头文件；hex：字节序列与十六进制文本互转；cp_utf8：常量池 Utf8 条目的查重追加（libjbc findUtf8 与 addUtf8 的配对）；access_flags：JVM 访问标志位常量，同一位在不同位置含义不同时两个名字都给；classfile_utf8：常量池 modified UTF-8 的边界转换（与标准 UTF-8 互转、UTF-16 码元序列编码）
+     - ``util/json_slots.hpp``、``util/hex.hpp``、``util/cp_utf8.hpp``、``util/access_flags.hpp``、``util/classfile_utf8.hpp`` 及 ``util/``\ 下其余头文件
+     - asm/remapper（annotation_depth、cp_utf8、classfile_utf8）、ast（annotation_depth）；spi（time_util、cp_utf8）；mapping、renamer、project（json_slots）；analysis、mapping、project、reference（hex）；pass（cp_utf8）；analysis、asm、hierarchy、jasm、pass、project、reference（access_flags）；jasm、pass（classfile_utf8）；其余叶件仅测试
    * - log
      - CA_LOG 门面，接 libca_log
      - ``log_init.hpp``
@@ -155,7 +155,7 @@ mjbase 模块地图
    * - jasm
      - JVM/资源两级服务；GAM 依赖按无缓存逐调用重建
      - ``jvm_jasm_service.hpp``、``resource_jasm_service.hpp``、``relaxed_verifier.hpp``
-     - asm/remapper；测试面装配类字节（pass、jasm、analysis、reference、renamer）
+     - 测试面装配类字节（pass、jasm、analysis、reference、renamer）
    * - expr
      - 表达式树/解析/求值/化简/MBA 生成；对 hierarchy/model 零依赖
      - ``expr_node.hpp``、``expr_parser.hpp``、``expr_eval.hpp``、``expr_simplify.hpp``、``expr_mba_gen.hpp``

@@ -1,12 +1,12 @@
 #include "resource_jasm_service.hpp"
 
-#include "classfile_utf8.hpp"
 #include "jbc/core/attribute.hpp"
 #include "jbc/core/reader.hpp"
 #include "jbc/core/writer.hpp"
 #include "libca/core/tag_cast.hpp"
 #include "mjbase/hierarchy/class_hierarchy.hpp"
 #include "mjbase/keys.hpp"
+#include "mjbase/util/classfile_utf8.hpp"
 
 #include <exception>
 #include <iterator>
@@ -54,7 +54,7 @@ readInternalName(const std::vector<ca::u8>& bytes)
     auto                parsed = std::move(read).unwrap();   // ReadResult 持 unique_ptr，只能移出
     const std::string_view name = parsed.file->thisName();
     // cp Utf8 是 modified UTF-8，严格校验会拒绝增补平面类名；重组后物化。
-    const std::string converted = classFileUtf8ToString(name);
+    const std::string converted = util::classFileUtf8ToString(name);
     return Ok(ca::str::Utf8String::from_data(reinterpret_cast<const ca::u8*>(converted.data()),
                                              converted.size()));
 }
@@ -264,14 +264,14 @@ mjbase::hierarchy::ClassHierarchy buildHierarchy(const model::ResourceContainer&
         const auto& file   = *parsed.file;
 
         mjbase::hierarchy::ClassSummary summary;
-        summary.self = mjbase::classKeyOf(pool, classFileUtf8ToString(file.thisName()));
+        summary.self = mjbase::classKeyOf(pool, util::classFileUtf8ToString(file.thisName()));
         const std::string_view superName = file.superName();
         summary.super = superName.empty()
                             ? mjbase::ClassKey{}
-                            : mjbase::classKeyOf(pool, classFileUtf8ToString(superName));
+                            : mjbase::classKeyOf(pool, util::classFileUtf8ToString(superName));
         for (const ca::u16 ifaceCp : file.interfaces) {
             summary.interfaces.push_back(
-                mjbase::classKeyOf(pool, classFileUtf8ToString(file.className(ifaceCp))));
+                mjbase::classKeyOf(pool, util::classFileUtf8ToString(file.className(ifaceCp))));
         }
         (void)hierarchy.addClass(summary);
     });

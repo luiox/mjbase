@@ -11,11 +11,11 @@
 #include "jbc/core/opcode.hpp"
 
 #include "mjbase/asm/analyzer/alias_analysis.hpp"
-#include "mjbase/jasm/classfile_utf8.hpp"
 #include "mjbase/asm/analyzer/reflection_interpreter.hpp"
 #include "mjbase/util/annotation_depth.hpp"
 #include "mjbase/util/cp_utf8.hpp"
 #include "mjbase/util/access_flags.hpp"
+#include "mjbase/util/classfile_utf8.hpp"
 
 namespace mjbase::asm_remapper {
 namespace {
@@ -61,12 +61,12 @@ using Op = jbc::core::Op;
 
 std::string cpToUtf8(std::string_view value)
 {
-    return mjbase::jasm::classFileUtf8ToString(value);
+    return mjbase::util::classFileUtf8ToString(value);
 }
 
 std::string utf8ToCp(std::string_view value)
 {
-    return mjbase::jasm::utf8StringToClassFile(value);
+    return mjbase::util::utf8StringToClassFile(value);
 }
 
 // ── 常量池基础助手 ──────────────────────────────────────────────────────────
