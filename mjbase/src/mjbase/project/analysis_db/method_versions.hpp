@@ -16,7 +16,7 @@ namespace mjbase::project {
 
 /// @brief 方法版本指纹层：方法语义指纹的版本历史与当前指针。指纹引擎在 analysis 层。
 
-/// @brief 待落库的方法版本指纹（`recordMethodVersions` 输入；schema v8，#132）。
+/// @brief 待落库的方法版本指纹（`recordMethodVersions` 输入）。
 struct DbMethodVersionInput
 {
     ca::i64              classId = 0;  ///< 方法宿主类（须与成员登记归属一致）
@@ -54,7 +54,7 @@ public:
 
     /// @brief 记录方法版本指纹（单方法口；编辑流在每次方法体变更后调用）。
     ///
-    /// 一个事务三件事（#132「怎么接进数据库」）：存新版本（异指纹落新行，
+    /// 一个事务三件事：存新版本（异指纹落新行，
     /// method_version_id 单调分配）、更新当前指针（旧行 is_current 退位、
     /// 新行接棒，部分唯一索引锁死同成员至多一行当前版本）、可查询即标脏
     /// （旧指纹对不上当前行即脏，不另建脏表）。指纹与当前行相同则幂等跳过

@@ -16,12 +16,12 @@ namespace mjbase::project {
 /// @brief 全程序可达闭包的存储面：闭包批次元数据、可达成员集与闭包图边快照。
 ///        计算面在 `reachability_closure`。
 
-/// @brief 待落库的可达闭包批次（`storeClosureBatch` 输入；schema v9，#159）。
+/// @brief 待落库的可达闭包批次（`storeClosureBatch` 输入）。
 ///
 /// 批次生命周期由本面托管：按 @p producerId 开 closure_write 批 → 单事务落
 /// 元数据行 + 成员集 + 类域作用域行（作用域从成员集派生，不经输入携带）→
 /// 收尾批。@p memberIds 契约为升序去重（闭包工作表的自然输出序），落库前
-/// 校验；`fingerprint` 必须是 32 字节（闭包输入图指纹，设计稿 §5）。
+/// 校验；`fingerprint` 必须是 32 字节（闭包输入图指纹）。
 struct DbClosureBatchRecord
 {
     ca::i64             producerId    = 0;
@@ -31,7 +31,7 @@ struct DbClosureBatchRecord
     ca::i64             seedCount     = 0;
     ca::u32             coverageMask  = 0; ///< 覆盖度位词表（ClosureCoverageMask）
     ca::i64             indyEdgeCount = 0; ///< indy 补充边数（coverage bit1 置位时 > 0）
-    /// 精度档（ClosurePrecisionTier 词表：0 = CHA，1 = RTA；schema v10）。
+    /// 精度档（ClosurePrecisionTier 词表：0 = CHA，1 = RTA）。
     ca::u32             precision     = 0;
     std::vector<ca::i64> memberIds;        ///< 可达成员集（升序去重）
 };
@@ -57,7 +57,7 @@ struct DbClosureBatchInfo
 ///
 /// 方法边只来自 method 引用的 id 分支行（target_member_id 已登记）；触发行
 /// 携带「源方法 → 目标类」（refs 无 opcode 位，Type/Field/Method 引用一律
-/// 按「可能首触」保守处理，设计稿 §3）；class 级引用行（source_member_id
+/// 按「可能首触」保守处理）；class 级引用行（source_member_id
 /// 为空）不入快照——类头声明不触发 JVM 初始化。文本分支行只保留已登记
 /// owner 类的触发（未登记目标无类节点，不入闭包域）。typeClassTriggers 是
 /// id 分支 Type 引用行的子集（new/checkcast/instanceof/ldc class 全族，
@@ -74,7 +74,7 @@ struct DbClosureGraphEdges
     /// （target_class 文本命中 classes.internal_name）。
     std::vector<std::pair<ca::i64, ca::i64>> textBranchClassTriggers;
     /// (源方法 member_id, 目标类 class_id)：id 分支 Type 引用行（classTriggers
-    /// 的 kind=Type 子集；RTA 档实例化集合证据，schema v10 起提供）。
+    /// 的 kind=Type 子集；RTA 档实例化集合证据）。
     std::vector<std::pair<ca::i64, ca::i64>> typeClassTriggers;
 };
 
@@ -100,9 +100,9 @@ public:
 
     /// @brief 复用判定：输入图指纹、种子档位与精度档都命中的「最新有效批」
     ///        （batch_id 最大且已收尾者；残批跳过——与注册表审计语义一致）。
-    ///        指纹含 fp_version 载荷段（设计稿 §5），算法升级后旧指纹自然失配；
+    ///        指纹含 fp_version 载荷段，算法升级后旧指纹自然失配；
     ///        seed_mask 与 precision 同匹配——种子档位与精度档都是计算输入的
-    ///        一部分，同图不同档位的闭包集不可互复用（schema v10 起三匹配）。
+    ///        一部分，同图不同档位的闭包集不可互复用。
     ///        未命中返回 `std::nullopt`；fingerprint 非 32 字节 → `Invalid`。
     ///        只读连接可用。
     ca::Result<std::optional<DbClosureBatchInfo>, AnalysisDbError> freshClosureBatch(
@@ -120,11 +120,11 @@ public:
     ca::Result<bool, AnalysisDbError> isClosureMember(ca::i64 batchId, ca::i64 memberId) const;
 
     /// @brief 闭包图边快照：refs 全量方法边与 clinit 触发行（形状见
-    ///        `DbClosureGraphEdges`）。全量快照语义（PoC M2 裁决：批量装载
-    ///        胜过 per-member 反查一个数量级），行序 ref_id 升序。只读连接可用。
+    ///        `DbClosureGraphEdges`）。全量快照语义（批量装载优于逐成员反查），
+    ///        行序 ref_id 升序。只读连接可用。
     ca::Result<DbClosureGraphEdges, AnalysisDbError> closureGraphEdges() const;
 
-    /// @brief 闭包输入图指纹载荷（canonical 序列化，设计稿 §5）：
+    /// @brief 闭包输入图指纹载荷（canonical 序列化）：
     ///        fp_version 字节 + inputs 投影（input_id 升序：(input_id, size,
     ///        path 长度前缀, path, sha256)）+ classes/interfaces/members/refs
     ///        变更敏感聚合（COUNT/MAX/SUM；refs 聚合含 SUM(ref_id)——ref_id

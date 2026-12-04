@@ -346,7 +346,7 @@ ca::Result<DbMethodVersionRecordStats, AnalysisDbError> MethodVersions::recordMe
 namespace mjbase::project::db_detail {
 
 const char* const kMethodVersionsSql[] = {
-    // 方法版本指纹层（v8，#132「怎么接进数据库」）：行 = 方法语义面的一次
+    // 方法版本指纹层：行 = 方法语义面的一次
     // 落库版本（编辑流在方法体变更后 record），method_version_id 单调只增
     // 不删；fingerprint 是 32 字节 SHA-256 定长 BLOB（CHECK 锁定长度），
     // fp_version 盖 kSemanticFpVersion 算法版本字节（算法升级后旧行自证
@@ -362,7 +362,7 @@ const char* const kMethodVersionsSql[] = {
     "  is_current INTEGER NOT NULL DEFAULT 1 CHECK(is_current IN (0,1)),"
     "  recorded_at TEXT NOT NULL"
     ")",
-    // 当前指针（推荐定案，不动 members 表）：is_current 列 + (member_id)
+    // 当前指针（不动 members 表）：is_current 列 + (member_id)
     // 部分唯一索引——同成员至多一行当前版本，存储层锁死（写路径退位在前、
     // 落行在后同事务完成，违例即实现缺陷或裸 SQL 破坏）。成员身份与指纹
     // 版本是两条独立的轴，指针挤进 members 会把身份登记面改造成版本面，

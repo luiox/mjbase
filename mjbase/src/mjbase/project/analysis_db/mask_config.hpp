@@ -17,7 +17,7 @@ namespace mjbase::project {
 /// @brief 出口遮蔽配置面：遮蔽规则的整体替换、项目信任级别与命中记账。
 ///        规则匹配与判定在 `mask_evaluator`（纯函数面），本面只做规则配置的数据面。
 
-/// @brief 待写入的遮蔽规则（`replaceMaskRules` 输入；#121 §4.3）。
+/// @brief 待写入的遮蔽规则（`replaceMaskRules` 输入）。
 ///
 /// 规则是出口遮蔽的项目级配置：priority 数字越小越先匹配，先匹配先生效；
 /// pattern 为正则字面量（引擎纪律见 mask_regex_engine.hpp，写入时校验
@@ -39,14 +39,14 @@ struct DbMaskRule
     MaskAction          action     = MaskAction::Mask;
     ca::str::Utf8String note;
     ca::i64             hitCount   = 0; ///< 命中计数（含被 suspect 压制的 allow 命中）
-    ca::i64             producerId = 0; ///< 规则写入者（schema v7 行级归属）；
+    ca::i64             producerId = 0; ///< 规则写入者；
                                        ///< 0 = 匿名写入
 };
 
 /// @brief 一次遮蔽规则整体替换（`replaceMaskRules`）的计数。
 struct DbMaskRuleReplaceStats
 {
-    ca::usize total   = 0; ///< 本批规则数（= 新分配 rule_id 数）
+    ca::usize total   = 0; ///< 本次写入的规则数（= 新分配 rule_id 数）
     ca::usize created = 0; ///< 新分配 rule_id 的规则数
     ca::usize retired = 0; ///< 被替换掉的既有规则行数（hit 计数随行清零）
 };
@@ -55,7 +55,7 @@ class MaskConfig : public virtual db_detail::Facet
 {
 public:
 
-    /// @brief 原子替换全部遮蔽规则（单事务；#121 §4.3）。
+    /// @brief 原子替换全部遮蔽规则（单事务）。
     ///
     /// 整体替换语义：既有行（连同 hit_count 计数）删除后按输入序插入，新
     /// rule_id 单调分配；空输入 = 清空规则面。规则匹配数据面的求值器
@@ -64,7 +64,7 @@ public:
     /// 写库——数据面不存编译不了的模式，求值器装载失败只剩实现缺陷一种
     /// 来源。
     ///
-    /// `producerId` 行级盖章（schema v7，#143；口径同 `renameClass`）：
+    /// `producerId` 行级盖章（口径同 `renameClass`）：
     /// 0 = 匿名写入，producer_id 落 NULL；非 0 必须已注册，否则 `Invalid`。
     /// 整体替换后新行统一盖 @p producerId，覆盖来源事后可查。
     ca::Result<DbMaskRuleReplaceStats, AnalysisDbError> replaceMaskRules(
@@ -76,17 +76,16 @@ public:
     /// @brief 设置项目信任级别（meta 键 `mask_trust_level`；default_action
     ///        的翻转开关，见 MaskTrustLevel）。重复设置同值幂等。
     ///
-    /// `producerId` 配置面归属盖章（schema v7，#143；口径同
-    /// `setClassRename`）：0 = 匿名写入（伴随键清除），非 0 必须已注册，
-    /// 否则 `Invalid`；归属落伴随 meta 键 `mask_trust_level_producer`
-    /// （裸 SQL 可查），随每次设置整体刷新。
+    /// `producerId` 配置面归属盖章（口径同 `renameClass`）：0 = 匿名写入（伴随
+    /// 键清除），非 0 必须已注册，否则 `Invalid`；归属落伴随 meta 键
+    /// `mask_trust_level_producer`（裸 SQL 可查），随每次设置整体刷新。
     ca::Result<void, AnalysisDbError> setMaskTrustLevel(MaskTrustLevel level,
                                                         ca::i64        producerId = 0);
 
     /// @brief 项目信任级别；未设置（键缺省）按 `Trusted`。
     ca::Result<MaskTrustLevel, AnalysisDbError> maskTrustLevel() const;
 
-    /// @brief 批量累加规则命中计数（单事务；#121 §4.3 hit_count 复盘面）。
+    /// @brief 批量累加规则命中计数（单事务）。
     ///
     /// 输入按出现次数逐 id `hit_count + 1`（出口按行记账：一次查询命中同
     /// 一规则的多条文本各计一次）；未知 rule_id 静默跳过（规则替换与出口

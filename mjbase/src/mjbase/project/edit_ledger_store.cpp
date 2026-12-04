@@ -174,7 +174,7 @@ ca::Result<EditLedgerStore, ProjectStoreError> EditLedgerStore::openBundle(
         }
         if (anchor.has_value()) {
             // 锚的基线 section 必须已登记（基线在后续 flush 代间保持同名引用，
-            // 直到下一次压缩才换代——名字不再与本代号强绑定，完整性由清单
+            // 直到下一次压缩才换代——基线名不与台账代号强绑定，完整性由清单
             // 登记 + content_hash 核验双门保证，见下方读路径）。
             const StoreSectionEntry* baselineEntry = nullptr;
             for (const auto& entry : manifest.sections) {
@@ -220,8 +220,8 @@ ca::Result<EditLedgerStore, ProjectStoreError> EditLedgerStore::openBundle(
                 store.bookmarkOrder_.push_back(std::move(row.bookmark));
             }
         }
-        // 头位：无头指针行 = 旧格式/常态（head 即链尾），有则尊重——undo 态
-        // 头位（head < 链尾）自此跨换代持久（段内可解性已在装载校验终检）。
+        // 头位：无头指针行 = 隐含头（head 即链尾），有则尊重——undo 态头位
+        // （head < 链尾）借本行跨换代持久（段内可解性已在装载校验终检）。
         std::optional<ca::u64> headRow;
         for (const auto& row : rows) {
             if (row.kind == LedgerRow::Kind::Head) headRow = row.head.txn;
@@ -235,7 +235,7 @@ ca::Result<EditLedgerStore, ProjectStoreError> EditLedgerStore::openBundle(
         store.generation_ = gen;
     }
 
-    //-- 待释放清点（§3.3）：引擎名族下不被活动代引用的已登记 section ----------
+    //-- 待释放清点：引擎名族下不被活动代引用的已登记 section --------------------
     // 落盘态头位 = 本次装载解析出的头（无头指针行 = 隐含头）。
     store.persistedHead_ = store.head_;
     store.reclaimEngineSections(manifest);
@@ -663,7 +663,7 @@ ca::Result<LedgerFlushReport, ProjectStoreError> EditLedgerStore::flush(
         rows.push_back(std::move(row));
     }
     // 头指针行（仅 undo 态）：head ≠ 隐含头（空段基线/链尾）才落行——常态
-    // 台账字节不变，旧版读者零感知；携带本行的台账对旧版读者 fail-closed。
+    // 台账不含本行，不认识本行型的读者零感知；携带本行的台账对其 fail-closed。
     if (head_ != (txns_.empty() ? baseTxn() : txns_.back().txn)) {
         LedgerRow headRow;
         headRow.kind     = LedgerRow::Kind::Head;
@@ -689,9 +689,9 @@ ca::Result<LedgerFlushReport, ProjectStoreError> EditLedgerStore::flush(
                                                 static_cast<ca::u64>(rows.size()), createdAt));
     report.published.push_back(ledgerName.clone());
 
-    //-- 3. manifest 事务（upsert 新 + 删待释放；删除只指非活动代，§3.4） --------
-    // 待释放名字若与本批 upsert 相交（新会话事务号自 1 重新生长，overlay 名
-    // 复用仍待释放的旧名），以 upsert 重写收场、不再墓碑——同一事务又删又写
+    //-- 3. manifest 事务（upsert 新 + 删待释放；删除只指非活动代） --------------
+    // 待释放名字若与本次 upsert 相交（新会话事务号自 1 重新生长，overlay 名
+    // 复用仍待释放的旧名），以 upsert 重写收场、不落墓碑——同一事务又删又写
     // 是矛盾变异，清单事务会拒绝。
     std::set<std::string> upsertNames;
     for (const auto& entry : mutation.upserts) {
@@ -825,7 +825,7 @@ ca::Result<LedgerCompactReport, ProjectStoreError> EditLedgerStore::compact(
     }
     // 头指针行（仅 undo 态）：隐含头按新代口径——保留集空 = 新锚事务 point
     // （本代基线态），否则保留集链尾；head ≠ 隐含头才落行（与 flush 同纪律，
-    // 常态字节不变）。head ≥ point 由保留点钳制恒成立。
+    // 常态不落本行）。head ≥ point 由保留点钳制恒成立。
     const ca::u64 compactImpliedHead = [&] {
         for (auto it = txns_.rbegin(); it != txns_.rend(); ++it) {
             if (it->txn > point) return it->txn;
@@ -871,7 +871,7 @@ ca::Result<LedgerCompactReport, ProjectStoreError> EditLedgerStore::compact(
     if (ledgerWritten.is_err()) return ca::Err(std::move(ledgerWritten).unwrap_err());
     auto ledgerPublished = std::move(ledgerWritten).unwrap();
 
-    //-- 3. manifest 换代（仅 upsert 新对；旧对在提交后入待释放，§3.4） ----------
+    //-- 3. manifest 换代（仅 upsert 新对；旧对在提交后入待释放） --------------
     StoreManifestMutation mutation;
     mutation.upserts.push_back(makeSectionEntry(baselineName.ref(), SectionFormat::Opaque,
                                                 baselinePublished, 0, createdAt));

@@ -47,8 +47,7 @@ AnalysisProjectError makeError(AnalysisProjectErrorKind kind, const std::string&
 }
 
 /// 条目定位前缀："inputs[2]: " / "annotations[5]: "。DOM 无行号；工程文件由
-/// 工具写出、JSON 语法错误本身已带行号，schema 定位到条目序号即可（与
-/// Shadow-Alias 同一 deliberate 简化）。
+/// 工具写出、JSON 语法错误本身已带行号，schema 定位到条目序号即可。
 std::string atEntry(const char* array, ca::usize index)
 {
     return std::string(array) + "[" + std::to_string(index) + "]: ";
@@ -324,7 +323,7 @@ AnalysisProject AnalysisProject::createEmpty()
 bool AnalysisProject::addInput(AnalysisInput input)
 {
     if (input.path.is_empty() || inputIndex_.count(input.path.clone()) > 0) return false;
-    // parent（v2）：引用必须已登记。挂载树无环不变量由归纳保证——已登记集
+    // parent：引用必须已登记。挂载树无环不变量由归纳保证——已登记集
     // 合无环，新节点只有一条指向已有节点的出边，不可能引入环；解析期整表
     // 装载才需要显式查环（见 parseAnalysisProjectText）。
     if (!input.parent.is_empty() && inputIndex_.count(copyOf(input.parent)) == 0) return false;
@@ -337,7 +336,7 @@ ca::usize AnalysisProject::removeInput(const Utf8StringRef& path)
 {
     const auto  it = inputIndex_.find(copyOf(path));
     if (it == inputIndex_.end()) return 0;
-    // v2 挂载树：被其他条目 parent 引用时拒绝摘除（不构造悬垂引用）。
+    // 挂载树：被其他条目 parent 引用时拒绝摘除（不构造悬垂引用）。
     for (const auto& input : inputs_) {
         if (input.parent.ref().equals(path)) return 0;
     }
@@ -631,14 +630,14 @@ ca::Result<AnalysisProject, AnalysisProjectError> parseAnalysisProjectText(
                                      context + "duplicate input path: " + input.path.to_std_string()));
         }
         // 直插不入 addInput：文件内允许前向引用（子条目可先于父条目出现），
-        // parent 存在性/无环由装载后的挂载树整表校验统一裁决（§1.5）；addInput
+        // parent 存在性/无环由装载后的挂载树整表校验统一判定；addInput
         // 的增量 parent 检查只服务于增量 API，不适用于整文件装载。
         project.inputs_.push_back(std::move(input));
         project.inputIndex_[copyOf(project.inputs_.back().path)] = project.inputs_.size() - 1;
         ++inputIndex;
     }
 
-    //-- 挂载树（v2）：parent 引用存在性 + 无环（整表装载后才可判） ------------
+    //-- 挂载树：parent 引用存在性 + 无环（整表装载后才可判） ------------------
     for (const auto& input : project.inputs_) {
         if (input.parent.is_empty()) continue;
         std::set<std::string> visited;
@@ -849,8 +848,8 @@ ca::Result<ca::str::Utf8String, AnalysisProjectError> writeAnalysisProjectText(
                   return a->id < b->id;
               });
 
-    // 懒升级（设计文档 §1.1）：实体携带 v2 特性才写 version 2，否则恒写 1，
-    // 让未用 v2 特性的工程对 #1096 冻结 v1 读者保持逐字节可读。
+    // 实体携带 v2 特性才写 version 2，否则恒写 1：没用 v2 特性的工程按 v1
+    // 写出，只认 v1 的读者照常可读。
     bool carriesV2 = false;
     for (const auto* input : sortedInputs) {
         if (isV2InputRole(input->role) || !input->parent.is_empty()) carriesV2 = true;

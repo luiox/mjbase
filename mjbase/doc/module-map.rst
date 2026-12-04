@@ -295,13 +295,13 @@ mjbase 模块地图
      - 分面表、名字口径与扩展方式见 :ref:`analysis-db`
    * - project/entry_shape · class_kind · library_origin
      - ✅
-     - 新设计（#121 B4 钩子 + #132 L1）
-     - entry_shape（条目路径形态 facet 全集 10 项，#136 补 Overlong/WhitespaceEdge）+ class_kind（类头形态投影派生，access + super 现算）+ library_origin（包前缀三档分类：Jdk/Known/Unknown，官方 10 + 第三方 16 根，kLibraryOriginRuleVersion 规则版本契约）
+     - 新设计
+     - entry_shape（条目路径形态 facet 全集 10 项）+ class_kind（类头形态投影派生，access + super 现算）+ library_origin（包前缀三档分类：Jdk/Known/Unknown，官方 10 + 第三方 16 根，kLibraryOriginRuleVersion 规则版本契约）
      - census 投影取值面；纯字节码域知识，只判不改、不改写任何字节
    * - project/mask\_\*
      - ✅
-     - 新设计（#121 §4）
-     - mask_types + mask_regex_engine + mask_suspect + mask_evaluator（出口遮蔽判定族：规则数据面 schema v4、suspect 四类旗标扫描、求值器判定序）
+     - 新设计
+     - mask_types + mask_regex_engine + mask_suspect + mask_evaluator（出口遮蔽判定族：规则数据面、suspect 四类旗标扫描、求值器判定序）
      - 纯函数判定面无 IO；出口接线归上层消费方
 
 增补面：plugin（pass-pack 插件接口）

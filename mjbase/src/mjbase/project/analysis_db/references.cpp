@@ -150,7 +150,7 @@ ca::Result<ca::i64, AnalysisDbError> resolveTargetMemberId(
 
 /// @brief 批量写入已校验的引用记录；调用方负责事务边界与 refs 清理。
 ///
-/// 目标整体二元化（v5）：owner 名与 (class_id, kind, name, desc) 成员各自
+/// 目标整体二元化：owner 名与 (class_id, kind, name, desc) 成员各自
 /// memo 化解析，共解析则整目标落 id（文本三列清空、target_class 为 NULL），
 /// 任一未命中整体落文本（两个 id 列为 NULL）——无「owner 走 id、成员走文本」
 /// 的混合行。目标文本列按字节语义绑定（带长度 bind_text，不做 UTF-8 校验），
@@ -358,7 +358,7 @@ DbReferenceRecord readReferenceRow(sqlite3_stmt* statement)
 
 /// @brief 引用查询输出投影：显示列 8 个（DbReferenceRecord 字段序）。
 ///
-/// 目标 id 化（v5）：目标文本经两个 LEFT JOIN 从身份层重建，COALESCE 回退
+/// 目标 id 化：目标文本经两个 LEFT JOIN 从身份层重建，COALESCE 回退
 /// refs 内联文本列——id 行（文本三列清空）由 JOIN 补出名字，文本行（id 列
 /// NULL，JOIN 不命中）回退原文本；目标文本按字节语义透传，不做 UTF-8 解码。
 constexpr const char* kReferenceSelectSql =
@@ -603,7 +603,7 @@ ca::Result<ca::usize, AnalysisDbError> ReferenceFacts::replaceReferencesFromMemb
     }
 
     if (batchId != 0) {
-        // 成员切片锚（#143 批 3）：类事实未触碰，不落 class 作用域行——
+        // 成员切片锚：类事实未触碰，不落 class 作用域行——
         // classOwnership 只认类事实 upsert 与 class 头引用切片。
         if (auto result = validateOpenBatchForWrite(handle(), batchId); result.is_err()) {
             return errorOf(std::move(result));
@@ -902,10 +902,10 @@ ca::Result<ca::usize, AnalysisDbError> ReferenceFacts::referenceCount() const
 namespace mjbase::project::db_detail {
 
 const char* const kReferenceFactsSql[] = {
-    // 引用目标 id 化（v5）：目标整体二元化——写入时 owner 与成员共解析则整
-    // 目标落 id（文本三列清空，target_class 为 NULL），任一未命中整体落文本
-    // （两个 id 列为 NULL）；三条 CHECK 与代码校验同源，混合行拒写。target_
-    // class_id / target_member_id 复用身份层既有稳定 id，不引入第三套 id。
+    // 引用目标整体二元化：写入时 owner 与成员共解析则整目标落 id（文本三列
+    // 清空，target_class 为 NULL），任一未命中整体落文本（两个 id 列为 NULL）；
+    // 三条 CHECK 与代码校验同源，混合行拒写。target_class_id / target_member_id
+    // 就是身份层的 classes.class_id / members.member_id，没有独立的引用目标 id。
     "CREATE TABLE IF NOT EXISTS refs("
     "  ref_id INTEGER PRIMARY KEY AUTOINCREMENT,"
     "  source_class_id INTEGER NOT NULL REFERENCES classes(class_id) ON DELETE CASCADE,"
@@ -921,18 +921,15 @@ const char* const kReferenceFactsSql[] = {
     "  CHECK(target_member_id IS NULL OR ref_kind != 0),"
     "  CHECK(target_member_id IS NULL OR (target_name = '' AND target_desc = ''))"
     ")",
-    // id 分支索引：目标登记行（基准语料稳态下的主体）按 (owner, member) 双列
-    // 精确下探；文本分支索引只携带未登记行——外部符号与对抗文本集中于此，
-    // 基准语料稳态下近似为空。
+    // id 分支索引：目标已登记的行按 (owner, member) 双列精确下探；文本分支
+    // 索引只携带目标未登记的行（外部符号等）。
     "CREATE INDEX IF NOT EXISTS refs_target_id ON refs(target_class_id, target_member_id) "
     "  WHERE target_class_id IS NOT NULL",
     "CREATE INDEX IF NOT EXISTS refs_target_text ON refs(ref_kind, target_class, target_name, target_desc) "
     "  WHERE target_class_id IS NULL",
     "CREATE INDEX IF NOT EXISTS refs_source_member ON refs(source_member_id)",
-    // 按源类反查（referencesFromClass）：无此索引时按 c.internal_name 驱动
-    // 只能全表扫 refs（B6 实测 rt.jar 语料 2.3M 行 565ms）。重建 refs 表时
-    // 两条 source 侧索引必须照抄——PoC 实测漏建后 referencesFromMember 从
-    // 0.575ms 退化为 1.672ms 全表扫。
+    // 按源类 / 按源成员反查（referencesFromClass / referencesFromMember）走这
+    // 两条索引；没有它们只能全表扫 refs。
     "CREATE INDEX IF NOT EXISTS refs_source_class ON refs(source_class_id)",
 };
 

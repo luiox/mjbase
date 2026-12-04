@@ -33,7 +33,6 @@ struct DbEntryInput
     ca::str::Utf8String sha256;       ///< 内容锚：精确字节的 SHA-256，64 位小写 hex
     bool                regular = true; ///< 常规条目旗标；登记方通常取
                                         ///< entry_shape.hpp 的 isRegularEntryPath
-                                        ///< （B1 最小口径的公共面，#121 B4 上提）
 };
 
 /// @brief 已登记的 jar 条目事实（查询输出；墓碑行同样返回）。
@@ -77,7 +76,7 @@ public:
     /// - 处理顺序先墓碑后匹配：本批未出现的该输入既有活跃条目先标记
     ///   `tombstoned=1`，再逐条匹配/新建——同 path 内容变化必然让旧行进
     ///   墓碑、新内容拿新 id。
-    /// - `batchId` 首参挂靠批次（#143 批 3）：0 = 无批写入（不落作用域行，
+    /// - `batchId` 首参挂靠批次：0 = 无批写入（不落作用域行，
     ///   条目归属悬空）；非 0 必须是未收尾的已注册批次（否则 `Invalid`，
     ///   不静默匿名写入），命中后落 (1, input_id) 作用域行。
     /// - 输入不存在、批内重复 path、path/kind 为空或含 NUL、sha256 非 64 位

@@ -21,7 +21,7 @@ struct DbMemberInput
     DbMemberKind        kind = DbMemberKind::Method;
     ca::str::Utf8String name;
     ca::str::Utf8String descriptor;
-    ca::str::Utf8String signature; ///< 泛型签名原文（schema v11；无签名为空串）
+    ca::str::Utf8String signature; ///< 泛型签名原文（无签名为空串）
     ca::i32             access = 0;
 };
 
@@ -70,14 +70,14 @@ class ClassFacts : public virtual db_detail::Facet
 public:
     /// @brief 批量登记或更新类、接口与成员（单事务，预编译语句复用）。
     ///
-    /// - 身份键为 internal_name；已存在则更新 super/access/version，ID 不变。
+    /// - 身份键为 internal_name；已存在则更新 super/access/version（entry_id
+    ///   仅在 `entryId` 指定时更新），ID 不变。
     /// - interfaces 整表替换（删除该类的旧行后按声明顺序重插）。
-    /// - 成员按 (kind, name, descriptor) upsert access；库内已有但本批未提及的
-    ///   成员保留（身份只增不删）。
-    /// - `batchId` 首参挂靠批次（#143 批 3）：0 = 无批写入（类事实归属悬空）；
+    /// - 成员按 (kind, name, descriptor) upsert access 与 signature；库内已有但
+    ///   本批未提及的成员保留（身份只增不删）。
+    /// - `batchId` 首参挂靠批次：0 = 无批写入（类事实归属悬空）；
     ///   非 0 必须是未收尾的已注册批次（否则 `Invalid`），命中后逐类落
-    ///   (2, class_id) 作用域行——full_import 的逐类作用域行是 classOwnership
-    ///   可答的必需项而非审计细节（PoC 263 行/次导入量级）。
+    ///   (2, class_id) 作用域行——classOwnership 的逐类归属查询依赖这些行。
     /// - 批内类名重复、接口重复、成员重复或字段非法 → `Invalid`，不写库。
     ///
     /// @return 处理的类数。
@@ -123,7 +123,7 @@ public:
     /// - @p limit 为 0 返回空页，超出剩余行数只返回剩余行；负值 → `Invalid`；
     /// - @p offset 超过闭包大小返回空页；负值 → `Invalid`；
     /// - 窗口在递归 CTE 全量展开、排序之后截取：分页只省行对象构造与返回
-    ///   内存，遍历与排序成本不随窗口缩小；游标分页不在本层预设。
+    ///   内存，遍历与排序成本不随窗口缩小。
     ca::Result<std::vector<ca::str::Utf8String>, AnalysisDbError> allSubclassesPaged(
         const ca::str::Utf8StringRef& owner, ca::i64 limit, ca::i64 offset) const;
 

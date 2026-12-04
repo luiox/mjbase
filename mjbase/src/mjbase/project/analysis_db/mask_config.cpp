@@ -154,7 +154,7 @@ ca::Result<void, AnalysisDbError> MaskConfig::setMaskTrustLevel(MaskTrustLevel l
         return errorOf(std::move(result));
     }
 
-    // 信任级别值与归属伴随键（v7 #143）同事务落库：归属随每次设置整体刷新
+    // 信任级别值与归属伴随键同事务落库：归属随每次设置整体刷新
     // （last-write-wins 口径同 renames），匿名写入清除伴随键。
     auto transaction = Transaction::begin(handle());
     if (transaction.is_err()) return errorOf(std::move(transaction));
@@ -254,13 +254,12 @@ ca::Result<void, AnalysisDbError> MaskConfig::recordMaskRuleHits(
 namespace mjbase::project::db_detail {
 
 const char* const kMaskConfigSql[] = {
-    // 出口遮蔽层（v4）：规则是项目级配置（整体替换、rule_id 单调分配），
+    // 出口遮蔽层：规则是项目级配置（整体替换、rule_id 单调分配），
     // hit_count 是命中记账（含被 suspect 压制的 allow 命中），查询序与
     // 求值器装载序同源：(priority, rule_id) 升序。
-    // 行级归属（v7 #143 遗留回填）：与 renames 同为覆盖层与配置型小表，
-    // 行级归属即语义。可空外键追加在列序末位，既有列序与既有索引保持
-    // 不动；NULL = 匿名写入（写入口 producerId 缺省 0），整体替换后新行
-    // 统一盖章，覆盖来源事后可查。
+    // 行级归属：与 renames 同为覆盖层与配置型小表，行级归属即语义。
+    // producer_id 是列序末位的可空外键；NULL = 匿名写入（写入口 producerId
+    // 缺省 0），整体替换后新行统一盖章，覆盖来源事后可查。
     "CREATE TABLE IF NOT EXISTS mask_rules("
     "  rule_id INTEGER PRIMARY KEY AUTOINCREMENT,"
     "  priority INTEGER NOT NULL DEFAULT 0,"

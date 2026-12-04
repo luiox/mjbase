@@ -35,7 +35,7 @@ enum class DbBatchKind : ca::u8
     RefsSliceReplace = 2, ///< refs_slice_replace：单成员引用切片替换
     RenamesWrite     = 3, ///< renames_write：覆盖层批量写入（预留）
     RulesWrite       = 4, ///< rules_write：遮蔽规则配置写入（预留）
-    ClosureWrite     = 5, ///< closure_write：可达闭包派生事实写入（schema v9，#159）
+    ClosureWrite     = 5, ///< closure_write：可达闭包派生事实写入
 };
 
 /// @brief 待注册的生产者（`registerProducer` 输入）。
@@ -195,7 +195,7 @@ public:
     ///        批次不存在 → `Invalid`；已登记但无作用域行返回空表。
     ca::Result<std::vector<DbBatchScope>, AnalysisDbError> batchScopes(ca::i64 batchId) const;
 
-    /// @brief 成员引用切片的归属解析（#143 3.2）。
+    /// @brief 成员引用切片的归属解析。
     ///
     /// 在 batch_scopes 探 (3, member_id) 与 (0, 0) 两个前缀、取 batch_id 较大
     /// 者（两次索引前缀探 + 取大，无全表扫；refs_all 锚覆盖全部引用切片，
@@ -204,9 +204,9 @@ public:
     ca::Result<std::optional<DbOwnershipInfo>, AnalysisDbError> refSliceOwnership(
         DbMemberKind kind, ca::i64 memberId) const;
 
-    /// @brief 类事实的归属解析（#143 3.2）：只探 (2, class_id)——整库引用
-    ///        替换不触碰类行，refs_all 不回退参与类事实归属；full_import 缺
-    ///        逐类作用域行时类归属为空（负例即契约）。无行返回 nullopt。
+    /// @brief 类事实的归属解析：只探 (2, class_id)——整库引用
+    ///        替换不触碰类行，refs_all 不回退参与类事实归属；full_import 未落
+    ///        逐类作用域行时类归属为空。无行返回 nullopt。
     ///        @p classId <= 0 → `Invalid`。只读连接可用。
     ca::Result<std::optional<DbOwnershipInfo>, AnalysisDbError> classOwnership(
         ca::i64 classId) const;

@@ -8,15 +8,15 @@
 namespace mjbase::project {
 
 /// @file library_origin.hpp
-/// @brief 已知库识别第一层：包前缀分类（#132 设计，census origin 列取值面）。
+/// @brief 已知库识别第一层：包前缀分类（census origin 列取值面）。
 ///
 /// 输入类内部名（'/' 分段的二进制名，如 com/google/gson/Foo），输出三档
 /// Origin：Jdk（官方前缀命中）/ Known（第三方前缀命中）/ Unknown。
 /// 识别结果只用于分层、标注、过滤——不改写任何字节，映射文件不收库符号。
 ///
-/// 边界要诚实（#132 设计定案）：前缀可以被混淆器抹掉，但抹 JDK 前缀需要
-/// 重链接，风险大收益小，多数混淆器不动它。所以本层只敢说「确定是库」，
-/// 不敢说「Unknown 就不是库」——Unknown 是「无前缀证据」，不是「业务代码」。
+/// 识别有边界：前缀可以被混淆器抹掉，但抹 JDK 前缀需要重链接，风险大收益
+/// 小，多数混淆器不动它。所以本层只敢说「确定是库」，不敢说「Unknown 就
+/// 不是库」——Unknown 是「无前缀证据」，不是「业务代码」。
 ///
 /// 匹配语义 = 前缀段边界匹配：两张表条目全部以 '/' 收尾（编译期校验
 /// 锁死），命中判据即字节前缀对齐——'/' 锚在段边界上，首段超长自动失配
@@ -24,7 +24,7 @@ namespace mjbase::project {
 /// 大小写敏感按字节比较，不做任何大小写折叠、不做编码假设。
 ///
 /// 规则版本契约：前缀表内容（任一条目增删改）变化时递增
-/// kLibraryOriginRuleVersion；census 接线时该值进导出版本契约。
+/// kLibraryOriginRuleVersion；census 的 origin 列由前缀表派生，归属该版本。
 
 /// @brief 类内部名来源三档。
 enum class LibraryOrigin : ca::u8
@@ -34,8 +34,8 @@ enum class LibraryOrigin : ca::u8
     Unknown = 2, ///< 无前缀证据（不等于业务代码）
 };
 
-/// @brief 前缀规则版本：任一前缀表条目增删改即递增（census 导出版本
-///        契约的组成部分；表条目数契约见 library_origin_test.cpp）。
+/// @brief 前缀规则版本：任一前缀表条目增删改即递增（census origin 列的
+///        派生依据；表条目数契约见 library_origin_test.cpp）。
 inline constexpr ca::u32 kLibraryOriginRuleVersion = 1;
 
 /// @brief JDK 官方包根：随 JDK 事实发行的核心 API 与历史捆绑扩展/内部

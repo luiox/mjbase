@@ -80,7 +80,7 @@ struct DbStringSearchPage
     ca::u64                        total = 0; ///< 全量命中数（窗口外行不计入 rows）
 };
 
-/// @brief 一个条目的资源串切片（`replaceResources` 输入；schema v13）。
+/// @brief 一个条目的资源串切片（`replaceResources` 输入）。
 ///
 /// 资源串事实按条目锚定（非 class 条目内的可打印串 run；抽取口径由生产方
 /// 定，库侧只存值文本）。同条目同值重复行折叠一行（UNIQUE 即消费方命中行
@@ -246,8 +246,7 @@ public:
     /// 上每事务 fsync 的整库导入悬崖由此消除）；方法体/类头编辑后的增量
     /// 替换仍走三个逐切片入口。`batchId`：0 = 无批写入；非 0 必须是未收尾
     /// 的已注册批次（否则 `Invalid`），命中后按逐切片入口同款锚纪律落
-    /// (2, class_id)（每类）与 (3, member_id)（每个出现的方法）作用域行
-    /// ——不加新 scope 种类、零 schema 变更。
+    /// (2, class_id)（每类）与 (3, member_id)（每个出现的方法）作用域行。
     ///
     /// @return 写入的总行数（strings + cp numbers + member numbers，按
     ///         输入记录数计，同逐切片入口口径）。
@@ -276,15 +275,14 @@ public:
     /// 存在且 kind=1 方法、宿主类须等于所在切片组的 classId（否则 `Invalid`）。
     /// `batchId`：0 = 无批写入；非 0 必须是未收尾的已注册批次（否则
     /// `Invalid`），命中后按逐切片入口同款锚纪律落 (2, class_id)（每类组）与
-    /// (3, member_id)（每个出现的切片）作用域行，INSERT OR IGNORE 幂等——
-    /// 不加新 scope 种类、零 schema 变更。
+    /// (3, member_id)（每个出现的切片）作用域行，INSERT OR IGNORE 幂等。
     ///
     /// @return 写入的总行数（strings + cp numbers + member numbers，按输入
     ///         记录数计，同逐切片入口口径）。
     ca::Result<ca::usize, AnalysisDbError> replaceConstantFaceSlices(
         ca::i64 batchId, const std::vector<DbClassConstantFaces>& classes);
 
-    /// @brief 原子替换整库资源串事实面（单事务整库重建；schema v13）。
+    /// @brief 原子替换整库资源串事实面（单事务整库重建）。
     ///
     /// 一次事务内清空 `resources` 全表后按输入写入；身份校验在事务内——
     /// 每个 @p entryId 必须为已登记条目（否则 `Invalid` 整批回滚、旧表保持
@@ -293,8 +291,8 @@ public:
     /// 换字节），消费方以整库重建追平——无逐条目增量入口。
     /// `batchId`：0 = 无批写入；非 0 必须是未收尾的已注册批次（否则
     /// `Invalid`），命中后落 (1, input_id) 作用域锚（每条目归属 input 去重
-    /// 后各一行）——复用 input 词表值、不加新 scope 种类、零 schema 变更
-    /// （整库替换无逐条目写粒度，input 锚已携带本次运行的覆盖区间审计）。
+    /// 后各一行）——整库替换无逐条目写粒度，input 锚已携带本次运行的覆盖
+    /// 区间审计。
     ///
     /// @return 写入的总行数（按输入记录数计，同 `replaceConstantFaces`
     ///         口径——折叠是库行效果，不改写返回值）。
@@ -313,7 +311,7 @@ public:
     ca::Result<DbStringSearchPage, AnalysisDbError> searchStringsPaged(
         const DbStringSearchQuery& query, ca::i64 limit, ca::i64 offset) const;
 
-    /// @brief 资源串文本搜索（分页；schema v13）。
+    /// @brief 资源串文本搜索（分页）。
     ///
     /// 可见域 = 活跃条目（墓碑除外）的资源串行（`resources` 表）。文本面
     /// 单面：`value` contains/prefix/exact 三档——不敏感档 `LOWER` 折叠

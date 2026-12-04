@@ -164,9 +164,8 @@ ca::Result<ca::usize, AnalysisDbError> ConstantFaces::replaceNumbersFromMember(
     // 字面量 member_id != 0 谓词看似冗余实不可删：number_literals_member 是
     // 部分索引（WHERE member_id != 0），SQLite 只对能静态蕴含其谓词的 WHERE
     // 启用部分索引，参数化等值 member_id=?1 蕴含不了 != 0——少了它计划退化
-    // 为全表扫（消费方整库导入逐成员替换 4 万次实测约 47 分钟；计划断言见
-    // NumberLiteralQueryPlansProbePartialIndex）。谓词同时守住语义边界：member
-    // 级调用永远清不掉 member_id = 0 常量池行。
+    // 为全表扫（计划断言见 NumberLiteralQueryPlansProbePartialIndex）。谓词
+    // 同时守住语义边界：member 级调用永远清不掉 member_id = 0 常量池行。
     auto erase = prepare(
         handle(),
         "DELETE FROM number_literals WHERE member_id=?1 AND member_id != 0");
@@ -446,7 +445,7 @@ ca::Result<ca::usize, AnalysisDbError> ConstantFaces::replaceConstantFaces(
     if (batchId != 0) {
         // 作用域锚：把逐切片调用本会写的锚行合批写——每类 (2, class_id)、
         // 每个出现的方法 (3, member_id)；INSERT OR IGNORE 集合语义，重复
-        // 出现幂等。不加新 scope 种类、零 schema 变更。
+        // 出现幂等。
         auto scopeInsert = prepare(handle(), kScopeRowInsertSql);
         if (scopeInsert.is_err()) return errorOf(std::move(scopeInsert));
         auto scopeStatement = std::move(scopeInsert).unwrap();
@@ -716,9 +715,9 @@ ca::Result<ca::usize, AnalysisDbError> ConstantFaces::replaceConstantFaceSlices(
         if (auto result = validateOpenBatchForWrite(handle(), batchId); result.is_err()) {
             return errorOf(std::move(result));
         }
-        // 锚行合批（逐切片入口同款锚纪律——每调用一枚的锚行合成本批一次写）：
+        // 锚行合批（逐切片入口同款锚纪律——每调用一枚的锚行合并成一次写）：
         // 每类组 (2, class_id)、每个出现的切片 (3, member_id)；INSERT OR IGNORE
-        // 集合语义幂等。不加新 scope 种类、零 schema 变更。
+        // 集合语义幂等。
         auto scopeInsert = prepare(handle(), kScopeRowInsertSql);
         if (scopeInsert.is_err()) return errorOf(std::move(scopeInsert));
         auto scopeStatement = std::move(scopeInsert).unwrap();
@@ -740,10 +739,10 @@ ca::Result<ca::usize, AnalysisDbError> ConstantFaces::replaceConstantFaceSlices(
 
     // 切片语句预编译一次（组/切片循环 bind/step）：
     // - 类级两切片 DELETE 与三段 INSERT 形状和逐切片/整库入口逐字节同款；
-    // - 方法体 DELETE 带 member_id != 0 字面量谓词（#214 同款）：number_literals_
-    //   member 是部分索引（WHERE member_id != 0），SQLite 只对能静态蕴含其谓词
-    //   的 WHERE 启用，参数化等值 member_id=?1 蕴含不了 != 0——少了它计划退化
-    //   为全表扫；谓词同时守住语义边界，member 级调用永远清不掉 member_id = 0
+    // - 方法体 DELETE 带 member_id != 0 字面量谓词：number_literals_member 是
+    //   部分索引（WHERE member_id != 0），SQLite 只对能静态蕴含其谓词的 WHERE
+    //   启用，参数化等值 member_id=?1 蕴含不了 != 0——少了它计划退化为全表
+    //   扫；谓词同时守住语义边界，member 级调用永远清不掉 member_id = 0
     //   常量池行。
     auto eraseStrings = prepare(handle(), "DELETE FROM cp_strings WHERE class_id=?1");
     if (eraseStrings.is_err()) return errorOf(std::move(eraseStrings));
@@ -984,7 +983,7 @@ ca::Result<ca::usize, AnalysisDbError> ConstantFaces::replaceResources(
     auto txn = std::move(transaction).unwrap();
 
     // 身份校验（事务内，任一失败整批回滚返错）：每个条目必须已登记——
-    // 顺手取归属 input_id，锚行去重用。
+    // 探针同时取归属 input_id，供锚行去重用。
     auto entryProbe = prepare(handle(),
                               "SELECT input_id FROM entries WHERE entry_id=?1");
     if (entryProbe.is_err()) return errorOf(std::move(entryProbe));
@@ -1020,10 +1019,9 @@ ca::Result<ca::usize, AnalysisDbError> ConstantFaces::replaceResources(
     }
 
     if (batchId != 0) {
-        // 作用域锚：复用 input 词表值——每条目归属 input 去重后各一行
-        // (1, input_id)，INSERT OR IGNORE 幂等。不加新 scope 种类、零
-        // schema 变更（整库替换无逐条目写粒度，input 锚已携带本次运行的
-        // 覆盖区间审计）。
+        // 作用域锚：每条目归属 input 去重后各一行 (1, input_id)，INSERT OR
+        // IGNORE 幂等——整库替换无逐条目写粒度，input 锚已携带本次运行的
+        // 覆盖区间审计。
         auto scopeInsert = prepare(handle(), kScopeRowInsertSql);
         if (scopeInsert.is_err()) return errorOf(std::move(scopeInsert));
         auto scopeStatement = std::move(scopeInsert).unwrap();

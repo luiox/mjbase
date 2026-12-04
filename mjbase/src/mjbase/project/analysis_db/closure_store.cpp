@@ -166,8 +166,8 @@ ca::Result<DbClosureBatchInfo, AnalysisDbError> ClosureStore::storeClosureBatch(
         }
     }
 
-    // 开批（closure_write）：openBatch 承担注册校验与批次行落库。事实段
-    // 中途失败不回滚批次行——残批是合法审计状态（设计稿 §6）。
+    // 开批（closure_write）：beginBatch 承担注册校验与批次行落库。事实段
+    // 中途失败不回滚批次行——残批是合法审计状态。
     auto opened = beginBatch(handle(), record.producerId, DbBatchKind::ClosureWrite, {});
     if (opened.is_err()) return errorOf(std::move(opened));
     const ca::i64 batchId = opened.unwrap();
@@ -402,10 +402,10 @@ ca::Result<bool, AnalysisDbError> ClosureStore::isClosureMember(ca::i64 batchId,
 ca::Result<DbClosureGraphEdges, AnalysisDbError> ClosureStore::closureGraphEdges() const
 {
     if (auto gate = requireOpen(); gate.is_err()) return errorOf(std::move(gate));
-    // 全量快照单查询（PoC M2 裁决：批量装载胜过 per-member 反查一个数量级）。
+    // 全量快照单查询（批量装载优于逐成员反查）。
     // 只收方法体行（source_member_id 非空）——class 级引用（类头声明）不触发
     // JVM 初始化；文本分支行经 classes.internal_name 探取已登记 owner 类，
-    // 未登记目标不入闭包域（设计稿 §8）。行序 ref_id 升序（确定性）。
+    // 未登记目标不入闭包域。行序 ref_id 升序（确定性）。
     auto prepared = prepare(
         handle(),
         "SELECT r.source_member_id, r.ref_kind, "
@@ -440,7 +440,7 @@ ca::Result<DbClosureGraphEdges, AnalysisDbError> ClosureStore::closureGraphEdges
         // Type 引用行（new/checkcast/instanceof/ldc class 全族）单列成 RTA 档
         // 的实例化证据集：Field/Method 行的 owner 类不是实例化证据（读静态
         // 字段不建实例），实例化集合收窄只认 Type 行（refs 无 opcode 位，
-        // Type 全族按「可能 new」保守处理，设计稿 §3 RTA 口径）。
+        // Type 全族按「可能 new」保守处理）。
         if (refKind == static_cast<ca::i64>(DbReferenceKind::Type) && idTrigger > 0) {
             edges.typeClassTriggers.emplace_back(source, idTrigger);
         }
@@ -484,7 +484,7 @@ ca::Result<std::vector<ca::u8>, AnalysisDbError> ClosureStore::closureFingerprin
     }
 
     // 四表变更敏感聚合：refs 聚合含 SUM(ref_id)——ref_id 单调不复用，任何
-    // 整库/切片替换必改聚合（设计稿 §5 的 fail-safe 失效方向）。
+    // 整库/切片替换必改聚合（fail-safe 失效方向）。
     if (auto result = appendAggregateTriple(
             payload, handle(),
             "SELECT COUNT(*), COALESCE(MAX(class_id),0), COALESCE(SUM(class_id),0) "
@@ -520,13 +520,13 @@ ca::Result<std::vector<ca::u8>, AnalysisDbError> ClosureStore::closureFingerprin
 namespace mjbase::project::db_detail {
 
 const char* const kClosureStoreSql[] = {
-    // 全程序可达闭包（v9，#159；v10 增 precision 列，#159 后置批）：派生事实 = 可达
-    // 方法成员集，批次挂既有 producer 注册表（kind=closure_write）。
+    // 全程序可达闭包：派生事实 = 可达方法成员集，批次挂既有 producer
+    // 注册表（kind=closure_write）。
     // closure_batches 挂批次主键记元数据：graph_fingerprint 是闭包输入图指纹
     //（32 字节 SHA-256，载荷见 closureFingerprintPayload；变更敏感聚合口径，
     // 非内容寻址），fp_version 盖闭包算法版本字节（仿 method_versions
     // fp_version 模式，旧行自证版本位），seed_mask/coverage_mask 是种子档位
-    // 与输入覆盖度位词表，precision 是闭包精度档（v10：0 = CHA 全族保守展开，
+    // 与输入覆盖度位词表，precision 是闭包精度档（0 = CHA 全族保守展开，
     // 1 = RTA 实例化集合收窄；复用判定三匹配的档位轴），computed_at 与
     // renames/producers 同为 ISO-8601 UTC 文本。
     "CREATE TABLE IF NOT EXISTS closure_batches("

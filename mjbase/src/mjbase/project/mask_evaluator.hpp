@@ -1,6 +1,6 @@
 /// @file        mask_evaluator.hpp
-/// @brief       mask 出口求值器（#121 §4.5）：规则匹配 + suspect 门 +
-///              信任级别默认的统一点。
+/// @brief       mask 出口求值器：规则匹配 + suspect 门 + 信任级别默认的
+///              统一点。
 ///
 /// 三个文本出口（MCP 工具返回、TSV 导出、反编译文本）共用本求值器，不
 /// 各写一套。核心是纯函数判定面：build() 一次性编译规则、装载信任级别，
@@ -12,7 +12,7 @@
 ///   1. suspect 扫描先行（scanSuspect，旗标进决定留痕）；
 ///   2. 长度门：文本超过 kMaskMaxEvaluatedBytes 不进任何正则，直接按
 ///      default_action（信任级别）判定，via=LengthGate——对抗性超长
-///      输入的灾难回溯防线（引擎纪律 §3）；
+///      输入的灾难回溯防线（见 mask_regex_engine.hpp 的输入长度门）；
 ///   3. 规则按 (priority, ruleId) 升序逐条匹配，先匹配先生效：mask 命中
 ///      即遮蔽；allow 命中且文本无 suspect 旗标即放行；
 ///   4. suspect 压过 allow：allow 命中但文本带 suspect 旗标时该命中作废
@@ -27,8 +27,6 @@
 ///
 /// 线程模型：build() 之后的 MaskEvaluator 不可变，多线程并发 evaluate()
 /// 安全；跨线程共享走 shared_ptr<const MaskEvaluator>。
-///
-/// 红线：本模块及其测试不出现混淆器家族名。
 #pragma once
 
 #include <memory>
