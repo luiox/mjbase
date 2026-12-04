@@ -12,6 +12,7 @@
 
 #include "mjbase/mapping/identifier_util.hpp"
 #include "mjbase/model/resource_model.hpp"
+#include "mjbase/utf8_text.hpp"
 
 namespace mjbase::pass {
 
@@ -22,12 +23,6 @@ using mjbase::mapping::IntermediateMapping;
 
 /// 源名 stem 长度上限（头注判据 2 的形状门上界，Recaf 同数）。
 constexpr ca::usize kMaxSourceNameLength = 50;
-
-ca::str::Utf8StringRef utf8Ref(std::string_view value)
-{
-    return ca::str::Utf8StringRef::from_data(reinterpret_cast<const ca::u8*>(value.data()),
-                                             value.size());
-}
 
 /// ASCII word 字符（[A-Za-z0-9_]）判定。
 bool isWordChar(char c)

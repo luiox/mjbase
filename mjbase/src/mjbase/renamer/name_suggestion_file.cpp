@@ -13,22 +13,12 @@
 #include "libca/json/json_writer.hpp"
 
 #include "mjbase/asm/analyzer/alias_analysis.hpp"
+#include "mjbase/utf8_text.hpp"
 
 namespace mjbase::renamer {
 namespace {
 
 using asm_analyzer::aliasInterned;
-
-ca::str::Utf8StringRef refOf(const char* text)
-{
-    return ca::str::Utf8StringRef::from_cstr(text);
-}
-
-ca::str::Utf8StringRef utf8Ref(std::string_view value)
-{
-    return ca::str::Utf8StringRef::from_data(reinterpret_cast<const ca::u8*>(value.data()),
-                                             value.size());
-}
 
 /// 借用视图 → 自有 Utf8String（原始字节保真，不校验 UTF-8）：诊断消息混有
 /// 文件原文片段，非法字节不校验不抛（口径同 model/resource_model）。
