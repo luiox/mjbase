@@ -2,9 +2,8 @@
 /// @brief       analysis 别名分析测试：值代数契约、摘要驻留键、全程序固定点、
 ///              反射闭包作用域、静态槽迟变更收敛与引用化摘要绑定。
 ///
-/// 19 用例断言逐字等强。夹具从 ASM ClassWriter 重写为手拼 classfile 字节
-/// （class_bytes_builder.hpp）；MemberKey 键经 aliasMemberKey 构造（与实现
-/// 共用驻留池，内容寻址等值）。
+/// 19 用例。夹具为手拼 classfile 字节（class_bytes_builder.hpp）；MemberKey 键经
+/// aliasMemberKey 构造（与实现共用驻留池，内容寻址等值）。
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -58,7 +57,7 @@ void addClass(ResourceContainer& container, std::string_view name, const Bytes& 
 }
 
 // ---------------------------------------------------------------------------
-// 主夹具：AliasFixture（buildAliasFixture 的 46 方法字节化形态）
+// 主夹具：AliasFixture（buildAliasFixture，46 个方法）
 // ---------------------------------------------------------------------------
 
 std::vector<FieldSpec> aliasFixtureFields()
@@ -782,7 +781,7 @@ std::vector<std::string> strs(std::vector<ca::str::Utf8String> names)
 }   // namespace
 
 // ---------------------------------------------------------------------------
-// 值代数与帧契约（直接移植）
+// 值代数与帧契约
 // ---------------------------------------------------------------------------
 
 TEST(MjAnalysisAliasContractTest, ConflictingValuesBecomeUnknown)
@@ -840,7 +839,7 @@ TEST(MjAnalysisAliasContractTest, FrameMergeIsSymmetricForMissingSlots)
 }
 
 // ---------------------------------------------------------------------------
-// 摘要驻留键契约（拼接串键 → aliasMemberKey 驻留键）
+// 摘要驻留键契约（aliasMemberKey 驻留键）
 // ---------------------------------------------------------------------------
 
 TEST(MjAnalysisAliasContractTest, SummariesUseStableMethodKeys)
@@ -962,8 +961,8 @@ TEST(MjAnalysisAliasContractTest, BuildsParameterReturnSummaryFromClassResource)
     EXPECT_EQ(arrayWriter->parameters[1].kind, AliasValueKind::Primitive);
     EXPECT_EQ(arrayWriter->parameters[2], AliasValue::object("param:2"));
     ASSERT_EQ(arrayWriter->arrayWrites.size(), 1u);
-    // P2：arrayHelper 自身不再持有内联自 writeArray 的数组写入（改持绑定），
-    // 展开视图与 P1 内联物化逐字段等值。
+    // arrayHelper 自身不持有内联自 writeArray 的数组写入（摘要只持调用绑定），
+    // 展开视图与内联物化形态逐字段等值。
     ASSERT_EQ(arrayHelper->arrayWrites.size(), 0u);
     const auto helperExpanded = analysis.expandedFactsOf("AliasFixture", "arrayHelperRoundTrip",
                                                          kEchoDesc);
@@ -1162,7 +1161,7 @@ TEST(MjAnalysisAliasContractTest, SkipsMalformedMethodAndKeepsOtherMethodSummari
 }
 
 // ---------------------------------------------------------------------------
-// P0 反射闭包作用域契约（R1/R2/R3/R4 + 作用域外零摘要 + 行为不变）
+// 反射闭包作用域契约（闭包成员有摘要 + 作用域外零摘要 + 与全量 build 一致）
 // ---------------------------------------------------------------------------
 
 TEST(MjAnalysisAliasReflectionClosureTest, ScopeExcludesUnrelatedClassesAndKeepsClosure)
@@ -1173,7 +1172,7 @@ TEST(MjAnalysisAliasReflectionClosureTest, ScopeExcludesUnrelatedClassesAndKeeps
     AliasAnalysis scoped;
     scoped.buildReflectionClosure(container);
 
-    // R1/R2/R3/R4 成员全部有摘要。
+    // 闭包成员全部有摘要。
     EXPECT_NE(scoped.summaryOf("RefA", "look", "()V"), nullptr);
     EXPECT_NE(scoped.summaryOf("RefB", "work", "()V"), nullptr);
     EXPECT_NE(scoped.summaryOf("StatC", "setK", "()V"), nullptr);
@@ -1231,7 +1230,7 @@ TEST(MjAnalysisAliasReflectionClosureTest, ConvergenceRoundsReflectClosureOnly)
 }
 
 // ---------------------------------------------------------------------------
-// P1 静态槽迟变更（Jacobi 槽依赖收敛钉）
+// 静态槽迟变更（Jacobi 槽依赖收敛钉）
 // ---------------------------------------------------------------------------
 
 TEST(MjAnalysisAliasWorklistTest, StaticSlotLateChangePropagatesBeforeConvergence)
@@ -1282,7 +1281,7 @@ TEST(MjAnalysisAliasWorklistTest, MemoizedBuildReproducesFullBuildSummaries)
 }
 
 // ---------------------------------------------------------------------------
-// P2 引用化摘要：绑定 + 惰性展开
+// 引用化摘要：绑定 + 惰性展开
 // ---------------------------------------------------------------------------
 
 TEST(MjAnalysisAliasReferenceSummaryTest, CallBindingsReplaceInlinedCalleeFacts)
@@ -1370,7 +1369,7 @@ TEST(MjAnalysisAliasReferenceSummaryTest, CyclicCallGraphConvergesWithConstantSu
     ASSERT_NE(slot, nullptr);
     // 槽聚合 = merge(param:0, new:BindA.callSet()V:0:java/lang/Object)：
     // setSlot 直写贡献形参、callSet 绑定实例化贡献具体分配点，分歧收敛为
-    // Unknown 并保留诊断 pointsTo（与 P1 物化聚合同语义）。
+    // Unknown 并保留诊断 pointsTo（与内联物化聚合同语义）。
     EXPECT_EQ(slot->kind, AliasValueKind::Unknown);
     const std::string_view callSetAlloc = aliasInterned("new:BindA.callSet()V:0:java/lang/Object");
     EXPECT_TRUE(std::find(slot->pointsTo.begin(), slot->pointsTo.end(), callSetAlloc) !=

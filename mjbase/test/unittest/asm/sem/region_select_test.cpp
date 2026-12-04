@@ -129,7 +129,7 @@ MethodSpec writeLocalSpec()
 }
 
 /// 死写臂样本（F6 正控，同 outline_plan_test deadWriteSpec）：B 臂写 t 但
-/// join 不再读 → 写回集为空，F6 放行（planOutline 判据 3 A3 同判）。
+/// join 不再读 → 写回集为空，F6 放行（planOutline 判据 3 同判）。
 MethodSpec deadWriteSpec()
 {
     MethodSpec m;
@@ -462,7 +462,7 @@ TEST(MjAsmSemRegionSelectTest, WritebackLivenessPrefilter)
     EXPECT_EQ(ungated.chosen, iWrite);   /// 等尺寸平局按首成员块号破平
 }
 
-/// 判据 3 死写正控：写槽出口后不活跃 → F6 放行（A3 判据口径同向）。
+/// 判据 3 死写正控：写槽出口后不活跃 → F6 放行。
 TEST(MjAsmSemRegionSelectTest, DeadWritePassesWritebackPrefilter)
 {
     ClassBytesBuilder b("T");
@@ -597,7 +597,7 @@ TEST(MjAsmSemRegionSelectTest, AdmitProbeWalkAndNoneAdmitted)
 /// JVM 真跑端到端小门：javac 语料 → 策略（全事实面 + planOutline 准入
 /// 探针）选区域 → apply → java 运行行为与拆分前逐字一致（-Xverify:all
 /// 全程验证；JDK 缺失自动 SKIP）。outlineWhere/runJvmGateWhere 枚举形态
-/// 的策略化等价验收。
+/// 的策略化等价。
 TEST(MjAsmSemRegionSelectTest, JvmGateStrategyPickedRegionBehaviorPreserved)
 {
     namespace fs = std::filesystem;

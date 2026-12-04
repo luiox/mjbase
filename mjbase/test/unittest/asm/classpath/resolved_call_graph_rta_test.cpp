@@ -6,7 +6,7 @@
 ///              反射/native/classpath 外实例化的欠近似口径、opt-in 关闭（CHA
 ///              档）零行为变化、显式根与 main 发现开关、GAM 两档并存。
 ///
-/// 语义真源为旧栈 RTA 档当前实现；夹具手拼 classfile 字节（复用 reference
+/// 夹具手拼 classfile 字节（复用 reference
 /// 测试目录的 class_bytes_builder.hpp，同一汇编器跨目录共用）。
 #include <gtest/gtest.h>
 
@@ -377,7 +377,7 @@ TEST(MjResolvedCallGraphRtaTest, zeroInstantiationSiteEmitsZeroEdges)
 // A.run 与 R.run 并入同一覆盖族）、T extends A implements R 不声明 run；调用
 // 点 invokeinterface R.run，main 仅 new T。JVMS 5.4.5 具体父类方法优先——
 // 运行时确定执行 A.run，而 A 与 R 互不为子型：站点级健全判据（∃ 已实例化
-// S=T：S<:R 且 A∈ancestors(T)）保留该真边，旧双向判据在此杀真边。
+// S=T：S<:R 且 A∈ancestors(T)）保留该真边。
 TEST(MjResolvedCallGraphRtaTest, siteGateKeepsConcreteSuperDiamondTrueEdge)
 {
     RtaGraphFixture fx;
@@ -528,7 +528,7 @@ TEST(MjResolvedCallGraphRtaTest, emptyDescReflectionLookupResolvesByName)
     EXPECT_EQ(fx.graph().rtaReachableMethodCount(), 4u);
 }
 
-// ── 欠近似口径（铁律面：RTA 结果不得直接作删除依据）──────────
+// ── 欠近似口径（RTA 结果不得直接作删除依据）──────────
 
 // 反射实例化不可见：目标类只经 Class.forName 字符串出现、全程无 new——
 // 已实例化集为空。该欠近似是「RTA 结果只作保守根来源」的根因。
@@ -613,7 +613,7 @@ TEST(MjResolvedCallGraphRtaTest, externalInstantiationRecordedButInert)
 // ── opt-in 关闭（CHA 档）零行为变化 ──────────────────────────
 
 // 同一图对象上 build → buildRta → build：CHA 边表逐字段零变化、RTA 计数归零
-// ——分析档 opt-in，不调用 buildRta 时行为与现状逐字节一致。
+// ——分析档 opt-in，不调用 buildRta 时 CHA 行为不变。
 TEST(MjResolvedCallGraphRtaTest, chaProfileRemainsByteIdenticalWhenRtaNotUsed)
 {
     RtaGraphFixture fx;
