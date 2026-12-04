@@ -5,9 +5,7 @@
 namespace mjbase::pass {
 
 /// @brief intrinsic 常量折叠器：白名单纯函数在实参全常量时整体折叠为
-///        常量结果（对齐旧栈 mbase pass/opt/intrinsic_folding 的三件
-///        BoxUnboxEliminator / RandomSeedResolver / StdConsFunctionOptimizer
-///        可观测面，三件合为一个 pass 的内部三清扫）。
+///        常量结果。
 ///
 /// 适配形态：
 ///   - 装箱/拆箱对：`Box.valueOf(p) + Box.pValue()`（8 种包装类型）相邻
@@ -34,7 +32,7 @@ namespace mjbase::pass {
 /// 字符串面：常量串操作数按 CP MUTF-8 字节视图读取。length 按前导字节
 /// 计数（MUTF-8/CESU-8 无续字节即可读码元，码元数与 String.length()
 /// 一致）；isEmpty 按字节空判；substring 仅折纯 ASCII 常量串（字节号 ==
-/// 码元号；非 ASCII 形态保守不折——旧栈按字节错折，属声明修正）。
+/// 码元号；非 ASCII 形态保守不折）。
 /// 折叠结果字符串经 session.internString 物化为 LDC。
 ///
 /// 事务性：改写按「先删尾、后改头」顺序落笔，删除失败即中止本轮，
@@ -43,12 +41,12 @@ namespace mjbase::pass {
 ///
 /// 每轮快照全扫 + 外层不动点：折叠暴露的新相邻窗口由下一轮快照接续。
 ///
-/// 与旧栈的偏差（修正面非劣化，逐条申报）：
-///   1. 旧栈三件（BoxUnbox / RandomSeed / StdConsFunction）合并为单 pass
-///      内部三清扫，管线挂点面收敛，语义逐窗等价；
-///   2. String.length 对非 ASCII 常量串按码元数折叠（旧栈按 MUTF-8 字节
-///      数错折）、substring 仅折纯 ASCII（旧栈按字节错折非 ASCII 形态）；
-///   3. Math.abs(int/long) 的 MIN_VALUE 溢出面与旧栈一致返回原值（仍折叠，
+/// 清扫面与口径：
+///   1. 装箱对 / 种子随机 / 白名单纯函数三类清扫合于单 pass 内部，
+///      语义逐窗等价；
+///   2. String.length 对非 ASCII 常量串按码元数折叠、substring 仅折
+///      纯 ASCII；
+///   3. Math.abs(int/long) 的 MIN_VALUE 溢出面返回原值（仍折叠，
 ///      物化为同值常量）。
 ///
 /// 发生折叠返回 none()，否则 all()。maxStack 不升（窗内峰值只降）。

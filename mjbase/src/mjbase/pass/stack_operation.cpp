@@ -35,7 +35,7 @@ bool opInRange(Op op, Op lo, Op hi) noexcept
     return opVal(op) >= opVal(lo) && opVal(op) <= opVal(hi);
 }
 
-// ── 装载族叶子谓词（纯 DOM 宽语义；op 集与旧 asm/matcher step_util 一致）──
+// ── 装载族叶子谓词（纯 DOM 宽语义）──
 //
 // ldc/ldc_w 载荷类型在纯 DOM 层不可判别，按宽语义计入 cat1 族——被匹配
 // 序列的栈形状本身保证折叠栈正确（cat1 与 pop / cat2 与 pop2 对齐）；
@@ -140,8 +140,7 @@ tm::InsnPlanner& stackPlanner()
         elim("load-long-pop2", makeSteps(lj(), op(Op::POP2)));
         elim("load-double-pop2", makeSteps(ld(), op(Op::POP2)));
         // cat1 装载 ×2 - pop2 => ∅（Longest 裁决：双装载形状整组消费，
-        // 不给单装载短窗留抢先命中面——旧规则序纪律在双装载形状上会
-        // 吃掉短窗留下死装载，见头注偏离申报）
+        // 不给单装载短窗留抢先命中面）
         elim("load-int-load-int-pop2", makeSteps(li(), li(), op(Op::POP2)));
         elim("load-float-load-float-pop2", makeSteps(lf(), lf(), op(Op::POP2)));
 
@@ -156,7 +155,7 @@ tm::InsnPlanner& stackPlanner()
                 [](const tm::ReplaceContext&) { return std::vector<Insn>{plain(Op::POP)}; });
         rewrite("load-str-pop2-pop", makeSteps(ls(), op(Op::POP2)),
                 [](const tm::ReplaceContext&) { return std::vector<Insn>{plain(Op::POP)}; });
-        // （`[dup_x1;swap]=>[dup]` 退役：栈面不等价，见头注规则面退役申报。）
+        // （`[dup_x1;swap]=>[dup]` 不入规则面：栈面不等价，见头注。）
 
         // cat1 装载 - dup => 装载 ×2
         const auto cloneTwice = [](const tm::ReplaceContext& ctx) {
@@ -210,7 +209,7 @@ tm::InsnPlanner& stackPlanner()
     return planner;
 }
 
-/// 落盘一个替换计划（旧 applyWindow 语义对齐）：
+/// 落盘一个替换计划：
 ///
 /// 替换非空：覆写窗口首条（保留首边界标签语义），倒序擦除窗口其余，
 /// 链式插回剩余替换。替换为空：倒序擦除窗口其余，窗口外分支引用重定向
@@ -286,8 +285,7 @@ mjbase::spi::PreservedAnalyses StackOperationSimplifier::run(
             const tm::ReplacePlan& plan = plans[pi];
 
             // 窗口纪律（首条豁免）：控制流/异常边界不得锚定窗口中部——
-            // 分支目标进入窗内在擦除后语义不保，按窗口粒度跳过（头注
-            // 挂账兑现：不再整方法保守终止）。
+            // 分支目标进入窗内在擦除后语义不保，按窗口粒度跳过。
             const std::vector<InsnId>& order = dom.order();
             bool                       anchored = false;
             for (ca::i32 q = plan.start + 1; q < plan.endExclusive; ++q) {

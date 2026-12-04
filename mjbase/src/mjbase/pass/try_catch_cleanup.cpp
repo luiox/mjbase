@@ -176,7 +176,7 @@ bool buildNormalReach(const CodeDom& dom, const std::vector<InsnId>& ids,
     return true;
 }
 
-/// 「可能抛出异常」的保守指令集合（对齐旧栈 insnCanThrowAny 口径：
+/// 「可能抛出异常」的保守指令集合（
 /// 调用/分配/类型解析/字段与数组访问/监视器/除法；IALOAD..SASTORE 整段
 /// 计入——普通局部 store 也落在区间内，方向保守多保留条目）。
 bool insnCanThrowAny(const Insn& in)

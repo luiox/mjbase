@@ -51,8 +51,7 @@ constexpr ca::u16 kAccAnnotation   = 0x2000;
 constexpr ca::u16 kAccEnum         = 0x4000;
 constexpr ca::u16 kAccModule       = 0x8000;
 
-// ── 属性名常量（JVMS 4.7；属性槽按名比较，CP 只追加下索引比较不可靠）。
-//    sourceDebug 在 classfile 的序列化名是 SourceDebugExtension（4.7.15）。──
+// ── 属性名常量（JVMS 4.7；属性槽按名比较，CP 只追加下索引比较不可靠）。──
 constexpr std::string_view kSourceFile                = "SourceFile";
 constexpr std::string_view kSourceDebug               = "SourceDebugExtension";
 constexpr std::string_view kSignature                 = "Signature";
@@ -104,7 +103,7 @@ bool removeNamedSlots(ClassFile&                                   cf,
 }
 
 /// Utf8 字节视图的码点数（延续字节不计；与 ca::str::Utf8StringRef::length()
-/// 同口径——旧栈 desc.length() 判定按码点）。
+/// 同口径）。
 ca::usize codepointLength(std::string_view s)
 {
     ca::usize count = 0;
@@ -114,7 +113,7 @@ ca::usize codepointLength(std::string_view s)
     return count;
 }
 
-/// 注解描述符形状判定（旧栈 isMalformedAnnotationDesc 逐条对齐）：空 / 码点
+/// 注解描述符形状判定：空 / 码点
 /// 长度 ≤ 3 / 不以 'L' 开头 / 不以 ';' 结尾 / 含换行、NUL、空格。
 bool isMalformedAnnotationDesc(std::string_view desc)
 {
@@ -128,8 +127,8 @@ bool isMalformedAnnotationDesc(std::string_view desc)
     return false;
 }
 
-/// 旧栈 SpecificAnnotationRemover 黑名单描述符封闭集（原表原样，含重复条目
-/// ——集合语义，重复不影响判定）。
+/// SpecificAnnotationRemover 黑名单描述符封闭集（含重复条目——集合语义，
+/// 重复不影响判定）。
 constexpr std::string_view kAnnotationBlacklist[] = {
     "Ltech/origincloud/OriginShieldMetadata;",
     "Ljvavx/annotation/Nullable;",
@@ -268,10 +267,10 @@ bool filterTypeAnnotationSlots(ClassFile&             cf,
 }
 
 /// 方法 Code 嵌套属性表里的 Runtime{Visible,Invisible}TypeAnnotations 槽内
-/// 过滤：code 目标形态（cast/instanceof/new/localvar 等）在旧栈树模型里平铺
-/// 在方法向量上，与成员级同面参与过滤。改动落盘需父 Code 槽连带置脏
-/// （pass-contract §1：嵌套属性改动对 writeClass 不可见，除非 Code 槽本身
-/// 标脏重编码）。返回是否发生任何变化。
+/// 过滤：code 目标形态（cast/instanceof/new/localvar 等），与成员级同面参与
+/// 过滤。改动落盘需父 Code 槽连带置脏（doc:pass-contract-scope：嵌套属性
+/// 改动对 writeClass 不可见，除非 Code 槽本身标脏重编码）。返回是否发生任何
+/// 变化。
 bool filterCodeNestedTypeAnnotationSlots(ClassFile& cf, MemberInfo& m, const AnnoFilter filter)
 {
     AttrSlot* codeSlot = findSlot(cf, m.attrs, kCode);
@@ -287,11 +286,10 @@ bool filterCodeNestedTypeAnnotationSlots(ClassFile& cf, MemberInfo& m, const Ann
 }
 
 /// 对成员做 MetaInfoRemover 的 Code 嵌套 meta 信息整槽摘除：LNT/LVT/LVTT
-/// （旧面 clearLineNumbers + localVariables 清空：行号与局部变量表全表消失，
-/// 全表删除无 pc 悬垂面）与 Runtime{Visible,Invisible}TypeAnnotations（旧面
-/// clearMethodMeta 清空 localVariable 注解与指令级 type 注解向量——code 目标
-/// 形态只在 Code 槽出现，整槽摘除即等价）。指令载荷/异常表/SMT/maxes 不触碰，
-/// Code 槽置脏驱动重编码。无 Code/解码失败/无可摘槽时保持原样。
+/// （行号与局部变量表全表消失，全表删除无 pc 悬垂面）与
+/// Runtime{Visible,Invisible}TypeAnnotations（code 目标形态只在 Code 槽出现）。
+/// 指令载荷/异常表/SMT/maxes 不触碰，Code 槽置脏驱动重编码。无 Code/解码
+/// 失败/无可摘槽时保持原样。
 bool removeCodeNestedDebugInfo(ClassFile& cf, MemberInfo& m)
 {
     AttrSlot* codeSlot = findSlot(cf, m.attrs, kCode);
@@ -352,15 +350,14 @@ std::string_view sourceFileValue(const ClassFile& cf, const AttrSlot& slot)
     return cf.utf8(idx);
 }
 
-/// SourceDebugExtension 槽载荷值（内联 Utf8 字节，非 CP 间接；旧栈
-/// sourceDebug 的序列化名即 JVMS 4.7.15 的 SourceDebugExtension）。
+/// SourceDebugExtension 槽载荷值（内联 Utf8 字节，非 CP 间接）。
 std::string_view sourceDebugValue(const ClassFile& cf, const AttrSlot& slot)
 {
     const auto view = cf.source().spanOrEmpty(slot.data);
     return {reinterpret_cast<const char*>(view.data()), view.size()};
 }
 
-/// 非法 debug 信息判定（旧栈 isIllegalDebugInfo 逐条对齐）：空合法；码点
+/// 非法 debug 信息判定：空合法；码点
 /// 长度 > 100 / 不以 ".java" 结尾 / 基名空 / 基名首字节数字 / 基名含非 ASCII
 /// 字母数字字节 → 非法。
 bool isIllegalDebugInfo(std::string_view info)
@@ -384,9 +381,8 @@ bool isIllegalDebugInfo(std::string_view info)
     return false;
 }
 
-/// Signature 槽载荷是否为合法签名（与旧栈 ASM SignatureReader 分道对齐：
-/// 类/方法用类/方法签名文法，字段用类型签名文法）；空载荷合法（旧栈空串
-/// 保持）。解码失败按合法处理（fail-closed 保守，不动输入）。
+/// Signature 槽载荷是否为合法签名（类/方法用类/方法签名文法，字段用类型签名
+/// 文法）；空载荷合法。解码失败按合法处理（fail-closed 保守，不动输入）。
 bool signatureSlotIsValid(ClassFile& cf, AttrSlot& slot, jbc::type::SignatureForm form)
 {
     auto decoded = cf.decodeAttr(slot);
@@ -487,9 +483,9 @@ std::vector<ca::u8> slotPayloadCopy(const ClassFile& cf, AttrSlot& slot)
     return std::vector<ca::u8>(view.data(), view.data() + view.size());
 }
 
-/// MethodParameters 载荷布局判定：JVMS 标准 u1 count（1+4n，javac 产物与
-/// 旧栈 writer 同形）优先；非标 u2 count（2+4n，历史夹具/未知产物）兜底；
-/// base = count 字段宽，其余形状 base=0。
+/// MethodParameters 载荷布局判定：JVMS 标准 u1 count（1+4n，javac 产物形态）
+/// 优先；非标 u2 count（2+4n，历史夹具/未知产物）兜底；base = count 字段宽，
+/// 其余形状 base=0。
 void methodParamLayoutOf(const std::vector<ca::u8>& bytes, ca::u32& count, std::size_t& base)
 {
     count = 0;
@@ -512,14 +508,14 @@ void methodParamLayoutOf(const std::vector<ca::u8>& bytes, ca::u32& count, std::
 }
 
 /// MethodParameters 槽内非法参数访问位清除（JVMS 4.7.24：u1 count +
-/// {u2 name_index, u2 access_flags}*）。0.4.16+ typed 面按行模型原位清位
+/// {u2 name_index, u2 access_flags}*）。typed 面按行模型原位清位
 /// （重编码保 trailing）；typed 拒收的形状落 Raw 字节双道（u1 标准形与
 /// u2 非标形都接，其余保守跳过）。返回是否发生改写。
 bool clearIllegalParameterAccess(ClassFile& cf, std::vector<AttrSlot>& attrs)
 {
     AttrSlot* slot = findSlot(cf, attrs, kMethodParameters);
     if (slot == nullptr) return false;
-    // 旧 ILLEGAL_PARAM_ACCESS 表的 u16 位并集（SUPER/VOLATILE/VARARGS 三常量
+    // 非法参数访问位的 u16 并集（SUPER/VOLATILE/VARARGS 三常量
     // 承载 module 语境别名位 OPEN/TRANSITIVE/STATIC_PHASE 与 SYNCHRONIZED/
     // BRIDGE/TRANSIENT；FINAL/SYNTHETIC/MANDATED 幸存；RECORD/DEPRECATED 位
     // 超 u16 恒零无面）。
@@ -527,7 +523,7 @@ bool clearIllegalParameterAccess(ClassFile& cf, std::vector<AttrSlot>& attrs)
                                       | kAccSuper | kAccVolatile | kAccVarargs | kAccNative
                                       | kAccInterface | kAccAbstract | kAccStrict
                                       | kAccAnnotation | kAccEnum;
-    // 0.4.16+ typed 面：well-formed u1 布局 typed 解码命中，行模型原位清位
+    // typed 面：well-formed u1 布局 typed 解码命中，行模型原位清位
     // （重编码保 trailing）；解码拒绝的形状落源字节双道。
     if (auto decoded = cf.decodeAttr(*slot); decoded.is_ok()) {
         if (std::move(decoded).unwrap()->kind() == AttrKind::MethodParameters) {
@@ -582,12 +578,11 @@ bool clearIllegalParameterAccess(ClassFile& cf, std::vector<AttrSlot>& attrs)
 
 // ── Runtime{Visible,Invisible}ParameterAnnotations 的 Raw 槽内过滤 ─────────
 //
-// libjbc 未建模该族（attr_codec 按名分派不含参数注解，解码为 Raw），槽内
-// 过滤没有 typed 读取面；路线与 MethodParameters 原位改写一致——Raw 载荷上
-// 做二进制级结构手术（remapper 域 AnnotationDefault 的原始注解字节改写同
-// 款），读写复用 libjbc 公开 Cursor/ByteSink，annotation 结构按 JVMS 4.7.20
-// 测量（u1 参数数 + {u2 注解数 + 条目}*，条目 = type_index + 键值对表，
-// element_value 按 tag 递归）。
+// typed 解码拒绝的形状（解码为 Raw）没有行模型读取面，路线与 MethodParameters
+// 原位改写一致——Raw 载荷上做二进制级结构手术，读写复用 libjbc 公开
+// Cursor/ByteSink，annotation 结构按 JVMS 4.7.20 测量（u1 参数数 +
+// {u2 注解数 + 条目}*，条目 = type_index + 键值对表，element_value 按 tag
+// 递归）。
 
 /// 原始 annotation 条目（Raw 载荷内）：类型描述符 CP + 字节区间。
 struct RawParamAnnoEntry
@@ -656,9 +651,8 @@ bool skipRawAnnoPairs(Cursor& cur)
 
 /// 参数注解两槽槽内过滤：命中谓词的条目摘除——部分摘除留槽（参数行数与行序
 /// 保持：num_parameters 与方法描述符参数数对应，不缩行）、全部条目摘空时连
-/// 槽摘除（旧栈 annotation 表清空后旧 writer 不再产出该属性，语义等价）。
-/// 双道：0.4.16+ typed 面（ParameterAnnotationsAttr 行模型）为主，Raw 载荷
-/// 二进制手术为 legacy 兜底（typed 解码拒绝的形态）；Raw 道布局不符/截尾/
+/// 槽摘除。双道：typed 面（ParameterAnnotationsAttr 行模型）为主，Raw 载荷
+/// 二进制手术为兜底（typed 解码拒绝的形态）；Raw 道布局不符/截尾/
 /// 尾随字节整槽保守跳过（fail-closed，不产半截改写）。返回是否发生任何变化。
 bool filterParameterAnnotationSlots(ClassFile&             cf,
                                     std::vector<AttrSlot>& attrs,
@@ -672,7 +666,7 @@ bool filterParameterAnnotationSlots(ClassFile&             cf,
         if (decoded.is_err()) continue;
         const AttrKind slotKind = std::move(decoded).unwrap()->kind();
         if (slotKind == AttrKind::ParameterAnnotations) {
-            // 0.4.16+ typed 面：注解结构同 AnnotationsAttr 模型，行保持语义
+            // typed 面：注解结构同 AnnotationsAttr 模型，行保持语义
             // 与 Raw 道一致（部分摘除留槽、全空摘槽）。
             const auto* ro = ca::core::tag_cast::cast<const ParameterAnnotationsAttr*>(slot.peek());
             const auto hit = [&cf, filter](const AnnotationsAttr::Annotation& a) {
@@ -772,8 +766,8 @@ bool filterParameterAnnotationSlots(ClassFile&             cf,
     return changed;
 }
 
-/// 字段/方法访问位两面清位（unit() + backing 同步，pass-contract §1 双面
-/// 落盘义务——标志位在两面都有模型，任一面落单都会失真）。
+/// 字段/方法访问位两面清位（unit() + backing 同步，doc:pass-contract-scope
+/// 的双面落盘义务——标志位在两面都有模型，任一面落单都会失真）。
 template <typename UnitMember>
 bool clearMemberAccessBits(UnitMember& unitMember, MemberInfo& backingMember, ca::u16 mask)
 {
@@ -795,13 +789,11 @@ mjbase::spi::PreservedAnalyses MetaInfoRemover::run(jbc::ir::ClassSession&      
     ClassFile& cf = session.backing();
     bool       changed = false;
 
-    // 类级：SourceFile/SourceDebug、注解两族（旧面 classNode 各注解向量清空；
-    // type annotation 在 libjbc 的 localvar/code 目标形态与成员级同族模型）。
-    // 未知属性不触碰（旧面 classNode.attrs 清空在旧树恒为空操作——tree reader
-    // 从不回填 attrs 向量，未知属性在读入即弃；新载体按头注契约保持原样，
-    // 摘除归 UnknownAttributeCleaner）。record 组件的注解旧面同步清空——
-    // 组件嵌套注解/TypeAnnotation 槽与成员级同规则槽内过滤，父 Record 槽
-    // 连带置脏（组件 Signature 与未知属性不动，与旧面一致）。
+    // 类级：SourceFile/SourceDebug、注解两族（type annotation 在 libjbc 的
+    // localvar/code 目标形态与成员级同族模型）。未知属性不触碰（保持原样，
+    // 摘除归 UnknownAttributeCleaner）。record 组件的注解同步清空——组件
+    // 嵌套注解/TypeAnnotation 槽与成员级同规则槽内过滤，父 Record 槽连带
+    // 置脏（组件 Signature 与未知属性不动）。
     changed |= removeNamedSlots(cf, cf.attrs, {kSourceFile, kSourceDebug});
     changed |= filterAnnotationSlots(cf, cf.attrs, AnnoFilter::All);
     changed |= filterTypeAnnotationSlots(cf, cf.attrs, AnnoFilter::All);
@@ -811,9 +803,8 @@ mjbase::spi::PreservedAnalyses MetaInfoRemover::run(jbc::ir::ClassSession&      
         changed |= filterTypeAnnotationSlots(cf, f.attrs, AnnoFilter::All);
     }
     for (MemberInfo& m : cf.methods) {
-        // MethodParameters（旧面 parameters 清空）与 AnnotationDefault（旧面
-        // annotationDefault 清空）整槽摘除；参数注解两槽同（旧面
-        // visible/invisibleParameterAnnotations 清空——整槽摘除，无槽内过滤面）。
+        // MethodParameters 与 AnnotationDefault 整槽摘除；参数注解两槽同
+        // （整槽摘除，无槽内过滤面）。
         changed |= removeNamedSlots(cf, m.attrs,
                                     {kMethodParameters, kAnnotationDefault, kRvpa, kRipa});
         changed |= filterAnnotationSlots(cf, m.attrs, AnnoFilter::All);
@@ -875,7 +866,7 @@ mjbase::spi::PreservedAnalyses KotlinMetadataRemover::run(jbc::ir::ClassSession&
     ClassFile& cf = session.backing();
     bool       changed = false;
 
-    // 类级只查 visible 槽（旧实现面）：@kotlin/Metadata。
+    // 类级只查 visible 槽：@kotlin/Metadata。
     changed |= filterAnnotationSlots(cf, cf.attrs, AnnoFilter::Kotlin, {kRva});
     for (MemberInfo& m : cf.methods) {
         changed |= filterAnnotationSlots(cf, m.attrs, AnnoFilter::Jetbrains);
@@ -963,8 +954,8 @@ mjbase::spi::PreservedAnalyses IllegalTypeAnnotationRemover::run(jbc::ir::ClassS
     bool       changed = filterTypeAnnotationSlots(cf, cf.attrs, AnnoFilter::Malformed);
     for (MemberInfo& m : cf.methods) {
         changed |= filterTypeAnnotationSlots(cf, m.attrs, AnnoFilter::Malformed);
-        // code 目标形态（cast/instanceof/new/localvar）旧栈在方法向量上同面
-        // 参与——Code 嵌套槽内过滤（父 Code 槽连带置脏）。
+        // code 目标形态（cast/instanceof/new/localvar）——Code 嵌套槽内过滤
+        // （父 Code 槽连带置脏）。
         changed |= filterCodeNestedTypeAnnotationSlots(cf, m, AnnoFilter::Malformed);
     }
     for (MemberInfo& f : cf.fields) {
@@ -1029,7 +1020,7 @@ mjbase::spi::PreservedAnalyses IllegalAccessRemover::run(jbc::ir::ClassSession& 
     jbc::ir::ClassUnit& unit = session.unit();
     bool                changed = false;
 
-    // 类级非法位（旧 ILLEGAL_CLASS_ACCESS 表位并集）。
+    // 类级非法位。
     const ca::u16 kIllegalClassMask =
         kAccStatic | kAccVolatile | kAccVarargs | kAccNative | kAccStrict;
     if ((cf.access & kIllegalClassMask) != 0) {
@@ -1037,16 +1028,15 @@ mjbase::spi::PreservedAnalyses IllegalAccessRemover::run(jbc::ir::ClassSession& 
         unit.access &= ~static_cast<ca::u32>(kIllegalClassMask);
         changed = true;
     }
-    // 方法级非法位（旧 ILLEGAL_METHOD_ACCESS 表位并集；RECORD 位超 u16 恒零）。
+    // 方法级非法位（RECORD 位超 u16 恒零）。
     const ca::u16 kIllegalMethodMask =
         kAccInterface | kAccAnnotation | kAccEnum | kAccModule;
     for (std::size_t i = 0; i < cf.methods.size(); ++i) {
         changed |= clearMemberAccessBits(unit.methods[i], cf.methods[i], kIllegalMethodMask);
         changed |= clearIllegalParameterAccess(cf, cf.methods[i].attrs);
     }
-    // 字段级：类非 enum 时清 ENUM 位 + 非法位（旧 ILLEGAL_FIELD_ACCESS 表位
-    // 并集；SUPER 与方法 SYNCHRONIZED 同位，别名位按上下文分列——字段上下文
-    // 的 0x20 无语义）。
+    // 字段级：类非 enum 时清 ENUM 位 + 非法位（SUPER 与方法 SYNCHRONIZED
+    // 同位，别名位按上下文分列——字段上下文的 0x20 无语义）。
     const ca::u16 kIllegalFieldMask = kAccSuper | kAccNative | kAccInterface | kAccAbstract
                                       | kAccStrict | kAccAnnotation | kAccModule;
     const bool classIsEnum = (cf.access & kAccEnum) != 0;
@@ -1070,9 +1060,8 @@ mjbase::spi::PreservedAnalyses SpecificAnnotationRemover::run(jbc::ir::ClassSess
     bool       changed = filterAnnotationSlots(cf, cf.attrs, AnnoFilter::Blacklisted);
     for (MemberInfo& m : cf.methods) {
         changed |= filterAnnotationSlots(cf, m.attrs, AnnoFilter::Blacklisted);
-        // 参数注解两槽槽内过滤：libjbc 未建模该族（Raw 槽），按 JVMS 4.7.20
-        // 布局二进制级条目摘除——部分摘除留槽、全空摘槽（旧面
-        // removeAnnotationsIf 同语义：条目清空后旧 writer 不再产出该属性）。
+        // 参数注解两槽槽内过滤（typed 行模型为主，Raw 载荷按 JVMS 4.7.20
+        // 布局二进制级条目摘除兜底）——部分摘除留槽、全空摘槽。
         changed |= filterParameterAnnotationSlots(cf, m.attrs, AnnoFilter::Blacklisted);
     }
     for (MemberInfo& f : cf.fields) {

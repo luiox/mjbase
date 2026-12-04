@@ -483,8 +483,7 @@ bool computeIntrinsic(std::string_view owner, std::string_view name,
         }
         if (name == "substring" && desc == "(II)Ljava/lang/String;" && args.size() == 3
             && args[1].kind == ArgVal::Kind::Int && args[2].kind == ArgVal::Kind::Int) {
-            // 纯 ASCII 才折：字节号 == 码元号。非 ASCII 形态保守不折
-            //（声明修正：旧栈按字节错折）。
+            // 纯 ASCII 才折：字节号 == 码元号。非 ASCII 形态保守不折。
             if (!isPureAscii(s)) return false;
             const ca::i64 start = args[1].num;
             const ca::i64 end   = args[2].num;

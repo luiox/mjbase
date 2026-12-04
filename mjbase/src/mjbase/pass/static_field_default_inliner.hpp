@@ -4,17 +4,15 @@
 
 namespace mjbase::pass {
 
-/// @brief 静态字段默认值内联（legacy StaticFieldDefaultInliner 移植，mbase
-///        B 节治理版语义：多次 PUTSTATIC 预扫描计数，非单次写整族保守
-///        跳过）。
+/// @brief 静态字段默认值内联：多次 PUTSTATIC 预扫描计数，非单次写整族
+///        保守跳过。
 ///
 /// ## 规则
 ///
 /// - 候选字段：本类 static 且无既有 ConstantValue 属性。
 /// - 仅处理 `<clinit>()V`。预扫描 clinit 内 owner==本类的 PUTSTATIC 按
 ///   (name,desc) 计数；非单次写的字段跳过——同字段多次写入时最终值只在
-///   最后一次，内联任一次都会产生错误 ConstantValue（mbase 治理修复的
-///   原缺陷形态）。
+///   最后一次，内联任一次都会产生错误 ConstantValue。
 /// - 常量识别按字段描述符定族：J/D ← LCONST_0/1、DCONST_0/1、LDC2_W 的
 ///   Long/Double；I/F ← ICONST 族、BIPUSH/SIPUSH、LDC/LDC_W 的 Int/Float
 ///   （constOf 语义视图）。要求常量装载是 PUTSTATIC 的顺序前驱
@@ -32,13 +30,11 @@ namespace mjbase::pass {
 /// - 落盘顺序：erase + lower 成功之后才写字段面——lower 失败时 backing
 ///   Code/CP/字段均未触碰，writeClass 出原字节，无半内联态。
 ///
-/// ## 与旧栈的语义面差异
+/// ## 保守面
 ///
-/// - 旧栈树 DOM 顺位删除不看引用；本载体 erase 自带 StillUsed 防线，
-///   被锚定的常量对不内联（更保守）。
-/// - PUTSTATIC 计数只数 owner==本类的写入；旧栈按 (name,desc) 全数，
-///   他类同名字段的写入会连带给本类字段挡刀（过保守），本版按字段身份
-///   精确计数。
+/// - erase 自带 StillUsed 防线，被锚定的常量对不内联。
+/// - PUTSTATIC 计数只数 owner==本类的写入，按字段身份精确计数（他类
+///   同名字段的写入不给本类字段挡刀）。
 ///
 /// ## 失效
 ///

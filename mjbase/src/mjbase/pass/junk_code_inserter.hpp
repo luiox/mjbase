@@ -5,7 +5,7 @@
 namespace mjbase::pass {
 
 /// @brief 确定性垃圾代码插入器：在方法体的安全边界插入栈中性的垃圾分支块
-///        （控制流混淆的垃圾代码插入族；本批 B 组，A1 帧链的首批真实消费者）。
+///        （控制流混淆的垃圾代码插入族）。
 ///
 /// 语义参考 mjt-obf 各管线的垃圾代码类（TrashClassObf 的方法体垃圾面 /
 /// CaesiumControlFlowObf 的栈中性分块），按 mjbase 底座重设计：**确定性**
@@ -19,7 +19,7 @@ namespace mjbase::pass {
 /// IFEQ L_end      // 恒跳转（运行时路径）；not-taken 臂供 verifier 类型检查
 /// ICONST_1
 /// POP
-/// L_end:          // 新分支目标 → 需要 SMT 帧（A1 再生的验证面）
+/// L_end:          // 新分支目标 → 需要 SMT 帧（管线帧链再生）
 /// ```
 ///
 /// 插入点选择（确定性）：原指令快照中每第 k 个位置（k=8，首位置除外）且
@@ -29,7 +29,7 @@ namespace mjbase::pass {
 ///     语义的验证面，保守跳过）。
 ///
 /// maxStack 防御性抬升到 ≥1（垃圾块占栈 1；同类 pass 同样就地抬
-/// maxStack）。注入 resolver 的管线上，垃圾块的新分支目标由 A1 链再生
+/// maxStack）。注入 resolver 的管线上，垃圾块的新分支目标由管线帧链再生
 /// SMT 覆盖（Strict 帧 → buildStackMapTable → applyComputedMaxes）；未接
 /// resolver 时新目标无帧，产出类会被 V50+ verifier 拒收——本 pass 为
 /// `opt-in`，须与管线 typeResolver 联用。

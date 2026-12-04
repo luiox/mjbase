@@ -358,7 +358,7 @@ std::optional<CalleeBody> captureCalleeBody(jbc::ir::ClassSession& session, ca::
         }
 
         if (isSwitchOp(in->op)) {
-            // v2：switch 随体——default 与逐 case 目标解析（末边界拒收、
+            // switch 随体——default 与逐 case 目标解析（末边界拒收、
             // 回边计帽）；键表 lookupswitch 原样随迁。
             const auto resolvedDefault = cu->dom.resolveLabel(in->target);
             if (resolvedDefault.is_err()) return std::nullopt;
@@ -450,7 +450,7 @@ std::optional<CalleeBody> captureCalleeBody(jbc::ir::ClassSession& session, ca::
 }
 
 /// 跨类体安全面：被搬到 caller 后成员访问检查改用 caller 上下文，只放行
-/// 不依赖被调类访问上下文的指令（旧栈 isCrossClassBodySafe 同口径）。
+/// 不依赖被调类访问上下文的指令。
 bool bodyCrossClassSafe(const CalleeBody& body)
 {
     for (const CalleeInsn& snap : body.insns) {
@@ -566,8 +566,8 @@ std::vector<LoadedClass> buildCandidates(
             if ((mu.access & (kAccAbstract | kAccNative | kAccSynchronized)) != 0) continue;
             const bool isStatic  = (mu.access & kAccStatic) != 0;
             const bool isPrivate = (mu.access & kAccPrivate) != 0;
-            // v2 候选扩面：virtual 面 = final 方法 / final 类的虚方法（唯一
-            // 实现可证）；接口面只收 private（javac 对 private 接口方法发
+            // virtual 面 = final 方法 / final 类的虚方法（唯一实现可证）；
+            // 接口面只收 private（javac 对 private 接口方法发
             // invokeinterface/invokestatic 直调，分派不参与）。
             const bool virtualDevirt =
                 !isStatic && !isPrivate &&
@@ -612,7 +612,7 @@ std::vector<LoadedClass> buildCandidates(
     return loaded;
 }
 
-// ── v2 判定事实：去虚化层次图 + nest 属性读取 ──
+// ── 判定事实：去虚化层次图 + nest 属性读取 ──
 
 ///  Rewrite 循环共享的判定事实（run 层构建，非持有引用）。
 struct InlinerFacts
@@ -935,7 +935,7 @@ bool spliceSite(jbc::ir::CodeUnit& cu, jbc::ir::ClassSession& session,
         if (firstSpliced == jbc::ir::kNoInsn) firstSpliced = inserted.unwrap();
     }
 
-    // 接收者 null 守卫（v2，实例被调）：invoke 家族在调用点做接收者 null
+    // 接收者 null 守卫（实例被调）：invoke 家族在调用点做接收者 null
     // 检查，克隆体白名单指令永不解引用接收者——守卫补齐该检查。null 路径
     // ACONST_NULL + ATHROW 抛同型 NPE；异常表标签随调用点入边重锚使守卫的
     // 处理器覆盖域与原调用一致（起点锚重锚后守卫整体落入、终点锚重锚后
@@ -1108,7 +1108,7 @@ RewriteOutcome rewriteClass(LoadedClass&                                 entry,
                             const InlinerFacts& facts)
 {
     jbc::ir::ClassSession& session = *entry.session;
-    // v1 类版本门：SMT 语义（≥50）才收，帧链全再生兜底。
+    // 类版本门：SMT 语义（≥50）才收，帧链全再生兜底。
     if (session.backing().major < 50) return RewriteOutcome::Unchanged;
 
     jbc::ir::ClassUnit& unit    = session.unit();
@@ -1141,9 +1141,9 @@ RewriteOutcome rewriteClass(LoadedClass&                                 entry,
                 continue;
             }
 
-            // ── 去虚化/解析门（v2）：virtual/interface 站点先解析唯一目标
+            // ── 去虚化/解析门：virtual/interface 站点先解析唯一目标
             // 声明者，候选按声明者键查；static/special 站点符号 owner 即
-            // 目标（v1 口径）。
+            // 目标。
             std::string targetOwner(enc.owner);
             if (in->op == Op::INVOKEVIRTUAL || in->op == Op::INVOKEINTERFACE) {
                 const DevirtResolution res = resolveDevirtualization(facts, enc);
@@ -1155,7 +1155,7 @@ RewriteOutcome rewriteClass(LoadedClass&                                 entry,
             const CalleeBody& callee = candIt->second;
 
             // ── 分派形门：static↔static；special↔private 非 static
-            //（super 调用/<init> 面不在挂账内）；virtual/interface↔实例
+            //（super 调用与 <init> 面不收）；virtual/interface↔实例
             //（interface 只认 private——解析层已拒，此处双保险）。
             if (in->op == Op::INVOKESTATIC && !callee.isStatic) continue;
             if (in->op == Op::INVOKESPECIAL && (callee.isStatic || !callee.isPrivate)) {
@@ -1165,11 +1165,11 @@ RewriteOutcome rewriteClass(LoadedClass&                                 entry,
 
             const bool sameTargetClass = targetOwner == selfName;
 
-            // ── 访问面门（跨声明类）：v1 双 public 面原样；v2 private 走
+            // ── 访问面门（跨声明类）：双 public 直接放行；private 走
             // nestmate 属性链、protected 走子类链、包私有不可证拒收。
             if (!sameTargetClass) {
                 if (callee.publicMethod && callee.publicOwner) {
-                    // v1 双 public 面
+                    // 双 public 面：直接放行
                 } else if (callee.isPrivate) {
                     if (!sameNestProof(facts, selfName, targetOwner)) continue;
                 } else if (callee.protectedMethod) {
@@ -1204,7 +1204,7 @@ RewriteOutcome rewriteClass(LoadedClass&                                 entry,
             mjbase::memberKeyOf(pool, mjbase::classKeyOf(pool, selfName),
                                 unit.symbols().str(mu.name), unit.symbols().str(mu.desc));
         // 堆分配 scope：unique_ptr 局部持有、地址互异且贯穿本次调用
-        //（pass-contract §1 自造 scope 的地址唯一自证）。
+        //（doc:pass-contract-scope：自造 scope 须自证地址唯一）。
         const auto scope = std::make_unique<mjbase::spi::MethodScope>(mjbase::spi::MethodScope{
             mjbase::spi::MethodTarget{key, mu.id, unit.symbols().str(mu.name),
                                       unit.symbols().str(mu.desc), mu.access, session},
@@ -1227,13 +1227,13 @@ mjbase::spi::PreservedAnalyses MethodInliner::run(
 
     // 帧再生面：CommonSuperResolver 不可判定回退 java/lang/Object
     //（tool_class_combiner 同口径——克隆体纯计算面的引用合并不依赖真实层次；
-    // 该图保持空载，v2 判定事实走独立 devirtHierarchy，v1 帧行为零漂移）。
+    // 该图保持空载，去虚化判定事实走独立的 devirtHierarchy）。
     mjbase::KeyPool                        pool;
     mjbase::hierarchy::ClassHierarchy      hierarchy{pool};
     mjbase::spi::CommonSuperClassResolver  superResolver{hierarchy};
     mjbase::spi::StrictTypeResolverAdapter typeResolver{superResolver};
 
-    // v2 判定事实：容器全量层次图（去虚化/protected 面判定）+ 会话索引
+    // 判定事实：容器全量层次图（去虚化/protected 面判定）+ 会话索引
     //（nest 属性读取）。环/重复登记被拒的类按未登记处理（判定层 fail-closed）。
     mjbase::hierarchy::ClassHierarchy devirtHierarchy{pool};
     for (const LoadedClass& cls : loaded) {

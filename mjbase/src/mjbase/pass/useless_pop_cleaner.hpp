@@ -4,9 +4,8 @@
 
 namespace mjbase::pass {
 
-/// @brief 无用 pop 清理器：消除弹值即被丢弃的死生产链（旧栈 mbase
-///        pass/opt/dead_code_remover 的 UselessPopCleaner 迁移，分两个
-///        相位各按自己的载体推理）。
+/// @brief 无用 pop 清理器：消除弹值即被丢弃的死生产链（分两个相位各按
+///        自己的载体推理）。
 ///
 /// 相位一（窗口面，单一路径相邻对）：
 ///   - POP：前驱是 category-1 局部装载（ILOAD/FLOAD/ALOAD 及 _0.._3
@@ -36,12 +35,11 @@ namespace mjbase::pass {
 /// 进入点携带的到达定义已在合并集合内；删除仍走 fallthrough 重定向。
 ///
 /// 帧面安全门：
-///   - 栈中继逐中继细化：DUP/DUP2 族不再整族一票否决。def-use 载体对
-///     复制类透明（帧引擎的 dup 槽复制沿用原定义行，中继输入消费按净
-///     效应计不产边），方法内无中继时保持纯 def 路（逐计划唯一消费判据
-///     不变）；有中继时每个计划经直线溯源认证——从 pop 回溯模拟输入槽
-///     需求（NOP 跳过、纯常量扣减、已计划 pop 穿透、DUP/DUP2 把拷贝
-///     别名折叠为一份原件），收集链上可吸收中继；溯源常量与 def 侧互
+///   - 栈中继逐中继判别：def-use 载体对复制类透明（帧引擎的 dup 槽复制
+///     沿用原定义行，中继输入消费按净效应计不产边），方法内无中继时走纯
+///     def 路（逐计划唯一消费判据）；有中继时每个计划经直线溯源认证——
+///     从 pop 回溯模拟输入槽需求（NOP 跳过、纯常量扣减、已计划 pop 穿透、
+///     DUP/DUP2 把拷贝别名折叠为一份原件），收集链上可吸收中继；溯源常量与 def 侧互
 ///     证一致，共享常量/中继的计划连通分组，组栈平衡非零（复制逃逸，
 ///     如 [ICONST_1; DUP; POP] 的第二拷贝离场）或常量使用边逃出计划
 ///     pop 集整组弃。吸收形态清单：DUP（cat1 输入，两份拷贝全部落进
@@ -61,9 +59,9 @@ namespace mjbase::pass {
 ///     隔距离的 [装载; …; POP] 删除需连同 store 活跃性一起判，归
 ///     DeadLocalStoreRemover 的链式删除合同，不在本件重复。
 ///
-/// 挂账（帧面余件）：X 族/SWAP 重排中继的吸收（需要复制面与重排面的
-/// 联合栈推理，现 fail-closed）。LDC(class/MethodType/MethodHandle) 纯
-/// 生产者已认领（Dynamic/condy 不认领——bootstrap 链有求值副作用）；
+/// 未支持面（帧面）：X 族/SWAP 重排中继的吸收（需要复制面与重排面的
+/// 联合栈推理，现 fail-closed）。LDC(class/MethodType/MethodHandle) 认领
+/// 为纯生产者（Dynamic/condy 不认领——bootstrap 链有求值副作用）；
 /// 帧面删除后窗口面的再收敛归管线重复驱动，本件单次运行各相位各走
 /// 一遍。
 ///

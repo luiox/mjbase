@@ -14,7 +14,7 @@ namespace mjbase::pass {
 /// 混淆器两向都造：给无数组尾参的方法置位（非法态），或把 varargs 方法的
 /// 位抹掉（合法态但破坏 javac 重编译的调用点解析与反射 isVarArgs 事实）。
 /// Recaf 参考件（IllegalVarargsRemovingTransformer，cleanup.illegalvarargs）
-/// 只做摘位方向；本件按修复语义做成双向失配修复（任务口径）：
+/// 只做摘位方向；本件按修复语义做成双向失配修复：
 ///
 /// - 位有 + desc 无阵列尾参（含无参方法）→ 摘位（Recaf 对齐方向）；
 /// - 位无 + desc 有阵列尾参 → 置位（修复方向，Recaf 之外的扩展——语义影响
@@ -28,7 +28,7 @@ namespace mjbase::pass {
 /// 判据面：方法描述符参数段解析（`(` 起逐 FieldType 消费至 `)`；尾参含
 /// 数组维度 `[` 即阵列尾参）。描述符形状非法（无 `(`/`)`、参数段残缺）
 /// fail-closed 跳过——两向都不改。修复面两面落盘（unit() + backing，
-/// pass-contract §1 双面义务——标志位两面都有模型）。
+/// doc:pass-contract-scope 双面义务——标志位两面都有模型）。
 ///
 /// PreservedAnalyses 条件语义：发生修复返回 none()，未发生返回 all()。
 /// 幂等：修复到位后四象限全部匹配，二跑零命中。

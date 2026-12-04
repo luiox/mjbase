@@ -28,11 +28,11 @@ struct StaticValue
     std::string str;        ///< Str 文本
 };
 
-/// @brief 静态常量视图：收集件的本批产出物，物化件的消费面。
+/// @brief 静态常量视图：收集件的产出物，物化件的消费面。
 ///
 /// 键为 (owner, name, desc) 三段精确匹配——GETSTATIC 的 CP 操作数语义视图，
 /// 与字段声明身份一致（经父类解析的继承读点键不命中即保守保留，见
-/// static-value-inlining-spec §4）。键与值全部深持有（std::string），视图
+/// doc:static-value-inlining-site）。键与值全部深持有（std::string），视图
 /// 存活期由挂载它的 GlobalAnalysisManager 决定，与收集期会话解耦。
 class StaticValueView
 {
@@ -78,7 +78,7 @@ private:
 /// 走 pinned 面是刻意的：视图必须在收集件返回后的全部后续 pass（含中间
 /// 变更件的 none() 失效）之下存活，普通结果缓存做不到；且「链上没有收集件
 /// 就没有视图」保证物化件单独启用时严格 no-op（独立启停，见
-/// static-value-inlining-spec §3）。
+/// doc:static-value-inlining-split）。
 struct StaticValueViewAnalysis
 {
     using Result = StaticValueView;
@@ -124,9 +124,7 @@ inline bool staticValueFamilyMatches(std::string_view desc, StaticValue::Kind ki
 ///        static 字段的常量/纯算术写，连同既有 ConstantValue 属性面，产出
 ///        容器级 StaticValueView（pinned 发布，字节零改动）。
 ///
-/// 动机来源：Recaf 侦察第一吸收项（StaticValueCollectionTransformer 的
-/// mjbase 域收编）——真实混淆器普遍把常量散进伴生类 static 字段
-/// （grunt 罐实证 2516 类 / 93.8 万 GETSTATIC 站点），本件与其配对物化件
+/// 动机：真实混淆器普遍把常量散进伴生类 static 字段。本件与其配对物化件
 /// StaticValueInlining 组合消费；与写侧 StaticFieldDefaultInliner 在同一
 /// 管线可链（SFDI 先把 clinit 单写折叠进 ConstantValue，本件走属性面
 /// 照收），互不依赖、互不修改。
@@ -140,7 +138,7 @@ inline bool staticValueFamilyMatches(std::string_view desc, StaticValue::Kind ki
 ///   RETURN}，异常表为空。走廊外的任何指令（invoke/分支/foreign 静态
 ///   访问/监视器/athrow/aconst_null 等）→ 整类不发布。这条门同时背书
 ///   物化件的安全性：clinit 无可观察初始化效应，删 GETSTATIC 读点不丢
-///   行为（spec §5.1）。
+///   行为（doc:static-value-inlining-corridor）。
 /// - **父链纯度**：super 链逐级同判；链上类不在容器且非 ``java/`` 前缀
 ///   → 拒（父类初始化效应不可证）。``java/`` 截断（基座类 clinit 无
 ///   可观察效应，Recaf 同口径）；父链环 → 拒。

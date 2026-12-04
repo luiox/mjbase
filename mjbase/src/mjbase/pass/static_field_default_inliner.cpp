@@ -19,8 +19,8 @@ namespace {
 
 constexpr ca::u16 kAccStatic = 0x0008;
 
-/// 字段身份键：name+desc（PUTSTATIC 侧已校验 owner==本类，同旧栈
-/// className+name+desc 键等价——本类 clinit 内本类字段的三个分量全确定）。
+/// 字段身份键：name+desc（PUTSTATIC 侧已校验 owner==本类——本类 clinit 内本类字段的三个分量
+/// 全确定）。
 std::string keyOf(std::string_view name, std::string_view desc)
 {
     std::string key;
@@ -171,7 +171,7 @@ mjbase::spi::PreservedAnalyses StaticFieldDefaultInliner::run(jbc::ir::ClassSess
     const std::vector<jbc::ir::InsnId> order = cu.dom.order();
 
     // 预扫描：owner==本类的 PUTSTATIC 按 (name,desc) 计数。非本类写入是
-    // 别的字段，不给本类字段挡刀（旧栈全数口径的精确化，见头注）。
+    // 别的字段，不给本类字段挡刀（见头注）。
     std::unordered_map<std::string, int> putCount;
     for (const jbc::ir::InsnId id : order) {
         const jbc::ir::Insn* in = cu.dom.peek(id);

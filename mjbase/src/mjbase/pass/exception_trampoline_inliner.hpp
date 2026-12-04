@@ -51,7 +51,7 @@ namespace mjbase::pass {
 ///
 /// - catch 类型非 any：NPE 可能被外层表项截获，首匹配语义不可拆。
 /// - 保护区非恰「ACONST_NULL + ATHROW」两条（额外指令语义不明）。
-/// - handler 不与 end 同锚（非紧贴形态，需物化 goto，后续切片）。
+/// - handler 不与 end 同锚（非紧贴形态，需物化 goto）。
 /// - handler 首指令非 POP，或 POP 为方法末条（无顺序后继可承接重定向）。
 /// - 其他表项与本表项范围相交 / 共享 handler 头 / handler 锚入本保护区或
 ///   POP 位置：交叠保护下删表项会改变剩余表项的首匹配结果。

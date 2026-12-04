@@ -5,8 +5,7 @@
 namespace mjbase::pass {
 
 /// @brief 死局部存储清理器：槽位值链不可达有意义汇点的 store 整删/降级
-///        （旧栈 mbase pass/opt/dead_code_remover 的 DeadLocalStoreRemover
-///        按 def-use 载体重推导）。
+///        （按 def-use 载体推导）。
 ///
 /// 适配形态：混淆展开后遗留的状态槽暂存——槽位虽被装载，但装载值沿全部
 /// 传递链（运算转发、槽位间转存）都到不了任何可观测指令，即「写而不养」

@@ -71,7 +71,7 @@ mjbase::spi::PreservedAnalyses EnumCastCheckRemover::run(mjbase::spi::MethodScop
         toRemove.push_back(ids[i]);
         toRemove.push_back(ids[i + 1]);
         modified = true;
-        ++i;   // 成对的 cast 位不再二次候选，getNext 消费序一致
+        ++i;   // 跳过成对的 cast 位，不作二次候选
     }
     if (!modified)
         return mjbase::spi::PreservedAnalyses::all();

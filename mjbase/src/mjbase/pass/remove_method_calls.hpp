@@ -31,9 +31,8 @@ struct MethodCallSpec
 ///
 /// - **点名删调用点**（includeCalls / excludeCalls）：include 命中的成员，
 ///   其在全部保留代码里的调用点被移除；exclude 从 include 集里整成员除名
-///   （exclude 优先）。对应商业化 trim 工具 removeMethodCalls 脚本语句的
-///   include/exclude 双名单模型（spec 驱动登记-批量应用）；脚本语言的
-///   模式通配与 containedIn 调用方维度不携带——程序化层保持成员粒度。
+///   （exclude 优先）。程序化层保持成员粒度：只做 owner/name 精确匹配，
+///   不支持模式通配与调用方维度约束。
 /// - **无用结果调用删除**（enableUnusedResultWhitelist）：调用结果被立即
 ///   丢弃（pop/pop2 或存入死局部）且被调方命中白名单时删除调用。白名单 =
 ///   useDefaultWhitelist 时的内建保守集 + discardableCalls 用户追加。
@@ -57,9 +56,9 @@ struct MethodCallRemovalConfig
 
 /// @brief 按配置点名删除方法调用点（容器级直写）。
 ///
-/// 语义等价商业化 trim 工具的「调用点收尾」件：用户名单点名的成员，其调用
-/// 点从全部保留代码里移除——后续「敢删非私有成员」的删除批依赖本件把悬垂
-/// 调用先收干净。两个删除面的共同栈等价规则（宁可留调用，不可产生非法栈）：
+/// 用户名单点名的成员，其调用点从全部保留代码里移除——后续删除非私有成员
+/// 的 pass 依赖本件先把悬垂调用收干净。两个删除面的共同栈等价规则（宁可留
+/// 调用，不可产生非法栈）：
 ///
 /// - **可删形态**：调用点消费面为 `pop`（cat1 返回）/ `pop2`（cat2 返回）/
 ///   void 返回（无消费面），或「存入死局部」（该局部全方法再无同族 load，
@@ -77,10 +76,10 @@ struct MethodCallRemovalConfig
 ///   「成员随后被删」服务，句柄仍钉着成员时删调用与删除意图矛盾，按保守
 ///   整体跳过。
 ///
-/// 无用结果白名单的内建保守集（useDefaultWhitelist，与旧栈硬编码白名单
-/// 逐条对齐）：`String.length()/isEmpty()`（仅恒定字符串接收者，三指令窗
-/// 整体删）、`Math`/`StrictMath` 纯函数名单（全部实参均为相邻原始类型常量
-/// 时整窗删）、零参无副作用 cat-2 JDK 调用 `System.nanoTime()J` /
+/// 无用结果白名单的内建保守集（useDefaultWhitelist）：
+/// `String.length()/isEmpty()`（仅恒定字符串接收者，三指令窗整体删）、
+/// `Math`/`StrictMath` 纯函数名单（全部实参均为相邻原始类型常量时整窗删）、
+/// 零参无副作用 cat-2 JDK 调用 `System.nanoTime()J` /
 /// `System.currentTimeMillis()J` / `Math.random()D`（结果紧跟 pop2 时删）。
 ///
 /// 载体与提交：容器级直写（会话内 promote → CodeEditor 编辑 → lower →

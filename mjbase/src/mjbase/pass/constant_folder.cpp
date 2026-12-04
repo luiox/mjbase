@@ -33,7 +33,7 @@ using jbc::ir::InsnId;
 //   - div/rem 除数 0 保留运行期异常；MIN/-1 显式给出 JVM 回绕结果。
 //     其余 C++ / 与 % 按向零截断和被除数符号求值；
 //   - float/double 用 C++ 基本运算：x64 SSE 的 IEEE-754 单/双精度结果与
-//     JVM 逐位一致（实证前提：编译目标 x64、未开 fast-math；项目
+//     JVM 逐位一致（前提：编译目标 x64、未开 fast-math；项目
 //     set_languages("cxx17") 无快速数学开关）。
 // ---------------------------------------------------------------------------
 
@@ -184,7 +184,7 @@ bool applyLongShift(Arith ar, ca::i64 v, ca::i32 d, ca::i64& out) noexcept
 }
 
 /// float 运算（fadd/fsub/fmul/fdiv）。除 0 不抛异常（IEEE 产 ±Inf/NaN），
-/// 照常折叠——与 idiv/irem 的除零红线不同（JVMS §6.5 fdiv 无异常条款）。
+/// 照常折叠——与 idiv/irem 除数为 0 时不折叠不同（JVMS §6.5 fdiv 无异常条款）。
 bool applyFloat(Arith ar, ca::f32 a, ca::f32 b, ca::f32& out) noexcept
 {
     switch (ar) {
@@ -210,7 +210,7 @@ bool applyDouble(Arith ar, ca::f64 a, ca::f64 b, ca::f64& out) noexcept
 
 // ---------------------------------------------------------------------------
 // 常量装载读取（输入边界）。int/long/double 复用方法级改写族共享探测面；
-// float 本地补（util 无 float 臂），与 util 的 double 臂同构。
+// float 本地读取，与 util 的 double 臂同构。
 // ---------------------------------------------------------------------------
 
 enum class Kind { Int, Long, Float, Double };
@@ -270,7 +270,7 @@ bool readConstPush(const jbc::ir::ClassSession& session, const Insn& in, ConstVa
 }
 
 // ---------------------------------------------------------------------------
-// 二元 op 表：任务书列的 i/l/f/d 对应变体全集。
+// 二元 op 表：i/l/f/d 对应变体全集。
 // ---------------------------------------------------------------------------
 
 struct BinOp
@@ -330,9 +330,8 @@ bool applyBinOp(const BinOp& op, const ConstVal& a, const ConstVal& b, ConstVal&
 // ---------------------------------------------------------------------------
 // 物化：折叠结果 → 替换头指令。短形态策略走 mjbase::asm_insn 的常量工厂
 // （insn_factory.hpp:119-133 头注即本组合模式的依据：短形态工厂 + 调用方
-// intern 后走 CP 路径）；CP 追加一律先过容量预检（对齐 units.cpp
-// commitClassMetadata 的 cp.size() + 追加量 > 0xFFFF 拒绝式），预检在
-// 任何 addXxx 之前。
+// intern 后走 CP 路径）；CP 追加一律先过容量预检（与 libjbc 提交类元数据
+// 的 cp.size() + 追加量 > 0xFFFF 拒绝式同口径），预检在任何 addXxx 之前。
 // ---------------------------------------------------------------------------
 
 ca::u32 existingConstant(const jbc::core::ConstantPool& cp, const ConstVal& value)

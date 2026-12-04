@@ -1,5 +1,5 @@
 // 内置命名流水线装配（组合根）：注册面在 spi/pass_registry.hpp，具体 pass
-// 的管线组成落在本文件（pass 域）——spi 的 .cpp 不再反向包含 pass 头。
+// 的管线组成落在本文件（pass 域），spi 的 .cpp 不反向包含 pass 头。
 // 消费方（workspace/CLI 入口）经 registerBuiltinPipelines() 显式 bootstrap。
 
 #include "mjbase/spi/pass_registry.hpp"
@@ -88,8 +88,8 @@ ca::usize registerBuiltinPipelines()
                          },
                          PassStability::OptIn);
 
-    // 栈操作家族第二件（#104）：常量 producer DUP 族帧面展开，供后续窗口
-    // 匹配（store/load 中转、比较折叠）看见完整操作数来源；展开后接
+    // 常量 producer DUP 族帧面展开，供后续窗口匹配（store/load 中转、比较
+    // 折叠）看见完整操作数来源；展开后接
     // stack-op-simplify 可再折叠回等价形。
     reg.registerPipeline("phase.stack-op-expand",
                          "Expand DUP-family copies of constant producers (opt-in)",

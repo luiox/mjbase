@@ -23,7 +23,7 @@ namespace {
 
 using jbc::core::Op;
 
-// 中性 helper 名：不携带任何工具身份（旧栈类名携带来源仓身份，公开面禁现）。
+// 中性 helper 名：不携带任何工具身份（公开面禁现）。
 constexpr std::string_view kPoolClass = "str/Pool";
 constexpr std::string_view kPoolUri   = "str/Pool.class";
 constexpr std::string_view kPoolField = "strPool";
@@ -37,8 +37,7 @@ struct LoadedClass
 };
 
 /// 全量普查：逐类资源建会话并收集 String ldc（LDC/LDC_W）去重编号。map
-/// 承载使 <clinit> 写出序为字典序；索引按遭遇序编号（对齐旧栈
-/// stringIndex.size() 语义，数组槽位 = 索引值）。任一类不可解析或任一
+/// 承载使 <clinit> 写出序为字典序；索引按遭遇序编号（数组槽位 = 索引值）。任一类不可解析或任一
 /// 方法 promote 失败 → nullopt（整件放弃，fail-closed）；非 class 资源
 /// 忽略；池类自身跳过。
 std::optional<std::map<std::string, ca::u32>> collect(

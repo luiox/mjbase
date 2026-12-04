@@ -110,8 +110,8 @@ bool classifyLoad(const Insn& in, ca::u32& slot, TrackKind& kind)
     return true;
 }
 
-/// 控制流边界：直线段在此终结，追踪整体清空。旧栈清空集合的载体重述
-/// （LABEL 边界经标签锚定判据另行处理，FRAME/LINE 新载体不进指令序）。
+/// 控制流边界：直线段在此终结，追踪整体清空（标签锚定判据另行处理，
+/// FRAME/LINE 不进指令序）。
 bool isFlowBoundary(const Insn& in) noexcept
 {
     switch (in.op) {
@@ -241,7 +241,7 @@ mjbase::spi::PreservedAnalyses LocalConstantPropagation::run(
     std::unordered_map<ca::u32, Track> tracked;
     bool                               modified = false;
     for (ca::usize i = 0; i < ids.size(); ++i) {
-        // segment 断裂（旧栈 LabelNode/FRAME 前置的等价判据）：整体清空。
+        // segment 断裂：整体清空。
         if (method_rewrite_util::labelsAnchorAt(dom, ids[i])) {
             tracked.clear();
             continue;

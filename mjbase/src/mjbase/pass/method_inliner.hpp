@@ -6,14 +6,13 @@ namespace mjbase::pass {
 
 /// @brief 小方法内联预算：被调方法体指令数上限（写死常量，不做配置面）。
 ///
-/// 典型混淆器辅助函数/转发壳的体量上界，超出即拒收；放宽须先过 JVM 真跑门。
-/// 依据 doc:method-inliner-spec §6。
+/// 典型混淆器辅助函数/转发壳的体量上界，超出即拒收。依据 doc:method-inliner-budget。
 inline constexpr ca::u32 kMaxInlineCalleeInsns = 32;
 
 /// @brief 浅循环预算：单个被调体允许的回边数上限（风险帽，非语义门）。
 ///
 /// 单循环（含 continue 第二回边）或一层嵌套的浅形态，更深拒收；循环执行次数
-/// 语义由纯度门与槽位幂等保证。依据 doc:method-inliner-spec §6。
+/// 语义由纯度门与槽位幂等保证。依据 doc:method-inliner-budget。
 inline constexpr ca::u32 kMaxInlineCalleeBackEdges = 2;
 
 /// @brief 基础版小方法内联（MethodInliner）：把容器内满足准入门的小方法体
@@ -26,7 +25,7 @@ inline constexpr ca::u32 kMaxInlineCalleeBackEdges = 2;
 /// 固定 ``method_inliner``。
 ///
 /// 站点判据契约（一句话口径，判定流程与逐面展开依据 doc:method-inliner-spec）：
-/// - static/special 面（v1）：被调 static 同类任意访问跨类双 public；special
+/// - static/special 面：被调 static 同类任意访问跨类双 public；special
 ///   仅同类 private 非 static 非 ``<init>``。
 /// - virtual/interface 面去虚化：声明者落解后按序匹配三路 JVM 强制证据——
 ///   声明方法 ACC_FINAL ｜ 声明类 ACC_FINAL 且声明该方法 ｜ 声明 ACC_PRIVATE
@@ -45,7 +44,7 @@ inline constexpr ca::u32 kMaxInlineCalleeBackEdges = 2;
 /// 指令。类版本 ≥ 50（SMT 语义）；写回走 prepareNestedAttrsForLayout → lower
 /// → Strict 帧重算 + maxes 采纳 + SMT 再生。
 ///
-/// fail-closed 红线：任一门不中该调用点原样保留（字节逐位不变）；捕获/克隆/
+/// fail-closed 契约：任一门不中该调用点原样保留（字节逐位不变）；捕获/克隆/
 /// 写回中途失败整类放弃不写回（容器原字节保留）；无站点命中返回 all()，有
 /// 改写返回 none()；二次运行严格 no-op（幂等）。已知保守缺口：跨类 static
 /// 只挡声明类自身 ``<clinit>`` 一层，超类链未查；被调调试元数据不随迁。
