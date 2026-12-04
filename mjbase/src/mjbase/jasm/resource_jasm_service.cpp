@@ -7,6 +7,7 @@
 #include "mjbase/hierarchy/class_hierarchy.hpp"
 #include "mjbase/keys.hpp"
 #include "mjbase/util/classfile_utf8.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 #include <exception>
 #include <iterator>
@@ -117,13 +118,7 @@ extractPreservedFrames(const std::vector<ca::u8>& bytes)
     for (auto& method : file.methods) {
         const std::string key = std::string(file.nameOf(method)) + ':' +
                                 std::string(file.descOf(method));
-        jbc::core::AttrSlot* codeSlot = nullptr;
-        for (auto& slot : method.attrs) {
-            if (file.utf8(slot.nameCp) == "Code") {
-                codeSlot = &slot;
-                break;
-            }
-        }
+        jbc::core::AttrSlot* codeSlot = util::findAttrByName(file.cp, method.attrs, "Code");
         if (codeSlot == nullptr) continue;   // 抽象/native：无帧参与
         PreservedMethodFrames entry;
         auto decoded = file.decodeAttr(*codeSlot);
@@ -171,13 +166,7 @@ applyPreservedFrames(const std::vector<ca::u8>& candidate, const PreservedClassF
     for (auto& method : file.methods) {
         const std::string key = std::string(file.nameOf(method)) + ':' +
                                 std::string(file.descOf(method));
-        jbc::core::AttrSlot* codeSlot = nullptr;
-        for (auto& slot : method.attrs) {
-            if (file.utf8(slot.nameCp) == "Code") {
-                codeSlot = &slot;
-                break;
-            }
-        }
+        jbc::core::AttrSlot* codeSlot = util::findAttrByName(file.cp, method.attrs, "Code");
         if (codeSlot == nullptr) continue;
         auto decoded = file.decodeAttr(*codeSlot);
         if (decoded.is_err()) {
