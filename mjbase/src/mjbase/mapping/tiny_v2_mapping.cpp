@@ -24,7 +24,12 @@ ca::Result<IntermediateMapping, MappingError> TinyV2Mapping::parse(Utf8StringRef
     auto          fRef    = Utf8StringRef::from_cstr("f");
     auto          mRef    = Utf8StringRef::from_cstr("m");
 
-    for (const auto& line : lines) {
+    for (const auto& rawLine : lines) {
+        // 按 \n 切行后 CRLF 的 \r 留在行尾，不剥会让末列（新名）带 \r
+        const Utf8StringRef line =
+            (!rawLine.is_empty() && rawLine.byte_at(rawLine.byte_length() - 1) == '\r')
+                ? rawLine.slice(0, rawLine.byte_length() - 1)
+                : rawLine;
         if (line.is_empty() || line.starts_with(hashRef)) continue;
 
         if (line.starts_with(tabRef)) {

@@ -124,6 +124,21 @@ TEST(MjMappingRegistryTest, parsesTinyV2AndExportsTinyV2)
     EXPECT_NE(out.find("\tm\t(I)V\ta\trun"), std::string::npos);
 }
 
+TEST(MjMappingRegistryTest, parsesTinyV2WithCrLfLineEndings)
+{
+    auto registry = MappingFormatRegistry::withStandardFormats();
+    auto mappings = expectParsed("Tiny-V2",
+                                 registry.parse(text("Tiny-V2"),
+                                                text("tiny\t2\t0\tintermediary\tnamed\r\n"
+                                                     "c\ta/Foo\tcom/example/Foo\r\n"
+                                                     "\tf\tI\tx\tcount\r\n"
+                                                     "\tm\t(I)V\ta\trun\r\n")));
+
+    EXPECT_EQ(mappedClass(mappings, "a/Foo"), "com/example/Foo");
+    EXPECT_EQ(mappedField(mappings, "a/Foo", "x", "I"), "count");
+    EXPECT_EQ(mappedMethod(mappings, "a/Foo", "a", "(I)V"), "run");
+}
+
 TEST(MjMappingRegistryTest, parsesProguardAndR8AsObfuscatedToOriginal)
 {
     auto registry = MappingFormatRegistry::withStandardFormats();
