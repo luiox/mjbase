@@ -1,6 +1,5 @@
 /// @file        resource_io_test.cpp
-/// @brief       资源导入导出测试，
-///              14 用例；末尾 3 个为本批新增的 Result 错误面用例）。
+/// @brief       资源导入导出测试：14 用例，末尾 3 个为 Result 错误面用例。
 #include <gtest/gtest.h>
 
 #include <functional>
@@ -123,9 +122,9 @@ TEST(MjModelIoTest, NonClassEntryBecomesUnknownResource)
     EXPECT_EQ(res->getLocation(), "Baz.txt");
 }
 
-// ── 同名重复条目：JVM 类加载实测口径 last-wins（CEN 末现生效）──────────────
+// ── 同名重复条目：JVM 类加载口径 last-wins（CEN 末现生效）──────────────
 
-// SSTO 实证形态（手工最小罐，不取真样本）：同一 .class 名挂「垃圾(2B) →
+// SSTO 样本形态（手工最小罐）：同一 .class 名挂「垃圾(2B) →
 // 垃圾(31B) → 真实类」三条同面条目。末现保留让真实类整条存活；每次冲突各记
 // 一条 duplicateResourceUris（计数 = 冲突次数）；非 Dup 名不受影响。
 TEST(MjModelIoTest, DuplicateEntryGarbageFrontRealClassWins)
@@ -149,7 +148,7 @@ TEST(MjModelIoTest, DuplicateEntryGarbageFrontRealClassWins)
     EXPECT_EQ(container.duplicateResourceUris()[1], "app/Dup.class");
     auto* dup = container.getResource("app/Dup.class");
     ASSERT_NE(dup, nullptr);
-    // 末现 = 真实类；垃圾前置不吞真实类（first-wins 旧口径在此整条丢失真类）。
+    // 末现 = 真实类；垃圾前置不吞真实类。
     EXPECT_EQ(dup->getType(), ResourceType::Class);
     EXPECT_EQ(dup->getLocation(), "app/Dup.class");
     auto* solo = container.getResource("app/Solo.class");
@@ -157,8 +156,8 @@ TEST(MjModelIoTest, DuplicateEntryGarbageFrontRealClassWins)
     EXPECT_EQ(solo->getType(), ResourceType::Class);
 }
 
-// 镜像态：真实类在前、垃圾在末——JVM 实测读到的就是垃圾（对照实验「垃圾在
-// 后读垃圾」），末现保留如实镜像该行为，不悄悄挑好的；口径一致是目的本身。
+// 镜像态：真实类在前、垃圾在末——JVM 读到的就是垃圾，末现保留如实镜像该
+// 行为，不悄悄挑好的；口径一致是目的本身。
 TEST(MjModelIoTest, DuplicateEntryGarbageLastAlsoWinsAsJvmDoes)
 {
     const std::vector<ca::u8> garbage2B{0xDE, 0xAD};
@@ -199,11 +198,11 @@ TEST(MjModelIoTest, MixedEntriesClassifiedAndNormalized)
     EXPECT_TRUE(container.hasResource("c/c.txt"));
 }
 
-// ── Recaf 98dd1f528 InfoImporterTest 两用例移植 ─────────────────
+// ── 伪 class 内容与 stub 前缀 JAR ───────────────────────────────
 //
-// 上游语义：头部形似 class 但 CP 首个 tag 越界（121）的伪 class 内容按普通
-// 文件处理；stub 前缀 JAR 整体按 ZIP 容器打开、条目全部可加载。
-// 对应行为：条目级 isClassFile 双检（名字+内容）失败 → UnknownResource 保留
+// 头部形似 class 但 CP 首个 tag 越界（121）的伪 class 内容按普通文件处理；
+// stub 前缀 JAR 整体按 ZIP 容器打开、条目全部可加载。
+// 条目级 isClassFile 双检（名字+内容）失败 → UnknownResource 保留
 // （不丢弃、不产出损坏 ClassResource），同容器的真实 class 条目照常加载。
 
 namespace {
@@ -221,8 +220,7 @@ std::vector<ca::u8> stubPrefixedJarBlob()
 
 }   // namespace
 
-// 伪 class 条目按普通文件保留为 UnknownResource：容器打开不因坏 class 丢条目
-// （对应上游 "corrupted-PP-tag content read as a file"）。
+// 伪 class 条目按普通文件保留为 UnknownResource：容器打开不因坏 class 丢条目。
 TEST(MjModelIoTest, PseudoClassEntryWithCorruptedTagBecomesUnknown)
 {
     FakeJarReader     reader({{"Stub.class", stubPrefixedJarBlob()}});
@@ -238,8 +236,7 @@ TEST(MjModelIoTest, PseudoClassEntryWithCorruptedTagBecomesUnknown)
 }
 
 // stub 前缀 JAR 作为容器打开：伪 class 条目与真实 class 条目共存，全部可加载
-// （对应上游 "stub-prefixed JAR read as a ZIP container"——修复前条目全都不
-// 能加载，此处断言两类条目各就各位）。
+//（两类条目各就各位）。
 TEST(MjModelIoTest, StubPrefixedJarEntriesAllLoad)
 {
     FakeJarReader reader({{"Stub.class", stubPrefixedJarBlob()},
@@ -258,8 +255,7 @@ TEST(MjModelIoTest, StubPrefixedJarEntriesAllLoad)
     EXPECT_EQ(real->getType(), ResourceType::Class);
 }
 
-// ── os29/Jbytec 样本实测形态的 fail-closed 回归 ────────────────
-// （判据与数字溯源见私有侧 survey 笔记）
+// ── 样本形态的 fail-closed 回归 ──────────────────────────────────
 
 // 目录形态 entry 藏 class 内容（OS2.9 中央目录视角：59 个 class 内容挂在
 // 'yaakov/jni/' 目录名下）：名字关拒绝 → UnknownResource 保留原始名，
@@ -344,7 +340,7 @@ TEST(MjModelIoTest, ManifestNameRoutesThroughManifestChannel)
     EXPECT_EQ(res->getType(), ResourceType::Manifest);
 }
 
-// ── Result 错误面（本批新增；mbase 同路径以 throw std::runtime_error 报错）──
+// ── Result 错误面 ───────────────────────────────────────────────
 // 全部不触磁盘：错误分支在打开文件前返回。
 
 // 空 URI 导出 class：容器非「恰好一个 ClassResource」时拒绝。

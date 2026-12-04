@@ -71,9 +71,9 @@ TEST(MjModelContainerTest, GetMutableResources)
     EXPECT_EQ(c.getResources().size(), 1);
 }
 
-// 重复 zip 条目：last-wins 保留末条目（对齐 JVM 类加载实测口径：mini jar 对照
-// 实验钉死 CEN 末现生效，推翻 issue #962 的 first-wins 误判），重复项记录在
-// duplicateResourceUris() 供导入方告警；有意静默替换走 replaceResource。
+// 重复 zip 条目：last-wins 保留末条目（对齐 JVM 类加载口径：中央目录末现
+// 生效），重复项记录在 duplicateResourceUris() 供导入方告警；有意静默替换走
+// replaceResource。
 TEST(MjModelContainerTest, DuplicateEntriesAreRecordedAndLastWins)
 {
     ResourceContainer c;
@@ -100,7 +100,7 @@ TEST(MjModelContainerTest, DuplicateEntriesAreRecordedAndLastWins)
     EXPECT_EQ(static_cast<const ClassResource*>(other)->get()[0], 0xBB);
 }
 
-// SSTO 实证形态：同名条目「垃圾 → 垃圾 → 真实类」三连（CRC 全伪的恶意罐形）。
+// SSTO 样本形态：同名条目「垃圾 → 垃圾 → 真实类」三连（CRC 全伪的恶意罐形）。
 // 末现口径下真实类整条存活；每次冲突各记一条（计数 = 冲突次数，非去重名数）。
 TEST(MjModelContainerTest, SSTOShapeGarbageFrontRealClassLastSurvives)
 {
@@ -125,7 +125,7 @@ TEST(MjModelContainerTest, SSTOShapeGarbageFrontRealClassLastSurvives)
 }
 
 // replaceResource：候选重建、事务预览等对已知 URI 的有意替换，直接覆盖
-// 且不记入重复导入告警（issue #962 引入，与 addResource 的 first-wins 区分）。
+// 且不记入重复导入告警（与 addResource 的 first-wins 区分）。
 TEST(MjModelContainerTest, ReplaceResourceOverwritesWithoutDuplicateRecord)
 {
     ResourceContainer c;
