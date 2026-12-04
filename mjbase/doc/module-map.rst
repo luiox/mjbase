@@ -29,9 +29,9 @@ mjbase 模块地图
      - ``utf8_text.hpp``
      - mapping、model、pass、renamer、project；analysis（semantic_fp）
    * - util 叶件
-     - pair/span/triple/time_util/annotation_depth 等无依赖小件；json_slots：JSON 槽位读取的通用校验与诊断构造面，按诊断类型参数化，纯头文件；hex：字节序列与十六进制文本互转
-     - ``util/json_slots.hpp``、``util/hex.hpp`` 及 ``util/``\ 下其余头文件
-     - asm/remapper、ast（annotation_depth）；spi（time_util）；mapping、renamer、project（json_slots）；analysis、mapping、project、reference（hex）；其余叶件仅测试
+     - pair/span/triple/time_util/annotation_depth 等只依赖 libca 的小件；json_slots：JSON 槽位读取的通用校验与诊断构造面，按诊断类型参数化，纯头文件；hex：字节序列与十六进制文本互转；cp_utf8：常量池 Utf8 条目的查重追加（libjbc findUtf8 与 addUtf8 的配对）
+     - ``util/json_slots.hpp``、``util/hex.hpp``、``util/cp_utf8.hpp`` 及 ``util/``\ 下其余头文件
+     - asm/remapper（annotation_depth、cp_utf8）、ast（annotation_depth）；spi（time_util、cp_utf8）；mapping、renamer、project（json_slots）；analysis、mapping、project、reference（hex）；pass（cp_utf8）；其余叶件仅测试
    * - log
      - CA_LOG 门面，接 libca_log
      - ``log_init.hpp``

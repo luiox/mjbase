@@ -14,6 +14,8 @@
 
 #include "mjbase/pass/method_rewrite_util.hpp"
 
+#include "mjbase/util/cp_utf8.hpp"
+
 namespace mjbase::pass {
 namespace {
 
@@ -102,14 +104,6 @@ bool constValueOf(const jbc::ir::ClassSession& session, const jbc::ir::Insn& in,
     return false;
 }
 
-/// 宿主 CP 查找或追加 Utf8（intern 纪律：命中既有池不膨胀；与
-/// tool_class_combiner 同款）。
-ca::u32 findOrAddUtf8(jbc::core::ClassFile& cf, std::string_view s)
-{
-    if (const ca::u32 found = cf.cp.findUtf8(s); found != 0) return found;
-    return cf.cp.addUtf8(s);
-}
-
 /// 把常量写入字段的 ConstantValue 属性（新建 RawAttr 槽）。值条目按描述符
 /// 选型：J→Long / D→Double / I→Integer / F→Float；描述符不在四类内时
 /// 调用方已先行排除。
@@ -129,7 +123,8 @@ void writeConstantValue(jbc::core::ClassFile& cf, jbc::core::MemberInfo& field,
     const std::vector<ca::u8> payload{static_cast<ca::u8>(valueCp >> 8),
                                       static_cast<ca::u8>(valueCp)};
     field.attrs.push_back(jbc::core::AttrSlot::makeNew(
-        findOrAddUtf8(cf, "ConstantValue"), std::make_unique<jbc::core::RawAttr>(payload)));
+        util::findOrAddUtf8(cf, "ConstantValue"),
+        std::make_unique<jbc::core::RawAttr>(payload)));
 }
 
 /// 字段描述符是否属于本 pass 的四类常量面。

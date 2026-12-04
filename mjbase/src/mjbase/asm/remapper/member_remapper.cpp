@@ -14,6 +14,7 @@
 #include "mjbase/jasm/classfile_utf8.hpp"
 #include "mjbase/asm/analyzer/reflection_interpreter.hpp"
 #include "mjbase/util/annotation_depth.hpp"
+#include "mjbase/util/cp_utf8.hpp"
 
 namespace mjbase::asm_remapper {
 namespace {
@@ -85,12 +86,7 @@ std::string_view classNameOfCp(const ClassFile& cf, ca::u32 classCp) noexcept
 /// modified UTF-8 再比对/落池（编码幂等，传入 cp 原始视图亦安全）。
 ca::u32 findOrAddUtf8(ClassFile& cf, std::string_view text)
 {
-    const std::string encoded = utf8ToCp(text);
-    const ConstantPool& cp    = cf.cp;
-    for (ca::u32 i = 1; i < cp.size(); ++i) {
-        if (cp.isUtf8(i) && cp.utf8Equals(i, encoded)) return i;
-    }
-    return cf.cp.addUtf8(encoded);
+    return util::findOrAddUtf8(cf, utf8ToCp(text));
 }
 
 /// @brief 类名 cp 驻留：规范形入参编码后走 session.internClass。

@@ -12,6 +12,8 @@
 
 #include "mjbase/spi/pass_pipeline.hpp"
 
+#include "mjbase/util/cp_utf8.hpp"
+
 namespace mjbase::spi {
 
 namespace frame_rewire {
@@ -236,15 +238,6 @@ ca::usize stackSlots(const std::vector<jbc::core::StackMapTableAttr::VType>& sta
         n += (v.tag == VType::kLong || v.tag == VType::kDouble) ? 2 : 1;
     }
     return n;
-}
-
-/// CP 查找/追加 Utf8 属性名（buildStackMapTable 不落属性名，挂回时归此）。
-ca::u32 findOrAddUtf8(ClassFile& cf, std::string_view name)
-{
-    for (ca::u32 i = 1; i < cf.cp.size(); ++i) {
-        if (cf.cp.isUtf8(i) && cf.cp.utf8Equals(i, name)) return i;
-    }
-    return cf.cp.addUtf8(name);
 }
 
 /// 嵌套属性是否为 LNT / LVT(LVTT) / SMT（有布局敏感字段的三族）。
@@ -569,7 +562,7 @@ void rewireFramesAfterLower(jbc::ir::ClassSession& session, const MethodScope& s
                                }),
                 attrs.end());
     attrs.push_back(
-        AttrSlot::makeNew(findOrAddUtf8(cf, "StackMapTable"),
+        AttrSlot::makeNew(util::findOrAddUtf8(cf, "StackMapTable"),
                           std::unique_ptr<jbc::core::AttrBody>(std::move(attach))));
     // Code 属性重编码由 lower 置脏保证；嵌套槽 State::New 强制重编码。
 }
