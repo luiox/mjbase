@@ -39,8 +39,7 @@ public:
 
     /// @brief Parse text with a registered format.
     ///
-    /// 未注册的格式名返回 Err(UnknownFormat)（原 mbase 静默返回空产物，改走
-    /// 错误通道）；已注册格式的行级宽容语义。
+    /// 未注册的格式名返回 Err(UnknownFormat)；已注册格式的行级宽容语义。
     ca::Result<IntermediateMapping, MappingError> parse(
         ca::str::Utf8StringRef name, ca::str::Utf8StringRef mappingText) const;
 
@@ -51,7 +50,7 @@ public:
         ca::str::Utf8StringRef name, const IntermediateMapping& mappings) const;
 
 private:
-    // -- arena 死亡点声明（memory-governance-plan §5-P1③）--
+    // -- arena 死亡点声明 --
     // 本成员持有本注册表私有的 Utf8StringArena：registerFormat() 把格式名
     // arena_.intern 后作为 factories_ 的 key，formatNames() 返回的 Utf8StringRef
     // 即这些 key 的视图。hasFormat/createFormat 不返回视图；parse() 返回的
