@@ -9,7 +9,7 @@
 /// Throwable 族表，再走项目内类层次（mjbase hierarchy，从会话骨架建图）。
 ///
 /// 方法身份/异常类型一律 KeyPool 驻留（MemberKey / string_view 视图），
-/// 不再持有 std::string 拷贝；查询接口收 string_view。
+/// 不持有 std::string 拷贝；查询接口收 string_view。
 /// 扫描序 = 容器迭代序。
 #pragma once
 
