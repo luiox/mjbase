@@ -185,8 +185,8 @@ ca::Result<StoreRecoveryReport, ProjectStoreError> scanBundleRecovery(
         report.manifestError = std::move(manifestLoaded).unwrap_err();
         report.manifestState = ManifestLoadState::Unloadable;
         report.diagnostics.push_back(
-            copyOf("recovery scan: store manifest unloadable (degraded-orphan state per design "
-                   "section 8.2-2; section files are report-only, never auto-pruned): " +
+            copyOf("recovery scan: store manifest unloadable (degraded-orphan state; section "
+                   "files are report-only, never auto-pruned): " +
                    report.manifestError.message.to_std_string()));
     }
     else {
@@ -318,9 +318,8 @@ ca::Result<StoreRecoveryReport, ProjectStoreError> scanBundleRecovery(
             std::string("recovery scan: orphan section file '") + file +
             "' under sections/: " +
             (loadablePolicy == OrphanPrunePolicy::AfterFirstFlush
-                 ? std::string("prunable after first successful flush (design section 8.2-4)")
-                 : std::string("never auto-pruned (unloadable manifest, design section 8.2-2; "
-                               "P1 red line)"))));
+                 ? std::string("prunable after first successful flush")
+                 : std::string("never auto-pruned (unloadable manifest)"))));
     }
     // 步骤 3 的收容词根额外匹配行先于本循环入列——按文件名整列定序，保住
     // "同状态重扫逐字段一致"（报告头注）。
@@ -407,7 +406,7 @@ StorePruneReport pruneOrphanSections(const Utf8StringRef& bundleDir,
             outcome.skipped.push_back(copyOf(row->fileName.ref()));
             outcome.diagnostics.push_back(copyOf(
                 "orphan prune: skipped '" + path + "': manifest unreadable at prune time (" +
-                reason + "); nothing prunable while the manifest cannot be read (P1 red line)"));
+                reason + "); nothing prunable while the manifest cannot be read"));
         }
         return outcome;
     }
@@ -469,7 +468,7 @@ StorePruneReport pruneOrphanSections(const Utf8StringRef& bundleDir,
             outcome.diagnostics.push_back(copyOf(
                 "orphan prune: skipped '" + path +
                 "': not a regular file at prune time; non-regular entries are never "
-                "touched (design section 8.2)"));
+                "touched"));
             continue;
         }
         if (!pathReadable(path)) {

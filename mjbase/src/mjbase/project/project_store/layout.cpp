@@ -153,7 +153,7 @@ ca::Result<void, ProjectStoreError> createBundleSkeleton(const Utf8StringRef& di
         return ca::Err(makeError(
             ProjectStoreErrorKind::Open,
             "cannot create bundle: '" + dirArg +
-                "' is a bare project file; bundles are directories (see upgradeFromFile, C2)"));
+                "' is a bare project file; bundles are directories"));
     }
     if (kind == StorePathKind::Other) {
         return ca::Err(makeError(ProjectStoreErrorKind::Open,

@@ -332,7 +332,7 @@ long long spawnAndKillChildProcess()
 
 TEST(MjProjectStoreTest, createBundleSkeletonLaysOutBundleAndStaysAnalysisProjectReadable)
 {
-    const auto  dir = freshTempDir("project_store_c1_skeleton.mjt-project");
+    const auto  dir = freshTempDir("project_store_skeleton.mjt-project");
 
     ASSERT_FALSE(createBundleSkeleton(refOf(dir.string())).is_err());
 
@@ -375,8 +375,8 @@ TEST(MjProjectStoreTest, createBundleSkeletonLaysOutBundleAndStaysAnalysisProjec
 
 TEST(MjProjectStoreTest, classifyStorePathDiscriminatesDirectoryBareAndMissing)
 {
-    const auto  dir   = freshTempDir("project_store_c1_classify.mjt-project");
-    const auto  bare  = test::getTempOutPath("project_store_c1_bare.mjt-project");
+    const auto  dir   = freshTempDir("project_store_classify.mjt-project");
+    const auto  bare  = test::getTempOutPath("project_store_bare.mjt-project");
 
     EXPECT_EQ(StorePathKind::Missing, classifyStorePath(refOf(dir.string())));
 
@@ -478,7 +478,7 @@ TEST(MjProjectStoreTest, manifestWriteIsDeterministicAndRoundtripsFieldExact)
     EXPECT_EQ(firstText, writeOrDie(back));
 
     // 文件级闭环：落盘 → readStoreManifestFile → 重写一致（§11-1 骨架）。
-    const auto  dir = freshTempDir("project_store_c1_manifest_roundtrip.mjt-project");
+    const auto  dir = freshTempDir("project_store_manifest_roundtrip.mjt-project");
     ASSERT_FALSE(createBundleSkeleton(refOf(dir.string())).is_err());
     // 骨架为空清单；把带条目的清单写进 store.json（模拟 flush 后状态）。
     ASSERT_FALSE(ca::fs::FileUtil::write_text((dir / "store.json").string(), firstText).is_err());
@@ -755,7 +755,7 @@ TEST(MjProjectStoreTest, sectionNameRulesRejectInvalidNames)
 
 TEST(MjProjectStoreTest, readStoreManifestFileReportsMissingAndCorruptAsOpen)
 {
-    const auto  dir = freshTempDir("project_store_c1_read.mjt-project");
+    const auto  dir = freshTempDir("project_store_read.mjt-project");
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     ASSERT_TRUE(std::filesystem::is_directory(dir));
@@ -782,7 +782,7 @@ TEST(MjProjectStoreTest, readStoreManifestFileReportsMissingAndCorruptAsOpen)
 
 TEST(MjProjectStoreTest, sectionWriteReadRoundtripRegistersExactHashAndSize)
 {
-    const auto  dir    = freshTempDir("project_store_c2_roundtrip.mjt-project");
+    const auto  dir    = freshTempDir("project_store_roundtrip.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -849,7 +849,7 @@ TEST(MjProjectStoreTest, sectionWriteReadRoundtripRegistersExactHashAndSize)
 
 TEST(MjProjectStoreTest, verifySectionDetectsTruncationAppendCorruptionAndMissing)
 {
-    const auto  dir    = freshTempDir("project_store_c2_damage.mjt-project");
+    const auto  dir    = freshTempDir("project_store_damage.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -926,7 +926,7 @@ TEST(MjProjectStoreTest, verifySectionDetectsTruncationAppendCorruptionAndMissin
 
 TEST(MjProjectStoreTest, stagedHalfCommitResidueIsolatedFromPublishedState)
 {
-    const auto  dir    = freshTempDir("project_store_c2_halfcommit.mjt-project");
+    const auto  dir    = freshTempDir("project_store_halfcommit.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -975,8 +975,8 @@ TEST(MjProjectStoreTest, stagedHalfCommitResidueIsolatedFromPublishedState)
 
 TEST(MjProjectStoreTest, sectionWriteIsByteDeterministicAndSelfHealing)
 {
-    const auto  dirA   = freshTempDir("project_store_c2_det_a.mjt-project");
-    const auto  dirB   = freshTempDir("project_store_c2_det_b.mjt-project");
+    const auto  dirA   = freshTempDir("project_store_det_a.mjt-project");
+    const auto  dirB   = freshTempDir("project_store_det_b.mjt-project");
     const std::string dirAStr = dirA.string();
     const std::string dirBStr = dirB.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirAStr)).is_err());
@@ -1087,7 +1087,7 @@ TEST(MjProjectStoreTest, emptyEngineAndProfileNormalizeToAbsent)
 
 TEST(MjProjectStoreTest, manifestTransactionCommitsRegistrationsIdempotently)
 {
-    const auto        dir    = freshTempDir("project_store_c3_txn_commit.mjt-project");
+    const auto        dir    = freshTempDir("project_store_txn_commit.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -1178,7 +1178,7 @@ TEST(MjProjectStoreTest, manifestTransactionCommitsRegistrationsIdempotently)
 
 TEST(MjProjectStoreTest, manifestTransactionRefusesUnloadableManifestAndNeverTouchesData)
 {
-    const auto        dir    = freshTempDir("project_store_c3_txn_unloadable.mjt-project");
+    const auto        dir    = freshTempDir("project_store_txn_unloadable.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -1292,7 +1292,7 @@ TEST(MjProjectStoreTest, manifestTransactionRefusesUnloadableManifestAndNeverTou
 
 TEST(MjProjectStoreTest, manifestTransactionSurvivesInterruptedTxnResidue)
 {
-    const auto        dir    = freshTempDir("project_store_c3_txn_interrupted.mjt-project");
+    const auto        dir    = freshTempDir("project_store_txn_interrupted.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -1337,7 +1337,7 @@ TEST(MjProjectStoreTest, manifestTransactionSurvivesInterruptedTxnResidue)
 TEST(MjProjectStoreTest, manifestTransactionRenameRetryExhaustionReportsIoAndRecovers)
 {
 #ifdef _WIN32
-    const auto        dir    = freshTempDir("project_store_c3_txn_retry.mjt-project");
+    const auto        dir    = freshTempDir("project_store_txn_retry.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -1384,7 +1384,7 @@ TEST(MjProjectStoreTest, manifestTransactionRenameRetryExhaustionReportsIoAndRec
 
 TEST(MjProjectStoreTest, manifestTransactionVerifiesUpsertsAgainstPublishedBytes)
 {
-    const auto        dir    = freshTempDir("project_store_c3_txn_verify.mjt-project");
+    const auto        dir    = freshTempDir("project_store_txn_verify.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -1461,7 +1461,7 @@ TEST(MjProjectStoreTest, manifestTransactionVerifiesUpsertsAgainstPublishedBytes
 
 TEST(MjProjectStoreTest, manifestTransactionRemovesSectionsByTombstone)
 {
-    const auto        dir    = freshTempDir("project_store_c3_txn_tombstone.mjt-project");
+    const auto        dir    = freshTempDir("project_store_txn_tombstone.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -1604,7 +1604,7 @@ const StoreOrphanRow* findOrphan(const std::vector<StoreOrphanRow>& rows, const 
 
 TEST(MjProjectStoreTest, recoveryScanClassifiesOkDamagedAndTwoTierOrphans)
 {
-    const auto        dir    = freshTempDir("project_store_c4_scan_ledger.mjt-project");
+    const auto        dir    = freshTempDir("project_store_scan_ledger.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -1662,14 +1662,14 @@ TEST(MjProjectStoreTest, recoveryScanClassifiesOkDamagedAndTwoTierOrphans)
     for (const auto& diagnostic : report.diagnostics) allDiag += diagnostic.to_std_string() + "\n";
     EXPECT_NE(std::string::npos, allDiag.find("damaged section 'decode.string'"));
     EXPECT_NE(std::string::npos, allDiag.find("orphan section file 'extra.jsonl'"));
-    EXPECT_NE(std::string::npos, allDiag.find("8.2-4"));
+    EXPECT_NE(std::string::npos, allDiag.find("prunable after first successful flush"));
 }
 
 //-- C4 扫描只读性（专测）：两种清单态下零触盘、txn 残留不代清 ------------------
 
 TEST(MjProjectStoreTest, recoveryScanIsReadOnlyInBothManifestStates)
 {
-    const auto        dir    = freshTempDir("project_store_c4_scan_readonly.mjt-project");
+    const auto        dir    = freshTempDir("project_store_scan_readonly.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -1707,7 +1707,7 @@ TEST(MjProjectStoreTest, recoveryScanIsReadOnlyInBothManifestStates)
 
 TEST(MjProjectStoreTest, unloadableManifestOrphansAreAlwaysNeverPrune)
 {
-    const auto        dir    = freshTempDir("project_store_c4_never_prune.mjt-project");
+    const auto        dir    = freshTempDir("project_store_never_prune.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -1798,7 +1798,7 @@ TEST(MjProjectStoreTest, unloadableManifestOrphansAreAlwaysNeverPrune)
 
 TEST(MjProjectStoreTest, recoveryScanKeepsRetainedBytesOutOfPrunableOrphans)
 {
-    const auto        dir    = freshTempDir("project_store_c4_retained.mjt-project");
+    const auto        dir    = freshTempDir("project_store_retained.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -1884,7 +1884,7 @@ TEST(MjProjectStoreTest, recoveryScanKeepsRetainedBytesOutOfPrunableOrphans)
 TEST(MjProjectStoreTest, recoveryScanReportsDamagedOnIoReadFailureInsteadOfOk)
 {
 #ifdef _WIN32
-    const auto        dir    = freshTempDir("project_store_c4_io_damaged.mjt-project");
+    const auto        dir    = freshTempDir("project_store_io_damaged.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -1928,7 +1928,7 @@ TEST(MjProjectStoreTest, recoveryScanReportsDamagedOnIoReadFailureInsteadOfOk)
 
 TEST(MjProjectStoreTest, prunePolicyBoundaryRegisteredAndDamagedNeverMixIntoOrphans)
 {
-    const auto        dir    = freshTempDir("project_store_c4_policy_boundary.mjt-project");
+    const auto        dir    = freshTempDir("project_store_policy_boundary.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -1986,7 +1986,7 @@ TEST(MjProjectStoreTest, prunePolicyBoundaryRegisteredAndDamagedNeverMixIntoOrph
 
 TEST(MjProjectStoreTest, storeLockAcquireHoldsExclusiveReportsOwnerAndRemovesOnRelease)
 {
-    const auto        dir    = freshTempDir("project_store_c5_acquire.mjt-project");
+    const auto        dir    = freshTempDir("project_store_acquire.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -2035,7 +2035,7 @@ TEST(MjProjectStoreTest, storeLockAcquireHoldsExclusiveReportsOwnerAndRemovesOnR
     EXPECT_FALSE(std::filesystem::exists(lockPath));
 
     // bundle 目录不存在 → Io（真实文件系统失败，不吞错不造目录）。
-    const auto missing = freshTempDir("project_store_c5_missing_dir.mjt-project");
+    const auto missing = freshTempDir("project_store_missing_dir.mjt-project");
     auto onMissing = acquireStoreLock(refOf(missing.string()));
     ASSERT_TRUE(onMissing.is_err());
     const auto missingError = std::move(onMissing).unwrap_err();
@@ -2047,16 +2047,16 @@ TEST(MjProjectStoreTest, storeLockAcquireHoldsExclusiveReportsOwnerAndRemovesOnR
 
 TEST(MjProjectStoreTest, storeLockAutoTakeoverSucceedsExactlyOnceOnDeadPidLockFile)
 {
-    const auto        dir    = freshTempDir("project_store_c5_takeover.mjt-project");
+    const auto        dir    = freshTempDir("project_store_takeover.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
     // §11-3 死 pid 构造法（主法）：spawn 子进程 → 取 pid → kill。
     const long long deadPid = spawnAndKillChildProcess();
-    ASSERT_GT(deadPid, 0) << "spawn failed; §11-3 fallback is improbable-pid + skip";
+    ASSERT_GT(deadPid, 0) << "spawn failed";
     if (storeLockPidAlive(deadPid)) {
         GTEST_SKIP() << "cannot prove child pid " << deadPid
-                     << " death (fail-closed probe says alive); skip per section 11-3";
+                     << " death (the probe reports it alive); skip";
     }
 
     // 以死 pid 手写 lock 文件（正常文件 API，§11 平台注意）。
@@ -2094,7 +2094,7 @@ TEST(MjProjectStoreTest, storeLockAutoTakeoverSucceedsExactlyOnceOnDeadPidLockFi
 
 TEST(MjProjectStoreTest, storeLockUnparseableContentIsFailClosedLiveLockRefusingAutoTakeover)
 {
-    const auto        dir    = freshTempDir("project_store_c5_unparseable.mjt-project");
+    const auto        dir    = freshTempDir("project_store_unparseable.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
     const auto lockPath = dir / kProjectStoreLockName;
@@ -2141,7 +2141,7 @@ TEST(MjProjectStoreTest, storeLockUnparseableContentIsFailClosedLiveLockRefusing
 
 TEST(MjProjectStoreTest, storeLockStealLockPreemptsLiveOwnerAndRecordsPreemptionDiagnostic)
 {
-    const auto        dir    = freshTempDir("project_store_c5_steal.mjt-project");
+    const auto        dir    = freshTempDir("project_store_steal.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
     const auto lockPath = dir / kProjectStoreLockName;
@@ -2202,16 +2202,16 @@ TEST(MjProjectStoreTest, storeLockStealLockPreemptsLiveOwnerAndRecordsPreemption
 TEST(MjProjectStoreTest, storeLockRemovalFailureFailsClosedAndRecoversAfterBlockerCloses)
 {
 #ifdef _WIN32
-    const auto        dir    = freshTempDir("project_store_c5_blocked.mjt-project");
+    const auto        dir    = freshTempDir("project_store_blocked.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
     const auto lockPath = dir / kProjectStoreLockName;
 
     const long long deadPid = spawnAndKillChildProcess();
-    ASSERT_GT(deadPid, 0) << "spawn failed; §11-3 fallback is improbable-pid + skip";
+    ASSERT_GT(deadPid, 0) << "spawn failed";
     if (storeLockPidAlive(deadPid)) {
         GTEST_SKIP() << "cannot prove child pid " << deadPid
-                     << " death (fail-closed probe says alive); skip per section 11-3";
+                     << " death (the probe reports it alive); skip";
     }
     const std::string ghost =
         writeLockOrDie(dir, lockJson(deadPid, "2026-01-01T00:00:00Z", "ghost-process"));
@@ -2270,7 +2270,7 @@ TEST(MjProjectStoreTest, storeLockPidProbeFailClosedDiscipline)
 #endif
     if (storeLockPidAlive(kImprobable)) {
         GTEST_SKIP() << "improbable pid " << kImprobable
-                     << " happened to be alive; skip per section 11-3";
+                     << " happened to be alive; skip";
     }
     SUCCEED() << "improbable pid " << kImprobable << " proven dead";
 }
@@ -2279,7 +2279,7 @@ TEST(MjProjectStoreTest, storeLockPidProbeFailClosedDiscipline)
 
 TEST(MjProjectStoreTest, recoveryScanLeavesStoreLockUntouched)
 {
-    const auto        dir    = freshTempDir("project_store_c5_scan_boundary.mjt-project");
+    const auto        dir    = freshTempDir("project_store_scan_boundary.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -2317,7 +2317,7 @@ TEST(MjProjectStoreTest, recoveryScanLeavesStoreLockUntouched)
 TEST(MjProjectStoreTest, storeLockPosixReleaseVerifiesOwnershipAndSparesPreemptorsLock)
 {
 #ifndef _WIN32
-    const auto        dir    = freshTempDir("project_store_c5_posix_release.mjt-project");
+    const auto        dir    = freshTempDir("project_store_posix_release.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
     const auto lockPath = dir / kProjectStoreLockName;
@@ -2358,7 +2358,7 @@ TEST(MjProjectStoreTest, storeLockPosixReleaseVerifiesOwnershipAndSparesPreempto
 
 TEST(MjProjectStoreTest, storeLockUnreadableContentKeepsStealLockExitOpen)
 {
-    const auto        dir    = freshTempDir("project_store_c5_unreadable.mjt-project");
+    const auto        dir    = freshTempDir("project_store_unreadable.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
     const auto lockPath = dir / kProjectStoreLockName;
@@ -2451,7 +2451,7 @@ StoreSectionEntry makeRetainedEntry(const char* name, const std::string& bytes)
 
 TEST(MjProjectStoreTest, pruneOrphansRemovesAfterFirstFlushOnlyAndNeverZeroTouch)
 {
-    const auto        dir    = freshTempDir("project_store_r62_prune_basic.mjt-project");
+    const auto        dir    = freshTempDir("project_store_prune_basic.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -2525,7 +2525,7 @@ TEST(MjProjectStoreTest, pruneOrphansRemovesAfterFirstFlushOnlyAndNeverZeroTouch
 
 TEST(MjProjectStoreTest, pruneOrphansSkipsUnverifiablePathsWithDiagnostic)
 {
-    const auto        dir    = freshTempDir("project_store_r62_prune_ec.mjt-project");
+    const auto        dir    = freshTempDir("project_store_prune_ec.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -2606,7 +2606,7 @@ TEST(MjProjectStoreTest, pruneOrphansSkipsUnverifiablePathsWithDiagnostic)
 
 TEST(MjProjectStoreTest, pruneOrphansRefusesAllWhileManifestUnreadableNow)
 {
-    const auto        dir    = freshTempDir("project_store_r62_prune_manifest.mjt-project");
+    const auto        dir    = freshTempDir("project_store_prune_manifest.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -2629,7 +2629,7 @@ TEST(MjProjectStoreTest, pruneOrphansRefusesAllWhileManifestUnreadableNow)
     EXPECT_EQ("extra.jsonl", pruned.skipped[0].to_std_string());
     const std::string diag = joinDiagnostics(pruned.diagnostics);
     EXPECT_NE(std::string::npos, diag.find("manifest unreadable at prune time"));
-    EXPECT_NE(std::string::npos, diag.find("P1 red line"));
+    EXPECT_NE(std::string::npos, diag.find("nothing prunable while the manifest cannot be read"));
     EXPECT_NE(std::string::npos, diag.find("extra.jsonl"));
     // 文件原样保留（绝不带病删的物理面）。
     EXPECT_EQ(extra, readFileOrDie(dir / "sections" / "extra.jsonl"));
@@ -2637,7 +2637,7 @@ TEST(MjProjectStoreTest, pruneOrphansRefusesAllWhileManifestUnreadableNow)
 
 TEST(MjProjectStoreTest, pruneOrphansSkipsFilesNowClaimedByCurrentManifest)
 {
-    const auto        dir    = freshTempDir("project_store_r62_prune_claim.mjt-project");
+    const auto        dir    = freshTempDir("project_store_prune_claim.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -2680,7 +2680,7 @@ TEST(MjProjectStoreTest, pruneOrphansSkipsFilesNowClaimedByCurrentManifest)
 
 TEST(MjProjectStoreTest, pruneOrphansCaseVariantClaimWindowsInsensitivePosixSensitive)
 {
-    const auto        dir    = freshTempDir("project_store_r62_prune_case.mjt-project");
+    const auto        dir    = freshTempDir("project_store_prune_case.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -2742,7 +2742,7 @@ TEST(MjProjectStoreTest, pruneOrphansCaseVariantClaimWindowsInsensitivePosixSens
 
 TEST(MjProjectStoreTest, recoveryScanRetainedStemCaseVariantTwoStateFork)
 {
-    const auto        dir    = freshTempDir("project_store_r62_stem_case.mjt-project");
+    const auto        dir    = freshTempDir("project_store_stem_case.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 
@@ -2800,7 +2800,7 @@ TEST(MjProjectStoreTest, recoveryScanPosixCaseSensitiveStemCoexistence)
     GTEST_SKIP() << "case-differing coexistence needs a POSIX filesystem; the Windows "
                     "folding side is pinned by recoveryScanRetainedStemCaseVariantTwoStateFork";
 #else
-    const auto        dir    = freshTempDir("project_store_r62_stem_coexist.mjt-project");
+    const auto        dir    = freshTempDir("project_store_stem_coexist.mjt-project");
     const std::string dirStr = dir.string();
     ASSERT_FALSE(createBundleSkeleton(refOf(dirStr)).is_err());
 

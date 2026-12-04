@@ -823,16 +823,16 @@ ca::Result<StoreManifest, ProjectStoreError> commitStoreManifestTransaction(
         const bool  unloadable = isManifestUnloadableKind(error.kind);
         const char* route =
             unloadable
-                ? "manifest is unloadable (degraded-orphan state per design section 8.2-2; "
-                  "CP-1 final ruling, C4: Open, parse-time Schema and Io read failures all "
-                  "count - prefer false-unloadable over a wrong prune)"
+                ? "manifest is unloadable (degraded-orphan state: open, parse-time schema "
+                  "and io read failures all count; a false unloadable verdict is preferred "
+                  "over a wrong prune)"
                 : "manifest error outside the unloadable surface (unexpected kind; fail-closed "
                   "refusal)";
         ca::str::Utf8StringBuilder builder;
         builder.append(copyOf("store manifest transaction refused: "))
                .append(route)
                .append("; store.json left untouched, unloadable-manifest orphans are never "
-                       "auto-pruned (P1); original error: ")
+                       "auto-pruned; original error: ")
                .append(error.message.ref());
         error.message = builder.build_or_empty();
         return ca::Err(std::move(error));
