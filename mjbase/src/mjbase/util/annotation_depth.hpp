@@ -3,10 +3,9 @@
 ///
 /// 背景（doc:upstream-annotation-recursion）：libjbc 0.4.22 的
 /// readAnnotation/readElemValue 互递归无深度上限，敌意类可携约 3000 层 '@'
-/// 嵌套注解使 decodeAttr 栈溢出（AAC 壳 oo.class 实证，MSVC ASAN 抓到第一
-/// 现场）。同族解码面均已有界：jbc/type/signature.cpp kMaxNesting=255、
-/// libjclassfile annotation_reader DepthGuard——唯 attr_codec 注解族缺守卫
-/// （上游条目挂账，跟进修复合入后本守卫退役）。
+/// 嵌套注解使 decodeAttr 栈溢出。同族解码面均已有界：jbc/type/signature.cpp
+/// kMaxNesting=255、libjclassfile annotation_reader DepthGuard——唯 attr_codec
+/// 注解族缺守卫。
 ///
 /// 本预检按同一语法对原始属性字节做迭代走查（显式栈，不递归），只在能
 /// 证明嵌套超限时拒绝；形状歧义 / 截断 / 未知 target_type 一律放行——那些
