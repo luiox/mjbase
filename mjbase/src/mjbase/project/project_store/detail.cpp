@@ -46,14 +46,6 @@ Utf8String copyOf(const std::string& value)
     return Utf8String::from_data(reinterpret_cast<const ca::u8*>(value.data()), value.size());
 }
 
-ProjectStoreError makeError(ProjectStoreErrorKind kind, const std::string& message)
-{
-    ProjectStoreError error;
-    error.kind    = kind;
-    error.message = copyOf(message);
-    return error;
-}
-
 std::string utf8SafeSystemText(const std::string& raw)
 {
     bool asciiOnly = true;

@@ -31,7 +31,7 @@ Utf8String copyOf(const Utf8StringRef& value);
 Utf8String copyOf(const std::string& value);
 
 /// @brief 不归属任何 section 的错误。
-ProjectStoreError makeError(ProjectStoreErrorKind kind, const std::string& message);
+constexpr auto makeError = &ProjectStoreDiag::make;
 
 /// 系统错误文案的 UTF-8 安全化（错误消息构造**不得抛**——全库 Result 纪律）。
 ///
