@@ -51,7 +51,7 @@ void MethodHierarchy::build(const ClassHierarchy& ch)
         }
     }
 
-    // Phase 2：override 连通（旧并查集语义）。
+    // Phase 2：override 连通（并查集）。
     // 每个虚声明与「最近一个声明同签名的父类」 unite（传递闭包由各对
     // 相邻覆盖），再与接口闭包上全部同签名虚声明 unite。
     std::vector<ca::u32> parent(decls_.size());
@@ -68,8 +68,8 @@ void MethodHierarchy::build(const ClassHierarchy& ch)
             const auto jt = it->second.find(packSig(d.key.name, d.key.desc));
             if (jt == it->second.end()) continue;
             const Decl& super = decls_[jt->second];
-            // 最近的「虚」声明成链；中间的非虚同名声明不截断链（旧 virtMap
-            // 只含虚方法，等价于越过非虚声明继续上行）。
+            // 最近的「虚」声明成链；中间的非虚同名声明不截断链（越过非虚
+            // 声明继续上行）。
             if (isVirtualDecl(super)) {
                 ufUnite(parent, i, jt->second);
                 break;
