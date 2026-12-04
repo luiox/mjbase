@@ -9,6 +9,8 @@
 
 #include "mjbase/project/analysis_db/detail/sqlite.hpp"
 #include "mjbase/project/analysis_db/detail/schema.hpp"
+#include "mjbase/util/hex.hpp"
+#include "mjbase/utf8_text.hpp"
 
 namespace mjbase::project {
 
@@ -27,18 +29,11 @@ ca::Result<void, AnalysisDbError> validateMethodFingerprint(const analysis::Sema
                              "fingerprint must not be all zero (uninitialized SemanticFp?)"));
 }
 
-/// @brief 32 字节哈希 → 64 位小写 hex 文本（与 analysis 层 hexOf 同构）。
-///        存储面只存 BLOB 字节，hex 是读出时的派生文本形态，不单独存储。
+/// @brief 32 字节哈希 → 64 位小写 hex 文本。存储面只存 BLOB 字节，hex 是读出
+///        时的派生文本形态，不单独存储。
 ca::str::Utf8String fpHexOf(const ca::u8* bytes)
 {
-    static constexpr char kDigits[] = "0123456789abcdef";
-    char                  text[analysis::kSemanticFpHashBytes * 2];
-    for (ca::usize i = 0; i < analysis::kSemanticFpHashBytes; ++i) {
-        text[2 * i]     = kDigits[bytes[i] >> 4];
-        text[2 * i + 1] = kDigits[bytes[i] & 0x0F];
-    }
-    return ca::str::Utf8String::from_data_unchecked(reinterpret_cast<const ca::u8*>(text),
-                                                    sizeof(text));
+    return copyOf(util::hexText(bytes, analysis::kSemanticFpHashBytes));
 }
 
 /// @brief 从 BLOB 列读指纹值：字节逐位拷入，hex 派生重建。

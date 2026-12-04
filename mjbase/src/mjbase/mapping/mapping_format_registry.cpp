@@ -8,6 +8,8 @@
 #include "shadow_alias_format.hpp"
 #include "tiny_v2_mapping.hpp"
 
+#include "mjbase/util/hex.hpp"
+
 namespace mjbase::mapping {
 namespace {
 
@@ -18,41 +20,6 @@ using Utf8StringRef     = ca::str::Utf8StringRef;
 Utf8StringRef ref(const char* text)
 {
     return Utf8StringRef::from_cstr(text);
-}
-
-std::string hexEncode(const std::string& text)
-{
-    static constexpr char digits[] = "0123456789abcdef";
-    std::string           result;
-    result.reserve(text.size() * 2);
-    for (const auto ch : text) {
-        const auto byte = static_cast<unsigned char>(ch);
-        result.push_back(digits[byte >> 4]);
-        result.push_back(digits[byte & 0x0f]);
-    }
-    return result;
-}
-
-int hexDigit(char ch)
-{
-    if (ch >= '0' && ch <= '9') return ch - '0';
-    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
-    if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
-    return -1;
-}
-
-std::string hexDecode(const std::string& text)
-{
-    if ((text.size() & 1u) != 0) return {};
-    std::string result;
-    result.reserve(text.size() / 2);
-    for (ca::usize i = 0; i < text.size(); i += 2) {
-        const auto high = hexDigit(text[i]);
-        const auto low  = hexDigit(text[i + 1]);
-        if (high < 0 || low < 0) return {};
-        result.push_back(static_cast<char>((high << 4) | low));
-    }
-    return result;
 }
 
 std::vector<Utf8StringRef> linesOfRef(Utf8StringRef text);
@@ -73,7 +40,7 @@ void appendEmbeddedSources(Utf8StringBuilder& out, Utf8StringRef target,
         out.append(xml ? "<!-- mjbase-source " : "# mjbase-source ");
         out.append(format.ref());
         out.append("\t");
-        const auto encoded = hexEncode(source.to_std_string());
+        const auto encoded = util::hexText(source.to_std_string());
         out.append(Utf8StringRef::from_cstr(encoded.c_str()));
         out.append(xml ? " -->\n" : "\n");
     }
@@ -101,7 +68,7 @@ void restoreEmbeddedSources(IntermediateMapping& mappings, Utf8StringRef text)
         const auto split = payload.rfind('\t');
         if (split == std::string::npos) continue;
         const auto format  = payload.substr(0, split);
-        const auto decoded = hexDecode(payload.substr(split + 1));
+        const auto decoded = util::parseHexText(payload.substr(split + 1));
         if (format.empty() || decoded.empty()) continue;
         mappings.rememberSource(Utf8StringRef::from_cstr(format.c_str()),
                                 Utf8StringRef::from_cstr(decoded.c_str()));

@@ -18,6 +18,9 @@
 #include "jbc/core/insn_codec.hpp"
 #include "jbc/core/opcode.hpp"
 
+#include "mjbase/util/hex.hpp"
+#include "mjbase/utf8_text.hpp"
+
 namespace mjbase::analysis {
 namespace {
 
@@ -116,14 +119,7 @@ constexpr ca::u32 kInvalidCanon = 0xFFFFFFFFu;
 /// @brief 32 字节哈希 → 64 位小写 hex 文本。
 ca::str::Utf8String hexOf(const std::array<ca::u8, kSemanticFpHashBytes>& bytes)
 {
-    static constexpr char kDigits[] = "0123456789abcdef";
-    char                  text[kSemanticFpHashBytes * 2];
-    for (ca::usize i = 0; i < bytes.size(); ++i) {
-        text[2 * i]     = kDigits[bytes[i] >> 4];
-        text[2 * i + 1] = kDigits[bytes[i] & 0x0F];
-    }
-    return ca::str::Utf8String::from_data_unchecked(
-        reinterpret_cast<const ca::u8*>(text), sizeof(text));
+    return copyOf(util::hexText(bytes.data(), bytes.size()));
 }
 
 std::string_view classNameAt(const ClassFile& cf, ca::u32 classCp)
