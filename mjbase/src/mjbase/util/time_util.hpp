@@ -8,7 +8,7 @@ namespace mjbase::util {
 ///
 /// 项目内（尤其进度反馈、热路径计时）一律经 TimeUtil，禁止在调用点散用
 /// `std::chrono::steady_clock::now()` / `duration_cast` / `time_since_epoch`
-/// 这些冗长接口。静态方法类风格（原 `RandomUtil` 已删除，见 dev_plan H）。
+/// 这些冗长接口。静态方法类风格。
 ///
 /// `TimePoint` 虽然是 chrono 类型的别名，但只作为**不透明 token** 在本类
 /// 的 API 之间传递，调用方 include 本头即可，无需直接处理 chrono。
