@@ -14,6 +14,7 @@
 #include "mjbase/analysis/cp_refs.hpp"
 #include "mjbase/hierarchy/summary.hpp"
 #include "mjbase/util/access_flags.hpp"
+#include "mjbase/util/descriptor.hpp"
 
 namespace mjbase::asm_analyzer {
 
@@ -165,21 +166,6 @@ namespace {
 // ---------------------------------------------------------------------------
 // 描述符与容器集合（类型描述符判定的描述符直读版）
 // ---------------------------------------------------------------------------
-
-/// 方法描述符的参数类型序列（"(" 后逐类型；复用 jbc 引擎的 oneType 扫描）。
-std::vector<std::string_view> paramTypes(std::string_view desc)
-{
-    std::vector<std::string_view> types;
-    if (desc.empty() || desc.front() != '(') return types;
-    ca::usize pos = 1;
-    while (pos < desc.size() && desc[pos] != ')') {
-        const std::string_view t = jbc::analysis::detail::oneType(desc, pos);
-        if (t.empty()) break;
-        types.push_back(t);
-        pos += t.size();
-    }
-    return types;
-}
 
 /// 方法描述符的返回类型；畸形返回空。
 std::string_view returnTypeOf(std::string_view desc)
@@ -353,7 +339,7 @@ void buildMethodContexts(const std::vector<mjbase::analysis::ScannedClass>&     
             ctx->sig.desc        = ctx->desc;
             ctx->code            = m.code.get();
 
-            ctx->paramDescs = paramTypes(ctx->desc);
+            ctx->paramDescs = util::paramTypes(ctx->desc);
             if (!ctx->desc.empty() && ctx->desc.front() != '(') {
                 ctx->malformed = true;   // 描述符非 '(' 开头即畸形
             }
@@ -671,7 +657,7 @@ std::optional<AliasMethodSummary> summarizeLinear(const AliasMethodContext& ctx,
                 break;
             }
             const bool             callStatic = op == Op::INVOKESTATIC;
-            const auto             argTypes   = paramTypes(ref.desc);
+            const auto             argTypes   = util::paramTypes(ref.desc);
             const std::string_view callOwner  = ref.owner;
             const std::string_view callName   = ref.name;
 
@@ -1150,7 +1136,7 @@ ControlFlowAliasFacts analyzeControlFlowFacts(const AliasMethodContext& ctx,
                     previous != nullptr ? previous->summaryOf(ref.owner, ref.name, ref.desc)
                                         : nullptr;
                 if (callee == nullptr) continue;
-                const auto  argTypes  = paramTypes(ref.desc);
+                const auto  argTypes  = util::paramTypes(ref.desc);
                 const bool  isStatic  = in->op == Op::INVOKESTATIC;
                 const auto  required  = argTypes.size() + (isStatic ? 0u : 1u);
                 const auto* deepest   = probeQuery.stackFromTop(id, static_cast<ca::u32>(required - 1));
@@ -1222,7 +1208,7 @@ ControlFlowAliasFacts analyzeControlFlowFacts(const AliasMethodContext& ctx,
             if (callee == nullptr) continue;
             ControlFlowAliasFacts::CallFlowSigma sigma;
             sigma.instructionIndex = static_cast<ca::i32>(pos);
-            const auto argTypes    = paramTypes(ref.desc);
+            const auto argTypes    = util::paramTypes(ref.desc);
             const bool isStatic    = in->op == Op::INVOKESTATIC;
             const auto required    = argTypes.size() + (isStatic ? 0u : 1u);
             const auto offset      = isStatic ? 0u : 1u;
@@ -1611,7 +1597,7 @@ void indexAndersenBytecode(const std::vector<std::unique_ptr<AliasMethodContext>
             else if (isInvokeKind(in->op)) {
                 mjbase::analysis::MemberRefSem ref;
                 if (!resolveMemberRef(ctx->cp(), in->cp, ref)) continue;
-                const auto     argTypes = paramTypes(ref.desc);
+                const auto     argTypes = util::paramTypes(ref.desc);
                 const bool     isStatic = in->op == Op::INVOKESTATIC;
                 const auto     required = argTypes.size() + (isStatic ? 0u : 1u);
                 const auto     offset   = isStatic ? 0u : 1u;

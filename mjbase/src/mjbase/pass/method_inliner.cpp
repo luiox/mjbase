@@ -30,6 +30,7 @@
 #include "mjbase/spi/frame_rewire.hpp"
 #include "mjbase/spi/strict_type_resolver.hpp"
 #include "mjbase/util/access_flags.hpp"
+#include "mjbase/util/descriptor.hpp"
 
 namespace mjbase::pass {
 
@@ -42,56 +43,6 @@ using ConstKind  = jbc::ir::ClassSession::ConstSem::Kind;
 constexpr ca::u32 kMaxLocalsLimit = 0xFFFFu;
 
 // ── 描述符解析 ──
-
-struct ParamType
-{
-    char   typeChar = 'V';
-    ca::u8 slots    = 1;
-};
-
-/// 跳过一个描述符类型；畸形返回 npos（identity_wrapper_inliner 同款）。
-ca::usize skipType(std::string_view desc, ca::usize i)
-{
-    if (i >= desc.size()) return std::string_view::npos;
-    const char t = desc[i];
-    if (t == 'L') {
-        const ca::usize semi = desc.find(';', i);
-        return semi == std::string_view::npos ? std::string_view::npos : semi + 1;
-    }
-    if (t == '[') {
-        ca::usize j = i;
-        while (j < desc.size() && desc[j] == '[') ++j;
-        if (j >= desc.size()) return std::string_view::npos;
-        if (desc[j] == 'L') {
-            const ca::usize semi = desc.find(';', j);
-            return semi == std::string_view::npos ? std::string_view::npos : semi + 1;
-        }
-        if (desc[j]=='I'||desc[j]=='S'||desc[j]=='B'||desc[j]=='C'||desc[j]=='Z'||
-            desc[j]=='J'||desc[j]=='F'||desc[j]=='D') return j + 1;
-        return std::string_view::npos;
-    }
-    if (t=='I'||t=='S'||t=='B'||t=='C'||t=='Z'||t=='J'||t=='F'||t=='D') return i + 1;
-    return std::string_view::npos;
-}
-
-/// 解析方法描述符参数表（含类别字符与槽宽）；畸形返回 false。
-bool parseParams(std::string_view desc, std::vector<ParamType>& params)
-{
-    params.clear();
-    ca::usize i = 0;
-    if (i >= desc.size() || desc[i] != '(') return false;
-    ++i;
-    while (i < desc.size() && desc[i] != ')') {
-        const char t = desc[i];
-        const ca::usize next = skipType(desc, i);
-        if (next == std::string_view::npos) return false;
-        params.push_back({t, static_cast<ca::u8>(t == 'J' || t == 'D' ? 2 : 1)});
-        i = next;
-    }
-    if (i >= desc.size() || desc[i] != ')') return false;
-    ++i;
-    return skipType(desc, i) == desc.size();
-}
 
 /// 参数类别字符对应的 store 操作码。
 Op storeOpOf(char typeChar)
@@ -298,8 +249,8 @@ std::optional<CalleeBody> captureCalleeBody(jbc::ir::ClassSession& session, ca::
     const jbc::ir::MethodUnit& mu   = unit.methods[methodIdx];
     const std::string_view     desc = unit.symbols().str(mu.desc);
 
-    std::vector<ParamType> params;
-    if (!parseParams(desc, params)) return std::nullopt;
+    std::vector<util::ParamType> params;
+    if (!util::parseMethodDesc(desc, params)) return std::nullopt;
 
     const std::vector<jbc::ir::InsnId>& order = cu->dom.order();
     if (order.empty() || order.size() > kMaxInlineCalleeInsns) return std::nullopt;
@@ -319,7 +270,7 @@ std::optional<CalleeBody> captureCalleeBody(jbc::ir::ClassSession& session, ca::
 
     ca::u32 slotCursor = body.isStatic ? 0u : 1u;
     if (!body.isStatic) body.paramLayout.emplace_back('L', 0u);   // receiver
-    for (const ParamType& p : params) {
+    for (const util::ParamType& p : params) {
         body.paramLayout.emplace_back(p.typeChar, slotCursor);
         slotCursor += p.slots;
     }

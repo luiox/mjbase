@@ -15,6 +15,7 @@
 #include "mjbase/analysis/cp_refs.hpp"
 #include "mjbase/asm/analyzer/frame_query.hpp"
 #include "mjbase/hierarchy/summary.hpp"
+#include "mjbase/util/descriptor.hpp"
 
 namespace mjbase::reference {
 
@@ -34,21 +35,6 @@ using mjbase::asm_analyzer::regionHasIncomingBranches;
 namespace {
 
 // ── 基础助手 ─────────────────────────────────────────────────
-
-/// 方法描述符的参数类型序列（"(" 后逐类型；与 alias_analysis 同源扫描口径）。
-std::vector<std::string_view> paramTypes(std::string_view desc)
-{
-    std::vector<std::string_view> types;
-    if (desc.empty() || desc.front() != '(') return types;
-    ca::usize pos = 1;
-    while (pos < desc.size() && desc[pos] != ')') {
-        const std::string_view t = jbc::analysis::detail::oneType(desc, pos);
-        if (t.empty()) break;
-        types.push_back(t);
-        pos += t.size();
-    }
-    return types;
-}
 
 /// 追踪名（internal name / 数组描述符 / 单字符原始类型）转参数描述符形态。
 std::string toParameterDescriptor(std::string_view name)
@@ -825,7 +811,7 @@ BindingValue concatProduction(MethodPipeline& p, const jbc::ir::Insn& in, jbc::i
     // 动态实参：调用点描述符的参数槽（indy 无接收者）。
     jbc::ir::ClassSession::MemberSem sem;
     if (!session.memberOf(in, sem)) return BindingValue::unknown();
-    const auto                argTypes = paramTypes(sem.desc);
+    const auto                argTypes = util::paramTypes(sem.desc);
     std::vector<BindingValue> values;
     values.reserve(argTypes.size());
     for (ca::usize i = 0; i < argTypes.size(); ++i) {
@@ -857,7 +843,7 @@ bool recomputePureProductions(MethodPipeline& p, jbc::ir::ClassSession& session)
 
         jbc::ir::ClassSession::MemberSem sem;
         if (!session.memberOf(*in, sem)) continue;
-        const auto    argTypes = paramTypes(sem.desc);
+        const auto    argTypes = util::paramTypes(sem.desc);
         const ca::u32 argCount = static_cast<ca::u32>(argTypes.size());
         const bool    isStatic = op == Op::INVOKESTATIC;
 
@@ -1056,7 +1042,7 @@ bool applyMutations(MethodPipeline& p, jbc::ir::ClassSession& session)
         if (!session.memberOf(*in, sem)) continue;
         if (!isStringBuilderOwner(sem.owner)) continue;
 
-        const auto    argTypes = paramTypes(sem.desc);
+        const auto    argTypes = util::paramTypes(sem.desc);
         const ca::u32 argCount = static_cast<ca::u32>(argTypes.size());
         const bool    init     = sem.name == "<init>" && in->op == Op::INVOKESPECIAL;
         if (!init && sem.name != "append" && sem.name != "insert") continue;
@@ -1287,7 +1273,7 @@ void ReflectionBindingAnalyzer::analyzeSession(jbc::ir::ClassSession& session)
             const ReflectionSinkEntry* sink = matchSink(sem.owner, sem.name, sem.desc);
             if (sink == nullptr) continue;
 
-            const auto    argumentCount = static_cast<ca::i32>(paramTypes(sem.desc).size());
+            const auto    argumentCount = static_cast<ca::i32>(util::paramTypes(sem.desc).size());
             const bool    isStatic      = in->op == Op::INVOKESTATIC;
 
             ReflectionBinding binding;
@@ -1454,7 +1440,7 @@ void ReflectionBindingAnalyzer::analyzeSession(jbc::ir::ClassSession& session)
                     };
                     for (const auto& [methodName, methodDesc] : classIt->second.methods) {
                         if (methodName != binding.memberName) continue;
-                        if (paramTypes(methodDesc).size() !=
+                        if (util::paramTypes(methodDesc).size() !=
                             static_cast<ca::usize>(binding.paramTypeCount)) {
                             continue;
                         }
@@ -1582,7 +1568,7 @@ void ReflectionBindingAnalyzer::analyzeSession(jbc::ir::ClassSession& session)
                 binding.state = ReflectionBindingState::Resolved;
                 if (!receiver.member->isField && !binding.target.desc.empty()) {
                     binding.paramTypeCount =
-                        static_cast<ca::i32>(paramTypes(binding.target.desc).size());
+                        static_cast<ca::i32>(util::paramTypes(binding.target.desc).size());
                 }
             }
             bindings_.push_back(std::move(binding));

@@ -10,6 +10,8 @@
 #include "jbc/core/opcode.hpp"
 
 #include "libca/core/tag_cast.hpp"
+#include "mjbase/util/descriptor.hpp"
+#include "mjbase/util.hpp"
 
 namespace mjbase::asm_classpath {
 
@@ -30,36 +32,6 @@ constexpr std::string_view kVarHandleOwner     = "java/lang/invoke/VarHandle";
 constexpr ca::i32 kFlagMarkers  = 1 << 1;
 constexpr ca::i32 kFlagBridges  = 1 << 2;
 
-/// 类常量内部的字段类型起点；数组/对象/基本类型之外返回 false。
-bool skipFieldType(std::string_view desc, ca::usize& i)
-{
-    while (i < desc.size() && desc[i] == '[') {
-        ++i;
-    }
-    if (i >= desc.size()) {
-        return false;
-    }
-    switch (desc[i]) {
-    case 'B':
-    case 'C':
-    case 'D':
-    case 'F':
-    case 'I':
-    case 'J':
-    case 'S':
-    case 'Z': ++i; return true;
-    case 'L': {
-        const ca::usize semi = desc.find(';', i);
-        if (semi == std::string_view::npos) {
-            return false;
-        }
-        i = semi + 1;
-        return true;
-    }
-    default: return false;
-    }
-}
-
 /// 方法描述符 → 参数类型切片 + 返回类型切片；畸形返回 false。
 bool parseMethodDesc(std::string_view desc, std::vector<std::string_view>& params,
                      std::string_view& ret)
@@ -72,30 +44,23 @@ bool parseMethodDesc(std::string_view desc, std::vector<std::string_view>& param
     ca::usize i = 1;
     while (i < desc.size() && desc[i] != ')') {
         const ca::usize start = i;
-        if (!skipFieldType(desc, i)) {
+        const ca::usize next = util::skipFieldType(desc, i);
+        if (next == std::string_view::npos) {
             return false;
         }
-        params.push_back(desc.substr(start, i - start));
+        params.push_back(desc.substr(start, next - start));
+        i = next;
     }
     if (i >= desc.size() || desc[i] != ')') {
         return false;
     }
     ++i;
     const ca::usize start = i;
-    if (!skipFieldType(desc, i) || i != desc.size()) {
+    if (util::skipFieldType(desc, i) != desc.size()) {
         return false;
     }
     ret = desc.substr(start);
     return true;
-}
-
-/// "Lx/Y;" → "x/Y"；非类类型返回空。
-std::string_view classTypeName(std::string_view fieldType)
-{
-    if (fieldType.size() >= 3 && fieldType.front() == 'L' && fieldType.back() == ';') {
-        return fieldType.substr(1, fieldType.size() - 2);
-    }
-    return {};
 }
 
 /// 读 CP MethodHandle 条目；结构不符返回 false。
@@ -230,7 +195,7 @@ void expandLambda(const ConstantPool& cp, const jbc::core::BootstrapMethodsAttr:
 {
     std::string_view returnType;
     if (parseMethodDesc(out.desc, out.capturedTypes, returnType)) {
-        out.functionalInterface = classTypeName(returnType);
+        out.functionalInterface = util::descriptorToInternalName(returnType);
     }
     else {
         out.capturedTypes.clear();

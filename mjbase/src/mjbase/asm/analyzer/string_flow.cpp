@@ -18,6 +18,7 @@
 
 #include "mjbase/asm/insn/insn_op.hpp"
 #include "mjbase/keys.hpp"
+#include "mjbase/util/descriptor.hpp"
 
 #include "const_domain.hpp"
 
@@ -99,24 +100,6 @@ MethodRef fieldRefOf(const ConstantPool& cp, u32 cpIdx)
     m.owner = jbc::analysis::detail::refOwnerOf(cp, cpIdx, ownerOk);
     m.ok = descOk && nameOk && ownerOk && !m.owner.empty() && !m.name.empty();
     return m;
-}
-
-std::vector<std::string_view> paramsOf(std::string_view desc)
-{
-    std::vector<std::string_view> out;
-    if (desc.empty() || desc.front() != '(') {
-        return out;
-    }
-    usize pos = 1;
-    while (pos < desc.size() && desc[pos] != ')') {
-        const std::string_view t = jbc::analysis::detail::oneType(desc, pos);
-        if (t.empty()) {
-            return {};
-        }
-        out.push_back(t);
-        pos += t.size();
-    }
-    return out;
 }
 
 /// 方法返回类型是否为数组（描述符 ')' 后首字符 '['）。
@@ -1133,7 +1116,7 @@ private:
                 return -1;
             }
             i32 slots = 0;
-            for (const std::string_view t : paramsOf(m.desc)) {
+            for (const std::string_view t : util::paramTypes(m.desc)) {
                 const i32 n = jbc::analysis::detail::typeSlots(t);
                 if (n < 0) {
                     return -1;
@@ -1186,7 +1169,7 @@ private:
         if (!m.ok) {
             return false;
         }
-        const std::vector<std::string_view> params = paramsOf(m.desc);
+        const std::vector<std::string_view> params = util::paramTypes(m.desc);
         if (params.empty() && m.desc.size() < 3) {
             return false;
         }
@@ -1363,7 +1346,7 @@ private:
 
     Eval constructString(const MethodRef& m, const std::vector<const StringFlowValue*>& args)
     {
-        const std::vector<std::string_view> params = paramsOf(m.desc);
+        const std::vector<std::string_view> params = util::paramTypes(m.desc);
         if (params.empty()) {
             return textEval({});
         }
@@ -1462,7 +1445,7 @@ private:
 
     Eval valueOfCall(const MethodRef& m, const std::vector<const StringFlowValue*>& args)
     {
-        const std::vector<std::string_view> params = paramsOf(m.desc);
+        const std::vector<std::string_view> params = util::paramTypes(m.desc);
         if (params.empty()) {
             return Eval{};
         }
@@ -1708,7 +1691,7 @@ private:
                 if (mut.args.empty()) {
                     continue;
                 }
-                const std::vector<std::string_view> initParams = paramsOf(m.desc);
+                const std::vector<std::string_view> initParams = util::paramTypes(m.desc);
                 if (initParams.empty()) {
                     ok = false;
                     continue;
@@ -1733,7 +1716,7 @@ private:
                 continue;
             }
 
-            const std::vector<std::string_view> params = paramsOf(m.desc);
+            const std::vector<std::string_view> params = util::paramTypes(m.desc);
             const auto argInt = [&](usize idx, i32& value) {
                 if (idx >= mut.args.size() || mut.args[idx] == nullptr ||
                     mut.args[idx]->k != StringFlowValue::K::Int) {
