@@ -3,7 +3,7 @@
 静态常量收集与 GETSTATIC 读点物化规格（StaticValueCollection / StaticValueInlining）
 ====================================================================================
 
-状态：定稿，随本批落地。微观契约（走廊准入集、预算常量、拒绝面逐条口径）在
+状态：定稿，已落地。微观契约（走廊准入集、预算常量、拒绝面逐条口径）在
 ``static_value_collection.hpp`` 头注与 ``static_value_inlining.hpp`` 头注；本文承载
 两件职责边界、视图传递机制、判定流程与前后 jasm 对照，读法：先 §2 分清两件各自
 吃什么产什么，再 §4 判「这个读点吃不吃」，§5 是收集侧逐桶判据，§7 是字节级实样。
@@ -14,10 +14,10 @@
 ---------
 
 真实混淆器普遍把常量散进伴生类的 static 字段（grunt 罐实证：2516 个类持有 93.8 万
-个 GETSTATIC 站点），读点侧每次字段访问都要付一次类初始化检查与一次字段解析。本批
-把 Recaf 侦察的第一吸收项（StaticValueCollectionTransformer /
-StaticValueInliningTransformer）按「每件只做一件事，多组合」的形态收编为两件独立的
-opt-in pass：收集件是容器级只读件，产出「字段身份 → 常量值」视图；物化件消费该
+个 GETSTATIC 站点），读点侧每次字段访问都要付一次类初始化检查与一次字段解析。本设计
+参照 Recaf 的 StaticValueCollectionTransformer / StaticValueInliningTransformer，按
+「每件只做一件事，多组合」的形态拆成两件独立的 opt-in pass：收集件是容器级只读件，
+产出「字段身份 → 常量值」视图；物化件消费该
 视图，把容器内 GETSTATIC 读点原位物化为等值常量装载。两件都默认链不收，CLI ``-p``
 显式挂点；注册名 ``StaticValueCollection`` / ``StaticValueInlining`` （scope 均为
 global）。
@@ -110,7 +110,7 @@ NOP，PUTSTATIC（owner==本类），RETURN}，且异常表为空。走廊外的
 
 ``<clinit>`` 与 ``<init>`` 方法内的 GETSTATIC 读点一律跳过：clinit 内读点可能落在
 写点之前（前向引用语义），构造器可能参与类初始化环。Recaf 原件还要把「clinit 可达
-的同类方法闭包」整个加入跳过集；本批靠 §5.1 的走廊门（clinit 无 invoke）把该闭包
+的同类方法闭包」整个加入跳过集；本设计靠 §5.1 的走廊门（clinit 无 invoke）把该闭包
 坍缩为 clinit 自身，跳过面收敛到初始化方法名集合，正确性不降。
 
 .. _static-value-inlining-census:
@@ -188,7 +188,7 @@ lower / write 失败抛错交管线容错档位处置（容器尚未提交，无
 测试 ``MaterializesCollectedCrossClassReads``。伴生类 ``T`` 的 clinit 写
 ``a = 42`` （收集件发布 Int(42)），读方 ``R.m`` 跨类读：
 
-.. code:: text
+.. code-block:: text
 
    # before —— T 的 clinit（收集件只读，改写后原样）
    .method static <clinit> ()V {
@@ -211,7 +211,7 @@ lower / write 失败抛错交管线容错档位处置（容器尚未提交，无
 同测试。long 读点物化为 ``ldc2_w`` （弹宽与 getstatic 同为 cat2，栈形状恒等）；
 String 读点物化为 ``ldc`` （字符串常量 intern 进读方常量池，命中既有池不膨胀）：
 
-.. code:: text
+.. code-block:: text
 
    # before / after —— R.l
    .method public static l ()J {
@@ -231,7 +231,7 @@ String 读点物化为 ``ldc`` （字符串常量 intern 进读方常量池，�
 测试 ``SkipsReadsInsideClinit`` / ``SkipsReadsInsideInit``。clinit / 构造器内的
 读点字节不动：
 
-.. code:: text
+.. code-block:: text
 
    # before / after —— U.<clinit>（前向引用形态，读点保留）
    .method static <clinit> ()V {
@@ -280,10 +280,10 @@ String 读点物化为 ``ldc`` （字符串常量 intern 进读方常量池，�
 - 与 StaticFieldDefaultInliner：链式组合（§1），不改其文件；两件对同一条 clinit
   常量对分别走「写侧折叠」与「读侧视图」，互不依赖。
 - 数组型 static 字段不在族表（读点物化值面无 ldc 形态），GETSTATIC 数组读点保留；
-  Recaf 的数组元素物化面（analyzer 驱动的第二趟）不在本批范围。
+  Recaf 的数组元素物化面（analyzer 驱动的第二趟）不在本设计范围。
 - aconst_null 形态的 null 常量不发布（走廊准入集不含 aconst_null）；需要时随走廊
-  扩面批次加族。
+  准入集扩面加族。
 - 接口维度：类初始化的 superinterface 默认方法触发面不在父链判据内（Recaf 同口径，
-  super-chain-only），与 pass-contract §6 公共父类求解的接口不参与声明一致。
+  super-chain-only），与 :ref:`pass-contract` 的公共父类求解中接口不参与声明一致。
 - 引用型常量（Class/MethodType/MethodHandle ldc）不在走廊准入集，clinit 含即整类
   拒；伴生常量类的真实形态（纯常量）不受影响。

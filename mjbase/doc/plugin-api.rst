@@ -3,7 +3,7 @@
 plugin API（pass-pack 接口）
 ============================
 
-独立变换仓（dasho / allatori / …）与宿主之间唯一的缝：pack 向宿主注册 pass 工厂，宿主装配管线并驱动。接口随 mjbase 发布，pack 仓只依赖 mjbase 公开头，不碰旧栈与任何产品线内部。
+独立变换仓（dasho / allatori / …）与宿主之间唯一的缝：pack 向宿主注册 pass 工厂，宿主装配管线并驱动。接口随 mjbase 发布，pack 仓只依赖 mjbase 公开头，不碰任何产品线内部。
 
 .. _plugin-api-boundary:
 

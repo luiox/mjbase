@@ -1,57 +1,47 @@
 .. _producer-registry-design:
 
-analysis-db producer 注册表设计（G5）
-=====================================
+analysis-db producer 注册表设计
+===============================
 
-状态：定稿（2026-11-05 状态回填）。producers/batches/batch_scopes 三表、
-renames 行级 ``producer_id`` 按本文落地（schema v6；草案标注的 v5 已被先行合入
-的 :ref:`refs-id-design`\ 占用，版本号顺延）；mjt 导入桥已按 §3.6 接线
-（``analysis_ingest`` 一次导入一个 ``full_import`` 批）。开放决策点落地时按
-「当前倾向」列执行，决策表与实现批次计划随落地摘除。原稿 2026-11-02。
-analysis-db 总体设计与身份模型见 :ref:`analysis-db`\ 。本设计是 G 批次长计划
-P6 的 G5 项，对应蓝图第 4 步（producer 注册表、dirty 队列、局部事实存储与
-出边替换）的入口面。只定事实溯源与归属模型，不动任何事实的内容语义。
+状态：定稿。producers/batches/batch_scopes 三表与 renames 行级 ``producer_id`` 按本文落地；mjt 导入桥按本文 §3.6 接线（``analysis_ingest`` 一次导入一个 ``full_import`` 批）。analysis-db 总体设计与身份模型见 :ref:`analysis-db`\ 。本设计只定事实溯源与归属模型，不动任何事实的内容语义；它是「producer 注册表、dirty 队列、局部事实存储与出边替换」这条路线的入口面，理由见本文 §2。
 
-1. 现状
--------
+1. 写入口与归属缺口
+-------------------
 
 AnalysisDb 是分析事实源：SQLite 单文件，投影面覆盖 inputs/entries 条目身份、
 classes/members/interfaces 类与成员清单、refs 直接引用（目标侧 id 化见
 :ref:`refs-id-design`\）、renames 重命名覆盖层、mask_rules 出口遮蔽配置与命中
 记账、census 普查投影。全部写入走单事务批量入口，任一行失败整批回滚。
 
-设计当时把事实写进这个库的入口，函数级盘点如下。
+注册表落地之前，写入口与调用方如下，库对这些写入没有任何归属记录。
 
 .. list-table::
    :header-rows: 1
 
    * - 写入口
-     - 仓内现有调用方（设计时点）
-     - 隐含的生产者身份
+     - 调用方
+     - 库内归属记录
    * - ``ensureInput`` / ``ingestEntries`` / ``ingestClasses`` / ``replaceReferences``
      - mjt 整库导入桥 ``ingestIntoAnalysisDb``
-     - 无任何记录
+     - 无
    * - ``replaceReferencesFromMember``
      - 仓内无生产调用方；方法级 pass 桥属私有侧管线消费面
-     - 无任何记录
+     - 无
    * - ``renameClass`` / ``renameMember`` / ``setRenames`` / ``replaceRenames``
      - 仓内仅测试调用；覆盖层导入面属私有侧
-     - 无任何记录
+     - 无
    * - ``replaceMaskRules`` / ``setMaskTrustLevel``
      - 仓内仅测试调用，规则配置写入面待接
-     - 无任何记录
+     - 无
    * - ``recordMaskRuleHits``
      - mjt MCP mask 出口（逐查询记账）
-     - 无任何记录
+     - 无
 
-生产者当时实际有三类进程语境：mjt workspace 整库导入桥（生产调用点在 mjt-py
-facade 的 census 流程，临时库即弃）、mjt MCP 工具面（工程 bundle 的
-analysis.mjdb 命中记账）、mjbase 自身测试与 harness。按既定路线还会增加：
-semantic_fp 管线、库识别 L2/L3、渲染 producer，以及按 mjt-pysdk 桥注释明言的
-私有侧管线适配器。
-
-库对这些写入没有任何归属记录：两个生产者先后写同一个库之后，没有任何一个事实
-能回答它是哪条管线、哪个工具版本、哪次运行写入的。
+生产者有三类进程语境：mjt workspace 整库导入桥（生产调用点在 mjt-py facade 的
+census 流程，临时库即弃）、mjt MCP 工具面（工程 bundle 的 analysis.mjdb 命中
+记账）、mjbase 自身测试与 harness；预期新增的生产者有 semantic_fp 管线、库识别
+L2/L3、渲染 producer 与私有侧管线适配器。两个生产者先后写同一个库之后，没有任何
+一个事实能回答它是哪条管线、哪个工具版本、哪次运行写入的。
 
 2. 为什么不够
 -------------
@@ -67,9 +57,9 @@ semantic_fp 管线、库识别 L2/L3、渲染 producer，以及按 mjt-pysdk 桥
 default_action 翻转开关），但「这条事实来自可信工具还是脚本」没有落点，多生产者
 同库之后无法按来源分级处置。
 
-蓝图第 4 步把 producer 注册表列为第一个落地件，原因在此：dirty 队列与局部事实
-存储都要求事实按 (producer, producer_version) 键控，没有注册表就没有键的登记端。
-本设计先把登记端与归属模型立起来，dirty 队列与局部事实存储按各自批次推进。
+dirty 队列与局部事实存储都要求事实按 (producer, producer_version) 键控，没有
+注册表就没有键的登记端，所以注册表是这条路线的第一个落地件；本设计只立登记端
+与归属模型。
 
 3. 设计
 -------
@@ -97,11 +87,11 @@ updated_at 追溯。
 tool_fingerprint 由注册方自报（产品名 + 语义版本 + 构建标识的拼接是建议载荷），
 mjbase 不解析其内部结构；它回答「哪个版本的工具写的」，与事实内容指纹
 （semantic_fp，:ref:`semantic-fp-spec`）正交。trust_level 两档，词表对齐既有
-MaskTrustLevel（trusted/untrusted），但不复用同一 C++ 枚举——两者语义不同
+MaskTrustLevel（trusted/untrusted），但不复用同一 C++ 枚举：两者语义不同
 （项目出口默认动作 vs 事实来源可信级别），绑死一个类型会让两个轴被迫同步演化。
 
-3.2 事实归属粒度：批次表 + 作用域锚（定案）
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+3.2 事实归属粒度：批次表 + 作用域锚
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 两个候选。方案 A（行级外键：每张事实表加 NOT NULL producer_id 列）精确到行，
 代价有三：语义噪声——编码事实的内容与写入者无关，同一字节码的正确扫描逐行产出
@@ -111,9 +101,9 @@ MaskTrustLevel（trusted/untrusted），但不复用同一 C++ 枚举——两�
 加索引是百万行级索引税；写路径侵入——每条 INSERT 预编译语句增加一次 bind，全部
 写入口与全部未来写入口永久背。
 
-定案方案 B（批次表 + 作用域锚）：三张新表，事实表不加列（renames 例外，见 3.4）。
-归属单位是写入运行（批次），作用域锚记录这次运行覆盖的事实区间；逐行问题经作用域
-回答。
+采用方案 B（批次表 + 作用域锚）：三张新表，事实表不加列（renames 例外，见本文
+§3.4）。归属单位是写入运行（批次），作用域锚记录这次运行覆盖的事实区间；逐行问题
+经作用域回答。
 
 .. code-block:: sql
 
@@ -155,14 +145,14 @@ finished_at 与计数。整库导入的三段事务形状原样保留，一次�
 不算脏数据。切片替换一次编辑一个 refs_slice_replace 批，编辑节奏是人与 agent 步进，
 批次量级无虞。
 
-混合形态（refs 走批次、classes 走行级列）不采纳：两套归属机制并存，查询面与纪律
+混合形态（refs 走批次、classes 走行级列）不采用：两套归属机制并存，查询面与纪律
 双份，收益不成比例。
 
 3.3 schema 变更与迁移
 ^^^^^^^^^^^^^^^^^^^^^
 
-本变更是纯增量：三张新表加 renames 一列（见 3.4），不重排既有行、不改任何既有列
-语义。版本门纪律延续 fail-loud：打开时 user_version/application_id/meta.kind
+本变更是纯增量：三张新表加 renames 一列（见本文 §3.4），不重排既有行、不改任何
+既有列语义。版本门纪律延续 fail-loud：打开时 user_version/application_id/meta.kind
 一并校验，不识别的版本拒绝打开；版本门的例外（紧邻上一版原地迁移）与迁移步
 登记方式见 :ref:`analysis-db`\ 。renames 从既有覆盖层导入面重放，其 producer 归属
 为执行重放的写入方。旧行不回填：能打开的库都已带注册表三表，重建库从空注册表
@@ -184,7 +174,7 @@ renames 覆盖来源：renames 是覆盖层与配置型小表，行级归属即�
 并发：SQLite 单写者模型不变，一个 AnalysisDb 连接一个写者，注册表不引入新锁。
 多进程写同一库（MCP 进程与 pysdk 进程并发开写）靠 busy_timeout 与应用层错峰，
 注册表不改这一点；批次让交叉写入事后可观测（谁在什么时间开过批、各自写了什么
-区间），写仲裁不在第一版范围。
+区间），写仲裁不在本设计范围。
 
 census 投影：censusClasses/censusMembers/censusContainer 不加 producer 维度。
 投影输入是内容事实（类与条目的编码属性），与写入者无关；「谁贡献了多少」由批次
@@ -210,7 +200,7 @@ renameClass / renameMember / setRenames、replaceRenames、
 replaceMaskRules、setMaskTrustLevel 增加尾参 producerId（renames 行级盖章，mask
 配置面归属）。签名一步到位，不保留匿名旧签名：消费方只有导入桥、MCP 出口、
 facade 与测试，面小且全部在本仓或已知适配面；隐式方案（连接绑定「当前生产者」
-状态）否决——忘了设置就是静默错归属，与 fail-loud 纪律相悖。ensureInput 不带
+状态）不采用，因为忘了设置就是静默错归属，与 fail-loud 纪律相悖。ensureInput 不带
 批次：输入登记的归属随其后的 ingestEntries 批次（input 作用域行）。
 recordMaskRuleHits 不变：命中计数是聚合计数列，无行级事实可归属，不入批次。
 拒绝面：写入口收到未注册或不存在的 batchId → Invalid，不静默匿名写入。
@@ -223,7 +213,7 @@ recordMaskRuleHits 不变：命中计数是聚合计数列，无行级事实可�
        std::optional<ca::i64> producerId) const;                    // 含计数、作用域数、生产者 key
    ca::Result<std::vector<DbBatchScope>, AnalysisDbError> batchScopes(ca::i64 batchId) const;
    ca::Result<std::optional<DbOwnershipInfo>, AnalysisDbError> refSliceOwnership(
-       DbMemberKind kind, ca::i64 memberId) const;                  // 解析规则见 3.2
+       DbMemberKind kind, ca::i64 memberId) const;                  // 解析规则见本文 §3.2
    ca::Result<std::optional<DbOwnershipInfo>, AnalysisDbError> classOwnership(ca::i64 classId) const;
    ca::Result<std::vector<DbProducerStats>, AnalysisDbError> producerStats() const;  // 批次数、累计写入计数、首末批时间
 
@@ -257,14 +247,4 @@ recordMaskRuleHits 不变：命中计数是聚合计数列，无行级事实可�
 
 full_import 批的逐类作用域行是 classOwnership 可答的必需项而非审计细节：导入若
 只写 input 加 refs_all 作用域，类事实归属对全部类返回空。实现必须逐类落行（单事务
-合批，成本可忽略），验收含负例：逐类行缺失时类归属必须为空而非回退到别的批次。
-
-4. 验收
--------
-
-- 新库注册幂等、残批可见；旧版本库拒绝打开且错误可诊断（fail-loud 版本门）。
-- 覆盖来源逐行可查；覆盖重放后归属与 updated_at 正确。
-- 归属解析逐用例：成员批与 refs_all 批取大、整库替换后切片归属翻转、批内回滚
-  不留作用域行、崩溃注入后批次状态与事实一致；负例：full_import 缺逐类作用域行
-  时类归属为空。
-- mjt 导入后 producers/batches 非空且计数与导入统计对账。
+合批，成本可忽略）；逐类行缺失时类归属必须为空，不回退到别的批次。

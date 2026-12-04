@@ -3,7 +3,7 @@
 未使用成员清理家族规格（EmptyClassRemover / UnusedClassRemover / UnusedFieldRemover / GlobalUnusedMethodRemover）
 ==================================================================================================================
 
-状态：已落地（共享契约以 ``unused_member_remover.hpp`` 头注为权威面，本文承载家族分层、删除安全不变量与档位口径的成文整理），2026-11-08。
+状态：已落地（共享契约以 ``unused_member_remover.hpp`` 头注为权威面，本文承载家族分层、删除安全不变量与档位口径的成文整理）。
 
 1. 动机与家族分层
 -----------------
@@ -55,8 +55,8 @@ keep 交互）在 ``unused_member_remover.hpp`` 头注；本文不复制。
 不在闭包。可达类闭包为空（library jar、无根）时整 pass 原样保留输入；分
 析未注册时抛 ``logic_error`` （配置错误，稳定失败）。
 
-3. 删除安全不变量与「调用点收尾」裁定
--------------------------------------
+3. 删除安全不变量与「调用点收尾」
+---------------------------------
 
 成员删除的安全论证与商业化 trim 工具的 mark-sweep 主流程同构：保留代码引
 用到的成员在 mark 相必然已入保留集，sweep 后保留代码「天然无悬垂引用」。
@@ -82,7 +82,7 @@ ServiceLoader / agent 等容器外入口落在两道闸上——public 面（默
 器 / ``<clinit>``\ 、keep metadata、keep 规则命中、native/abstract、资源
 keep 根在全部档位下照常保留）：
 
-- ``PrivateOnly``\ ：旧策略，只候选 private 死成员；
+- ``PrivateOnly``\ ：只候选 private 死成员；
 - ``NonPublic``\ （默认）：private / package-private / protected 死成员全
   候选，public 面保守保留——public 是库消费方无需任何类关系即可引用的
   面，容器引用闭包看不见跨 JAR 入边，fail-closed 保留；
@@ -97,7 +97,7 @@ keep 根在全部档位下照常保留）：
 闭任何硬底线（``keep_rule.hpp`` 「规则只加不减」契约）。类规则命中 = 类
 整体保留、其声明方法提升为可达性根（成员删除两件另提升其声明字段，与资
 源 keep 同名类策略一致）；成员规则对「否则会被删除」的任意可见性成员产生
-可观测差异（覆盖面随档位走）。运行时供给面（CLI / 配置解析）属 cli 批，
+可观测差异（覆盖面随档位走）。运行时供给面（CLI / 配置解析）不在本层，
 本层只提供程序化注入点。
 
 6. fail-closed 与两阶段提交
@@ -123,7 +123,7 @@ UnusedClassRemover 的 opt-in 循环继承腐坏判据（环类 JVM 装载必败
 与守卫豁免见该篇，本文不重复；家族侧只需知道：开启后环类加入删除集、「无
 根整 pass 保留」守卫对环类删除不生效、keep 面照常只加不减。容器级删除与
 改名共用作业级原子语义，改名面（``ClassRenamer`` ）的判据与
-``ToolClassCombiner`` 的合并准入不在本文（见 :ref:`pass-catalog`\ §2）。
+``ToolClassCombiner`` 的合并准入不在本文（见 :ref:`pass-catalog-global-structure`\ ）。
 
 8. 测试面
 ---------
@@ -133,7 +133,7 @@ UnusedClassRemover 的 opt-in 循环继承腐坏判据（环类 JVM 装载必败
   module 入口保留、畸形类 fail-closed 无部分删除、keep metadata 命中保
   留、字段/方法两件只删不可达 private、注解命中保留、keep 规则五面（类规
   则三件保护、成员规则定点保护、预设模式保护框架回调、非命中零差异）、档
-  位三态（默认档删非 public 保 public 面、PrivateOnly 旧行为、All 连
+  位三态（默认档删非 public 保 public 面、PrivateOnly 仅 private、All 连
   public）、service 入口成员幸存、「保留但不可达」调用者保住被调用者、构
   造器可达保住被调用者、二跑严格 no-op、重建索引无入边悬垂、Multi-Release
   族同删同保。

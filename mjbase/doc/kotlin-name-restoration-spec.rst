@@ -3,9 +3,9 @@
 Kotlin 名还原映射生成件规格（KotlinNameRestorer）
 ================================================================
 
-状态：已落地（v1 判据口径见「判据（逐槽）」节，边界见「边界申报」节）。本件
-为 Recaf 侦察吸收项（``KotlinNameRestorationTransformer`` 还原判据能力的
-组合式吸收 + 架构 mjbase 化重组），2026-11-08。
+状态：已落地（判据口径见「判据（逐槽）」节，边界见「边界申报」节）。本件
+吸收 Recaf ``KotlinNameRestorationTransformer``\ 的还原判据，架构按 mjbase 只读
+pass 家族口径重组。
 
 1. 动机与单职责
 ----------------------------------------------------------------
@@ -153,11 +153,11 @@ lambda 编号——Kotlin 用户标识符软保留 ``$``）或 ``<`` 开头（``
 面（``asm_remapper::MappingRemapper`` 或 ``MappingFormatRegistry`` 导出）；
 分析幂等，重复 ``getResult`` 同址。
 
-5. 边界申报（v1）
+5. 边界申报
 ----------------------------------------------------------------
 
 1. 构造器名、伴生对象命名（``Companion``）、``internal`` 名段、匿名内部类
-   等其它 metadata 恢复面不在 v1（后续批候选）。
+   等其它 metadata 恢复面不在本件。
 2. 含 ``$`` 的混淆名不恢复（合成消解的既定代价，见 2.5）。
 3. 描述符多命中/零命中放弃该槽，不做启发式消歧（唯一匹配口径）。
 4. 非类资源与畸形类字节跳过，不报错（fail-open 同口径）；注解读面仅
@@ -166,7 +166,7 @@ lambda 编号——Kotlin 用户标识符软保留 ``$``）或 ``<`` 开头（``
 5. 类名槽要求模型有名（``hasName``）且目标名不同于当前名；d2 缺 fqName
    的门面类仅注解路可恢复。
 6. 顶层声明（k=2/5 门面）恢复限于 backing field/访问器/函数的标准形状；
-   ``@JvmName`` 落在成员上的改名（方法别名面）v1 不消费。
+   ``@JvmName`` 落在成员上的改名（方法别名面）不消费。
 7. 映射不含行号/调试信息面（``IntermediateMapping`` 家族口径）。
 
 6. 测试面
@@ -175,9 +175,8 @@ lambda 编号——Kotlin 用户标识符软保留 ``$``）或 ``<`` 开头（``
 单测 ``mjbase/test/unittest/pass/kotlin_name_restoration_test.cpp``，夹具
 纪律：类骨架 jasm 文本装配（``JvmJasmService``）；``Lkotlin/Metadata;`` 与
 ``Lkotlin/jvm/JvmName;`` 注解 jasm 方言无法表达，经 CF 级 typed
-``AnnotationsAttr`` 写面挂载（夹具纪律例外②申报，模拟上游 kotlinc 工序）；
-d1 载荷编码器为收集件单测同口径复制件（申报：不回改已落库测试抽公共
-helper）。覆盖：var 属性三槽 + 函数全恢复、扩展接收者、容器真名段反向
+``AnnotationsAttr`` 写面挂载（:doc:`test-fixtures`\ 第 2 类例外，模拟上游 kotlinc
+工序）；d1 载荷编码器为收集件单测同口径复制件。覆盖：var 属性三槽 + 函数全恢复、扩展接收者、容器真名段反向
 重写 + stdlib 替换双形态、``is`` 前缀访问器、setter mutability 门、合成名
 消解（``access$`` 同描述符转发不抢槽）、属性访问器冲突优先、JvmName 兜底
 （无 metadata / 注解优先 / 根包）、已正名空映射、多命中放弃、无注解空映射、

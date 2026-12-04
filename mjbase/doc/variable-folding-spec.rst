@@ -3,7 +3,7 @@
 局部变量折叠族规格（RedundantLoadValEliminator / StoreLoadRelayEliminator / DeadLocalStoreRemover / RedundantStoreEliminater / RefCopyPropagator）
 ==================================================================================================================================================
 
-状态：已落地（判据口径以各件 ``///`` 头注为权威面，本文承载家族分工、逐件判据整理与边界申报），2026-11-08。
+状态：已落地（判据口径以各件 ``///`` 头注为权威面，本文承载家族分工、逐件判据整理与边界申报）。
 
 1. 动机与家族边界
 -----------------
@@ -17,10 +17,11 @@
   边承载，数据流失败或截断时整件跳过；
 - 来源域面：aload 读点的到达来源单值性承载「重放生产者等价」的论证。
 
-五件全部 ``scope:method`` / ``stability:opt-in``（默认链不收，CLI ``-p``
+五件全部 ``scope:method``；RedundantLoadValEliminator 在默认链（内置管线
+``default-optimize``\ ），其余四件 ``stability:opt-in`` （默认链不收，CLI ``-p``
 显式挂点），PreservedAnalyses 条件语义统一：发生改写返回 ``none()`` ，未
 发生返回 ``all()`` ；maxStack/maxLocals 只降不升（消除与降级不改栈峰值）。
-微观契约（匹配矩阵逐行、旧栈偏离逐条）在各头注（``redundant_load_val_eliminator.hpp``\ 、
+微观契约（匹配矩阵逐行）在各头注（``redundant_load_val_eliminator.hpp``\ 、
 ``store_load_relay_eliminator.hpp``\ 、``dead_local_store_remover.hpp``\ 、
 ``redundant_store_eliminater.hpp``\ 、``ref_copy_propagator.hpp`` ），本文不复制。
 
@@ -58,7 +59,8 @@
 
 家族外两个邻接件与本族互补但不入本文：PopUnUsedLocalVariables（槽位面，判
 「方法内零读点」的槽，不跑数据流）与 UselessPopCleaner（窗口面 + 帧溯源面，
-弹值即被丢弃的死生产链）——分工口径见各自头注与 :ref:`pass-catalog`\ §8。
+弹值即被丢弃的死生产链）——分工口径见各自头注与
+:ref:`pass-catalog-method-dead-store`\ 。
 三件 def-use 判据的粒度差异是家族分工的核心：SLRE 判「一对」（store 与紧邻
 reload）、RSE 判「一次定义」（到边粒度，槽内其他定义不受牵连）、DLSR 判
 「一个槽」（值链沿全部传递闭包不可达汇点）。
@@ -98,10 +100,9 @@ LDC2_W/LDC_W 一律折叠为 LDC 节点、写回时按类别展开，classfile �
 reload 位锚入 = 分支跳入时期望弹值在栈，删对后该路径栈形破坏；store 位锚
 入涉及边界重锚，按家族「不重锚异常表边界」惯例整对保留。
 
-相对旧栈标签段窗口载体的偏离四条（逐条申报，详见头注）：载体换 def-use 单
-使用证明；旧栈窗内多对面不健全（删一对后窗内后续同槽读点观察到陈旧槽值，
-``2v+2`` 变 ``2v+1`` 形态）不复刻，新栈单使用判据天然拒绝；新增上述锚标签
-守卫；宽度族从仅 ILOAD/ISTORE 扩到五族全宽。
+载体取 def-use 单使用证明而不取标签段窗口：窗内多对面同删不健全（删一对后
+窗内后续同槽读点会观察到陈旧槽值，``2v+2`` 变 ``2v+1`` 形态），单使用判据天
+然拒绝该形态；宽度族覆盖 i/l/f/d/a 五族全宽。
 
 .. _variable-folding-dlsr:
 
@@ -135,12 +136,11 @@ monitorexit / athrow / xreturn / xastore。store 与 iinc 作为中间定义续�
 上都被覆写（或直到方法结束都无人读）。判据 = store 定义的使用边为空：后续
 store 覆盖在数据流里天然杀死前定义，异常路径经精确异常边合并，handler 读取
 同样产生使用边。处置原位降级（宽度按 store 族操作码，LSTORE/DSTORE 弹双槽
-→ ``POP2`` ），不删指令、不动结构。iinc 是读改写、天然产生使用边不受牵连
-（旧栈的 iinc 槽整槽排除在此内化）。
+→ ``POP2`` ），不删指令、不动结构。iinc 是读改写、天然产生使用边不受牵连。
 
-相对旧栈线性序载体（store/load 下标区间推理）的修正：旧栈按位置区间判定，
-控制流从区间内跳出到区间后的读取会漏判（误删活存储）；到达定义按路径追踪，
-该形态正确保留——单测钉死（``jumpOutToLaterLoadKeepsBothStores`` ）。
+载体取到达定义而不取线性序区间推理（store/load 下标区间）：按位置区间判
+定时，控制流从区间内跳出到区间后的读取会漏判（误删活存储）；到达定义按路
+径追踪，该形态正确保留——单测钉死（``jumpOutToLaterLoadKeepsBothStores`` ）。
 
 .. _variable-folding-rcp:
 
@@ -233,7 +233,7 @@ def-use 与来源域两档位的判据本质是负向结论（「无使用」「
 -----------
 
 1. **跨行号边界**：RLVE 对跨行号边界的相邻对照常消除——行号边界在 CodeDom
-   不可见（LNT 是 backing 属性），显式保守偏离（旧行为不折叠）。
+   不可见（LNT 是 backing 属性）。
 2. **RLVE 不删生产者链**：只折叠「常量 + 弹弃」对；非常量生产者的死链归
    UselessPopCleaner（窗口面 + 帧溯源面）。
 3. **DLSR 隔距离装载不追**：弹值定义含装载转发时不整删（装载是恒等搬运、
@@ -259,7 +259,7 @@ def-use 与来源域两档位的判据本质是负向结论（「无使用」「
   有意义读点保留、参数槽保留、运算生产者降级、共享常量被活消费逐出、槽间
   传递链死亡、分支汇合定义整删、分析失败整件跳过、注册挂名。
 - ``redundant_store_eliminater_test``\ ：覆写死写与尾部死写降级、中间读点
-  保留、跳出区间到后续读取保留（旧栈漏判修正钉死）、iinc 保留、cat2 降级
+  保留、跳出区间到后续读取保留、iinc 保留、cat2 降级
   ``POP2``\ 、分析失败跳过、幂等、注册挂名。
 - ``ref_copy_propagator_test``\ ：ldc / ``aconst_null`` 来源改写、多级暂
   存一步折叠、自赋值跳过、Param 来源保留、多来源汇合保留、调用生产者保

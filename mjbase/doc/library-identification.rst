@@ -3,9 +3,9 @@
 已知库识别（library identification）
 ========================================
 
-状态：部分落地（2026-11-05 状态回填）。L1 前缀分类已落地：library_origin 三档
+状态：部分落地（已落地面：L1 前缀分类，见下）。library_origin 三档
 分类与 census origin 列（见 :ref:`analysis-db`\ 的普查投影层与 library_origin
-小节）；shape_fp 与 L2 形状匹配未落地，随后续批次推进。原稿 2026-11-02。
+小节）；shape_fp 与 L2 形状匹配未落地。
 
 要解决的问题
 ------------

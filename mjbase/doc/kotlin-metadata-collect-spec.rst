@@ -3,9 +3,9 @@
 Kotlin Metadata 收集件规格（KotlinMetadataCollector）
 ================================================================
 
-状态：已落地（v1 解析口径见「边界申报」节）。本件为 Recaf 侦察第四吸收项
-（``KotlinMetadataCollectionTransformer`` 的收集 + 描述符映射工具链能力面，
-架构 mjbase 化重组），2026-11-07。
+状态：已落地（解析口径见「边界申报」节）。本件吸收 Recaf
+``KotlinMetadataCollectionTransformer``\ 的收集与描述符映射工具链能力，架构按
+mjbase 惯例重组。
 
 1. 动机与单职责
 ----------------------------------------------------------------
@@ -25,7 +25,7 @@ stdlib → JVM 类型替换（``kotlinToJvmDescriptor``）、收集真名 → �
 
 **单职责红线**：只产分析与映射，零字节码改动（pass 恒返回
 ``PreservedAnalyses::all()``）。按收集面匹配成员并改名的「还原件」是独立
-组合件，不在本件（后续批）。
+组合件（``KotlinNameRestorer``\ ，见 :ref:`kotlin-name-restoration-spec`\ ），不在本件。
 
 2. 与 KotlinMetadataRemover 的边界
 ----------------------------------------------------------------
@@ -33,7 +33,7 @@ stdlib → JVM 类型替换（``kotlinToJvmDescriptor``）、收集真名 → �
 两者读同一注解槽、互不依赖：Remover（删除面）按
 ``Lkotlin/Metadata;`` 槽位过滤并删除类级可见注解；本件（收集面）读同一槽位
 解码出模型。先收集后删除是合法组合次序；删除后本件对该容器产空结果。本件不
-注册进默认 pass 表（``opt-in``），Remover 的默认注册面不受本批影响。
+注册进默认 pass 表（``opt-in``），Remover 的默认注册面不变。
 
 3. 解析链（fail-closed）
 ----------------------------------------------------------------
@@ -49,7 +49,7 @@ fail-open 同口径）。
 Remover 读面同域：不查 invisible 与 type annotation），直采结构化注解值：
 ``k``（kind）、``mv``（metadata 版本）、``xi``（extra int）、
 ``xs``/``pn``（extra string）、``d1``（编码载荷串表）、``d2``（字符串表）；
-``bv`` 等 v1 不消费键忽略。
+``bv`` 等不消费的键忽略。
 ``k``/``d1``/``d2`` 任一缺席或元素类型不符即 ``BadAnnotationShape`` 拒。
 
 3.2 d1 解码（BitEncoding 双形态）
@@ -77,7 +77,7 @@ CP 串按 modified-UTF8 语义解码为 UTF-16 码元后取低字节（``0xC0 0x
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 按 ``k`` 分派：1 = ``ProtoBuf.Class``，2/5 = ``ProtoBuf.Package``，3 =
-``ProtoBuf.Function``；0/4（多文件类门面）v1 整类拒（``UnsupportedKind``）。
+``ProtoBuf.Function``；0/4（多文件类门面）整类拒（``UnsupportedKind``）。
 线格式只认 varint 与 length-delimited 两形态；截断、字段形状不符、索引越界
 即 ``BadProto`` 拒。类名与类内引用名统一产出**内部名形**（``.`` 转 ``$``，
 与 Recaf 口径一致）。
@@ -94,7 +94,7 @@ proto 允许 ``type_table`` 串行化于成员字段之后，故全部**两遍�
 ``mapKtDescriptor``/``mapToJvm``/``reverseMapDescriptor`` 的映射价值面、
 stdlib 替换表同表搬运。**放弃面**：Recaf 经 ``AggregatedMappings`` 全局产物
 与变换器编排的形态（mjbase 以容器 AM 惰性分析替代）；按收集面匹配成员改名的
-执行面（还原件，后续批）；``@JvmName`` 注解兜底匹配（后续批）。
+执行面与 ``@JvmName`` 注解兜底匹配（归还原件 ``KotlinNameRestorer``\ ）。
 
 **两处口径增强**，相对 Recaf ``KotlinMetadataVisitor``：
 
@@ -122,7 +122,7 @@ stdlib 替换表同表搬运。**放弃面**：Recaf 经 ``AggregatedMappings`` 
 收集产物示例：``k=1`` 类 ``com/example/Host`` 内真名 ``com/example/Foo`` 的
 嵌套类条目，使 ``reverseMapDescriptor("LFoo;")`` 得
 ``"Lcom/example/Host$Foo;"``——还原件据此把被混淆描述符对齐回 Kotlin 真名
-域（本批只供映射查询，不执行改名）。
+域（本件只供映射查询，不执行改名）。
 
 6. 消费方式
 ----------------------------------------------------------------
@@ -131,16 +131,16 @@ stdlib 替换表同表搬运。**放弃面**：Recaf 经 ``AggregatedMappings`` 
 <KotlinMetadataCollectionAnalysis>(container)``（惰性计算并缓存；同容器二跑
 直接命中缓存）。pass 壳 ``KotlinMetadataCollector`` 标签
 ``scope:global``/``action:collect``/``stability:opt-in``，**不进默认注册表**
-（收集是分析面，本批 ``default_pass_registry`` 不动）；测试与外部消费方直接
+（收集是分析面）；测试与外部消费方直接
 对容器 AM 调 ``getResult``，或自行注册壳后触发。
 
-7. 边界申报（v1）
+7. 边界申报
 ----------------------------------------------------------------
 
 1. **k=4（多文件类门面）整类拒**：``UnsupportedKind``；k=2/5 文件门面与
    k=3 lambda 的 ``name`` = 定义类二进制名（非 Kotlin 真名），如实产出。
 2. **类消息只收声明主干**：``type_parameter``/``nested_class``/``enum_entry``
-   /``sealed_subclass``/``context_receiver`` 等不进 v1 模型；属性接收者与
+   /``sealed_subclass``/``context_receiver`` 等不进模型；属性接收者与
    setter 参数不进面（还原匹配面未定，申报边界）。
 3. **构造器参数只认 inline 类型形**：构造器消息无自有 ``TypeTable``，id 形
    参数类型零产出（不拒类）。

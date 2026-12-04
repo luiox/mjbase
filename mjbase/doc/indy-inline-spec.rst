@@ -5,16 +5,16 @@ indy 站点内联规格（IndyResolver SPI + IndySiteInliner）
 
 状态：定稿，已落地。微观契约（resolver 视图寿命、判据逐条、放弃清单）在
 ``indy_resolver.hpp``\ 与 ``indy_site_inliner.hpp``\ 两处头注；本文承载 SPI
-契约摘要、调用形态改写矩阵与前后 jasm 对照，读法：先 §2 定「resolver 是
-什么」，再 §4 判「站点吃不吃」，§5 看改写怎么落，§6 是字节级实样。
+契约摘要、调用形态改写矩阵与前后 jasm 对照，读法：先看本文 §2 定「resolver 是
+什么」，再按 §4 判「站点吃不吃」，§5 看改写怎么落，§6 是字节级实样。
 
 .. _indy-inline-ecosystem:
 
 1. 生态位与双层分工
 --------------------
 
-mjbase 全库此前的 invokedynamic 面只有反方向件（``StringConcatIndirector``
-造 indy 拼接站），没有还原面。本批装机制不装知识：通用层（``mjbase/spi``
+mjbase 的 invokedynamic 面上，``StringConcatIndirector``\ 是反方向件（造
+indy 拼接站），本件是还原面。本件装机制不装知识：通用层（``mjbase/spi``
 的 resolver 契约 + ``mjbase/pass`` 的内联 pass）只负责站点事实采集、
 resolver 迭代次序、目标判据复核与字节改写；具体还原知识由插件/宿主层以
 resolver 实现供给（混淆器家族的键链解密、互证判据等不进通用层）。机制
@@ -23,7 +23,7 @@ resolver 实现供给（混淆器家族的键链解密、互证判据等不进�
 惯例重塑：错误走 ``Result`` 值语义、文本走借用视图、注册面显式拒绝重名。
 
 生成面语义的两族站点——``LambdaMetafactory``\ /\ ``StringConcatFactory``
-——在采集阶段直接排除（§3），不经 resolver、不改字节。
+——在采集阶段直接排除（本文 §3），不经 resolver、不改字节。
 
 .. _indy-inline-spi:
 
@@ -80,7 +80,7 @@ pass 逐类装载会话、逐方法升格后扫描 ``INVOKEDYNAMIC``\ ，家族�
    * - LambdaMetafactory / StringConcatFactory
      - 生成面语义：直接跳过，resolver 不被询问，站点字节原样保留。
    * - 其余（含 Unknown）
-     - 候选站点：采集事实包 → resolver → §4 判据 → §5 落笔。
+     - 候选站点：采集事实包 → resolver → 本文 §4 判据 → §5 落笔。
 
 .. _indy-inline-matrix:
 
@@ -112,7 +112,7 @@ pass 逐类装载会话、逐方法升格后扫描 ``INVOKEDYNAMIC``\ ，家族�
        （count 按目标描述符重算，intern 面 libjbc 自理）。
    * - 特殊名防御
      - 目标名 ``<init>``\ /\ ``<clinit>`` 一律拒（构造器不在直接调用面）。
-   * - v1 不表达面
+   * - 契约不表达面
      - ``invokespecial``\ （super 调用/构造器）与字段句柄族（getfield/
        putfield/getstatic/putstatic）：resolver 契约的三态 Form 表达不出，
        结构性 fail-closed。

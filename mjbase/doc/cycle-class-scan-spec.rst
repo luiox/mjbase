@@ -3,7 +3,7 @@
 循环继承腐坏判据与 UnusedClassRemover opt-in 接线规格
 =====================================================
 
-状态：定稿，随本批落地。微观契约（判据算法、边解析、重复名口径、keep 交互、
+状态：定稿。微观契约（判据算法、边解析、重复名口径、keep 交互、
 守卫豁免）在 ``cycle_class_scan.hpp`` 头注与 ``unused_member_remover.hpp``
 的 ``UnusedClassRemover`` 注释；本文承载判据口径为什么这样定、与 Recaf 原件
 （CycleClassRemovingTransformer）的吸收差异、接线语义与验收面。
@@ -22,7 +22,7 @@ Recaf 对此有一个独立删除 pass（CycleClassRemovingTransformer：图查�
 mjbase 的吸收不照搬一比一。Recaf 的形态是「独立删除 pass 挂管线」，而 mjbase
 已有两块相关地基：可达性删除面（UnusedClassRemover，入口可达性判据）与层次图
 （hierarchy 模块 ClassHierarchy——它是**清洁图**，登记时直接拒绝环边，不持有
-腐坏数据，因此不能也不该拿它做腐坏输入的检测器）。本批把「继承环腐坏」做成
+腐坏数据，因此不能也不该拿它做腐坏输入的检测器）。mjbase 把「继承环腐坏」做成
 独立判据信号：分析件（``mjbase/analysis/cycle_class_scan``）产容器内环类集合，
 删除动作由既有 UnusedClassRemover 以 opt-in 参数接线承载。收益：判据件可独立
 单测与复用（其他消费方——jar 体检、诊断报告——不必挂删除 pass 即可取环集合），
