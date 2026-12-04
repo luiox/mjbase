@@ -1,7 +1,7 @@
 #pragma once
 
 /// @file classfile_utf8.hpp
-/// @brief classfile 常量池 Utf8（modified UTF-8）↔ 标准 UTF-8 的边界转换。
+/// @brief 常量池 Utf8（modified UTF-8）的边界转换：与标准 UTF-8 互转，UTF-16 码元序列编码。
 ///
 /// mjbase 的名字规范形是标准 UTF-8（计划键/容器 URI/参数面/MCP 文本），而
 /// 常量池 Utf8 条目是 modified UTF-8（JVM 规范 §4.4.7：增补平面字符按代理
@@ -11,7 +11,11 @@
 #include <string>
 #include <string_view>
 
-namespace mjbase::jasm {
+#include "libca/core/datatype.hpp"
+#include "libca/str/utf16_string.hpp"
+#include "jstr/conversion.hpp"
+
+namespace mjbase::util {
 
 /// @brief 常量池 Utf8 字节重组为标准 UTF-8 字符串。
 ///
@@ -105,4 +109,22 @@ inline std::string utf8StringToClassFile(std::string_view value)
     return out;
 }
 
-}   //namespace mjbase::jasm
+/// @brief UTF-16 码元序列编码为常量池 modified UTF-8 字节。
+///
+/// 与类文件写出同构：先转标准 UTF-8，再编码 modified UTF-8。不成对的代理
+/// 码元不可编码，返回 false，out 保持原值。
+inline bool utf16ToMutf8(const ca::u16* units, ca::usize size, std::string& out)
+{
+    try {
+        const ca::str::Utf16String utf16(units, size);
+        const std::string utf8 = utf16.to_utf8_string().ref().to_std_string();
+        const auto        mutf8 = jstr::utf8_to_mutf8(utf8);
+        if (mutf8.is_err()) return false;
+        out = mutf8.unwrap().bytes();
+    } catch (...) {
+        return false;
+    }
+    return true;
+}
+
+}   // namespace mjbase::util

@@ -7,10 +7,9 @@
 #include "jbc/ir/code_dom.hpp"
 #include "jbc/ir/code_editor.hpp"
 #include "jbc/ir/units.hpp"
-#include "jstr/conversion.hpp"
-#include "libca/str/utf16_string.hpp"
 
 #include "mjbase/pass/method_rewrite_util.hpp"
+#include "mjbase/util/classfile_utf8.hpp"
 
 namespace mjbase::pass {
 
@@ -83,24 +82,6 @@ bool matchConstruction(const jbc::ir::ClassSession& session, CodeDom& dom,
     return true;
 }
 
-/// UTF-16 码元序列 → MUTF-8 字节（Utf16String → UTF-8 → writer 编码
-/// 同构）。码元序列不可编码（不成代理等）时返回 false = 整组失配。
-/// catch 后整组保留语义）。
-bool utf16ToMutf8(const std::vector<ca::u16>& codeUnits, std::string& out)
-{
-    ca::str::Utf16String utf16(codeUnits.data(), codeUnits.size());
-    try {
-        const std::string utf8 = utf16.to_utf8_string().ref().to_std_string();
-        const auto mutf8 = jstr::utf8_to_mutf8(utf8);
-        if (mutf8.is_err()) return false;
-        out = mutf8.unwrap().bytes();
-    }
-    catch (...) {
-        return false;
-    }
-    return true;
-}
-
 }   // namespace
 
 mjbase::spi::PreservedAnalyses CharArrToStrSimplifier::run(mjbase::spi::MethodScope&       scope,
@@ -120,7 +101,7 @@ mjbase::spi::PreservedAnalyses CharArrToStrSimplifier::run(mjbase::spi::MethodSc
             continue;
         }
         std::string text;
-        if (!utf16ToMutf8(codeUnits, text)) {
+        if (!util::utf16ToMutf8(codeUnits.data(), codeUnits.size(), text)) {
             ++i;
             continue;
         }

@@ -11,8 +11,8 @@
 
 #include "mjbase/asm/analyzer/alias_analysis.hpp"
 #include "mjbase/jar/manifest.hpp"
-#include "mjbase/jasm/classfile_utf8.hpp"
 #include "mjbase/model/resource_model.hpp"
+#include "mjbase/util/classfile_utf8.hpp"
 
 namespace mjbase::asm_remapper {
 namespace {
@@ -33,7 +33,7 @@ std::string classResourceUri(const std::string& internalName)
 /// @brief cp modified UTF-8 → 规范形 UTF-8（计划/URI 比对入参）。
 std::string cpToUtf8(std::string_view value)
 {
-    return mjbase::jasm::classFileUtf8ToString(value);
+    return mjbase::util::classFileUtf8ToString(value);
 }
 
 constexpr std::string_view kServicePrefix = "META-INF/services/";
