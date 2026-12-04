@@ -10,7 +10,19 @@
 #include "libca/json/json_value.hpp"
 #include "libca/json/json_writer.hpp"
 
+#include "mjbase/project/edit_ledger_detail.hpp"
 #include "mjbase/utf8_text.hpp"
+
+namespace mjbase::project::ledger_detail {
+
+ProjectStoreError makeRowError(ca::usize lineNumber, const std::string& message)
+{
+    return ProjectStoreDiag::make(ProjectStoreErrorKind::Section,
+                                  "edit-ledger line " + std::to_string(lineNumber) + ": " +
+                                  message);
+}
+
+}   // namespace mjbase::project::ledger_detail
 
 namespace mjbase::project {
 namespace {
@@ -18,13 +30,7 @@ namespace {
 using ca::str::Utf8String;
 using ca::str::Utf8StringRef;
 
-constexpr auto makeError = &ProjectStoreDiag::make;
-
-ProjectStoreError makeRowError(ca::usize lineNumber, const std::string& message)
-{
-    return makeError(ProjectStoreErrorKind::Section,
-                     "edit-ledger line " + std::to_string(lineNumber) + ": " + message);
-}
+using ledger_detail::makeRowError;
 
 /// digest 形状校验 + 小写归一（载入面：行内 digest 统一小写存储）。
 bool normalizedDigest(const Utf8StringRef& text, Utf8String& out)
@@ -770,18 +776,6 @@ ca::Result<ca::str::Utf8String, ProjectStoreError> serializeRow(const LedgerRow&
 
 }   // namespace
 
-bool isValidLedgerDigest(std::string_view text)
-{
-    constexpr std::string_view kPrefix = "sha256:";
-    if (text.size() != kPrefix.size() + 64) return false;
-    if (text.substr(0, kPrefix.size()) != kPrefix) return false;
-    for (const char c : text.substr(kPrefix.size())) {
-        const bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-        if (!hex) return false;
-    }
-    return true;
-}
-
 ca::Result<LedgerRow, ProjectStoreError> parseLedgerRow(std::string_view line, ca::usize lineNumber)
 {
     auto document = ca::json::JsonReader::read(Utf8StringRef::from_string_view(line));
@@ -881,204 +875,6 @@ void sortLedgerRows(std::vector<LedgerRow>& rows)
         if (rank(a) == 3) return toStd(a.bookmark.name.ref()) < toStd(b.bookmark.name.ref());
         return false;
     });
-}
-
-ca::Result<void, ProjectStoreError> validateLedgerChain(const std::vector<LedgerRow>& rows)
-{
-    std::set<ca::u64> txnIds;
-    ca::usize         lineNumber = 0;
-    bool              anchorSeen = false;
-    bool              headSeen   = false;
-    ca::u64           headTxn    = 0;
-    ca::usize         headLine   = 0;
-    ca::u64           minTxn     = 0;
-    for (const auto& row : rows) {
-        ++lineNumber;
-        if (row.kind == LedgerRow::Kind::Anchor) {
-            if (lineNumber != 1) {
-                return ca::Err(makeRowError(lineNumber, "anchor row must be the first row"));
-            }
-            anchorSeen = true;
-            minTxn     = row.anchor.txn;
-            continue;
-        }
-        if (row.kind == LedgerRow::Kind::Head) {
-            if (headSeen) {
-                return ca::Err(makeRowError(lineNumber, "duplicate head row"));
-            }
-            headSeen = true;
-            headTxn  = row.head.txn;
-            headLine = lineNumber;
-            continue;
-        }
-        if (row.kind == LedgerRow::Kind::Transaction) {
-            const auto& txn = row.transaction;
-            if (!txnIds.insert(txn.txn).second) {
-                return ca::Err(makeRowError(lineNumber, "duplicate txn id: " +
-                                                            std::to_string(txn.txn)));
-            }
-            // parent 指向段内更早事务、锚事务（压缩后的链基点 = 基线态）或 0。
-            if (txn.parent != 0 && txnIds.count(txn.parent) == 0 &&
-                !(anchorSeen && txn.parent == minTxn)) {
-                return ca::Err(makeRowError(lineNumber, "txn " + std::to_string(txn.txn) +
-                                                            " references unresolved parent " +
-                                                            std::to_string(txn.parent)));
-            }
-            // 行序按 txn 升序装载后，parent 必须已出现过（更早行）。
-            if (txn.parent != 0 && txn.parent >= txn.txn) {
-                return ca::Err(makeRowError(lineNumber, "txn " + std::to_string(txn.txn) +
-                                                            " parent must precede it"));
-            }
-            if (anchorSeen && txn.txn <= minTxn) {
-                return ca::Err(makeRowError(lineNumber,
-                                            "txn " + std::to_string(txn.txn) +
-                                                " must be newer than anchor " +
-                                                std::to_string(minTxn)));
-            }
-            continue;
-        }
-        // 书签：txn 必须指向段内事务（锚事务也在段内语义中——书签指向基线态）。
-        if (row.bookmark.txn != 0 && row.bookmark.txn != minTxn &&
-            txnIds.count(row.bookmark.txn) == 0) {
-            return ca::Err(makeRowError(lineNumber, "bookmark '" + toStd(row.bookmark.name.ref()) +
-                                                        "' references unknown txn " +
-                                                        std::to_string(row.bookmark.txn)));
-        }
-    }
-    // 头位终检（循环后）：行位与事务行解耦，段内成员集齐后一口径校验——
-    // 0（基线态）、锚事务（压缩后基线态）或段内事务。
-    if (headSeen && headTxn != 0 && headTxn != minTxn && txnIds.count(headTxn) == 0) {
-        return ca::Err(makeRowError(headLine,
-                                    "head references unknown txn " + std::to_string(headTxn)));
-    }
-    return ca::Ok();
-}
-
-ca::str::Utf8String overlaySectionName(ca::u64 txn, ca::u32 seq)
-{
-    return copyOf(std::string(kOverlaySectionPrefix) + std::to_string(txn) + "-" +
-                  std::to_string(seq));
-}
-
-ca::str::Utf8String copyLedgerText(std::string_view text)
-{
-    return ca::str::Utf8String::from_data(reinterpret_cast<const ca::u8*>(text.data()),
-                                          text.size());
-}
-
-void ContainerDigestBuilder::feed(const ca::u8* data, ca::usize size)
-{
-    if (size > 0) digest_.add(data, static_cast<std::size_t>(size));
-}
-
-void ContainerDigestBuilder::feedLength(ca::usize value)
-{
-    const auto wide = static_cast<ca::u64>(value);
-    for (ca::usize index = 0; index < sizeof(wide); ++index) {
-        const auto byte = static_cast<ca::u8>((wide >> (index * 8U)) & 0xffU);
-        feed(&byte, 1);
-    }
-}
-
-void ContainerDigestBuilder::add(std::string_view uri, const ca::u8* payload,
-                                 ca::usize payloadSize)
-{
-    feedLength(uri.size());
-    feed(reinterpret_cast<const ca::u8*>(uri.data()), uri.size());
-    feedLength(payloadSize);
-    feed(payload, payloadSize);
-    ++entries_;
-}
-
-ca::str::Utf8String ContainerDigestBuilder::finish()
-{
-    std::string hex = digest_.get_hash();
-    for (char& c : hex) {
-        if (c >= 'A' && c <= 'F') c = static_cast<char>(c - 'A' + 'a');
-    }
-    return copyOf("sha256:" + hex);
-}
-
-std::vector<ca::u8> serializeContainerEntries(
-    const std::vector<std::pair<ca::str::Utf8String, std::vector<ca::u8>>>& sortedEntries)
-{
-    // canonical 字节流：len(uri, u64 LE) + uri + len(payload, u64 LE) + payload
-    // 逐项拼接（与 ContainerDigestBuilder 同一拼接规则——digest 对本字节序列
-    // 求 SHA-256，基线 section 落盘字节即本序列）。载荷字节任意，序列是二进制
-    // 而非 UTF-8 文本，返回字节向量。
-    std::string body;
-    auto        feedBytes = [&body](const ca::u8* data, ca::usize size) {
-        body.append(reinterpret_cast<const char*>(data), size);
-    };
-    auto feedLength = [&body](ca::usize value) {
-        const auto wide = static_cast<ca::u64>(value);
-        for (ca::usize index = 0; index < sizeof(wide); ++index) {
-            const auto byte = static_cast<ca::u8>((wide >> (index * 8U)) & 0xffU);
-            body.push_back(static_cast<char>(byte));
-        }
-    };
-    for (const auto& [uri, payload] : sortedEntries) {
-        feedLength(uri.byte_length());
-        feedBytes(uri.data(), uri.byte_length());
-        feedLength(payload.size());
-        feedBytes(payload.data(), payload.size());
-    }
-    return std::vector<ca::u8>(reinterpret_cast<const ca::u8*>(body.data()),
-                               reinterpret_cast<const ca::u8*>(body.data()) + body.size());
-}
-
-ca::Result<void, ProjectStoreError> forEachContainerEntry(
-    const ca::u8* data, ca::usize size,
-    const std::function<bool(std::string_view uri, const ca::u8* payload,
-                             ca::usize payloadSize)>& visitor)
-{
-    ca::usize cursor = 0;
-    auto readLength = [&](ca::usize* out) -> bool {
-        if (cursor + sizeof(ca::u64) > size) return false;
-        ca::u64 wide = 0;
-        for (ca::usize index = 0; index < sizeof(wide); ++index) {
-            wide |= static_cast<ca::u64>(data[cursor + index]) << (index * 8U);
-        }
-        cursor += sizeof(wide);
-        *out = static_cast<ca::usize>(wide);
-        return true;
-    };
-    while (cursor < size) {
-        ca::usize uriLength = 0;
-        ca::usize payloadLength = 0;
-        if (!readLength(&uriLength) || cursor + uriLength > size) {
-            return ca::Err(makeError(ProjectStoreErrorKind::Section,
-                                     "canonical container bytes are truncated (uri header)"));
-        }
-        const std::string uri(reinterpret_cast<const char*>(data) + cursor, uriLength);
-        cursor += uriLength;
-        if (!readLength(&payloadLength) || cursor + payloadLength > size) {
-            return ca::Err(makeError(ProjectStoreErrorKind::Section,
-                                     "canonical container bytes are truncated (payload header)"));
-        }
-        const ca::u8* payload = data + cursor;
-        cursor += payloadLength;
-        if (!visitor(uri, payload, payloadLength)) return ca::Ok();
-    }
-    return ca::Ok();
-}
-
-ca::Result<bool, ProjectStoreError> findContainerEntry(const ca::u8* data, ca::usize size,
-                                                       std::string_view             uri,
-                                                       std::vector<ca::u8>& payload)
-{
-    bool found = false;
-    auto visitor = [&](std::string_view entryUri, const ca::u8* data2, ca::usize payloadSize) {
-        if (entryUri == uri) {
-            payload.assign(data2, data2 + payloadSize);
-            found = true;
-            return false;
-        }
-        return true;
-    };
-    auto scanned = forEachContainerEntry(data, size, visitor);
-    if (scanned.is_err()) return ca::Err(std::move(scanned).unwrap_err());
-    return ca::Ok(found);
 }
 
 }   // namespace mjbase::project
