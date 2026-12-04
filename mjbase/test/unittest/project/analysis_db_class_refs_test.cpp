@@ -343,7 +343,7 @@ TEST(MjAnalysisDbTest, ReplaceReferencesFromMemberSwapsSliceAndLeavesOtherRows)
     EXPECT_EQ(31, callRefs[1].insnIndex);
     EXPECT_EQ(DbReferenceKind::Type, callRefs[1].kind);
 
-    // 切片语义核心验收：其他方法的引用逐行不动（行内容与行数原样）。
+    // 切片语义的核心断言：其他方法的引用逐行不动（行内容与行数原样）。
     auto fromKeep = db.referencesFromMember(S("demo/Caller"), S("keep"), S("()J"));
     ASSERT_TRUE(fromKeep.is_ok());
     auto keepRefs = std::move(fromKeep).unwrap();
@@ -517,7 +517,7 @@ TEST(MjAnalysisDbTest, ReplaceReferencesFromClassSwapsHeaderSliceAndLeavesOtherR
     EXPECT_EQ(2U, headerRows);
     EXPECT_EQ(1U, methodRows);
 
-    // 切片语义核心验收：Other 的类头行原样（行数与目标都不变）。
+    // 切片语义的核心断言：Other 的类头行原样（行数与目标都不变）。
     auto fromOther = db.referencesFromClass(S("demo/Other"));
     ASSERT_TRUE(fromOther.is_ok());
     auto otherRefs = std::move(fromOther).unwrap();
@@ -886,7 +886,7 @@ void writeMixedCorpus(const std::filesystem::path& path)
 }
 
 /// @brief 目标侧两分支 UNION ALL 查询的计划检查共用分支形状（镜像
-///        analysis_db.cpp 的 kReferenceTargetBranchSql）。
+///        ReferenceFacts 分面的 kReferenceTargetBranchSql）。
 const char* kTestTargetBranchSql =
     "SELECT c.internal_name AS source_class, COALESCE(m.name, '') AS source_member, "
     "       COALESCE(m.descriptor, '') AS source_descriptor, "
@@ -923,8 +923,8 @@ TEST(MjAnalysisDbTest, TargetRowsBinarizeAndCheckRejectsMixedShapes)
     const auto path = freshDbPath("refs_v5_shapes");
     writeMixedCorpus(path);
 
-    // 四类行形状各就其位（v5 二元化：id 行文本三列清空、target_class 为
-    // NULL；文本行两个 id 列为 NULL；无混合行）。
+    // 四类行形状各就其位（id 行文本三列清空、target_class 为 NULL；文本行
+    // 两个 id 列为 NULL；无混合行）。
     sqlite3* raw = openRawReadOnly(path);
     ASSERT_NE(nullptr, raw);
     EXPECT_EQ(5, rawScalar(raw, "SELECT COUNT(*) FROM refs"));
@@ -1048,8 +1048,7 @@ TEST(MjAnalysisDbTest, TargetQueriesStayEquivalentAcrossRegistrationTiming)
         return std::move(result).unwrap();
     };
 
-    // 按源反查（source 侧零改动面）：class 头行（member NULL）排最前，方法体
-    // 行按 insn 升序。
+    // 按源反查：class 头行（member NULL）排最前，方法体行按 insn 升序。
     expectSameRecords(recordSet(r1(), r2(), r3(), r4(), r5()),
                       rowsOf(db.referencesFromMember(S("demo/Alpha"), S("run"), S("()V"))));
     expectSameRecords(recordSet(r8(), r1(), r2(), r3(), r4(), r5()),
@@ -1254,7 +1253,8 @@ TEST(MjAnalysisDbTest, ReferenceQueryPlansProbeIndexesWithoutFullScans)
     sqlite3* raw = openRawReadOnly(path);
     ASSERT_NE(nullptr, raw);
 
-    // 索引沿用清单：source 侧两条（漏建回归 0.575 → 1.672ms）+ v5 两条部分索引。
+    // 四条索引齐备：source 侧两条（refs_source_class / refs_source_member）+
+    // 目标侧两条部分索引（refs_target_id / refs_target_text）。
     EXPECT_EQ(4, rawScalar(raw,
         "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name IN "
         "('refs_source_class','refs_source_member','refs_target_id','refs_target_text')"));
@@ -1297,7 +1297,7 @@ TEST(MjAnalysisDbTest, ReferenceQueryPlansProbeIndexesWithoutFullScans)
     }
 
     // 目标类反查（referencesToClass 形状）：id 分支 refs_target_id 前缀探；
-    // 文本分支允许部分索引全扫（PoC 实测的诚实代价），但绝不裸扫表。
+    // 文本分支允许部分索引全扫，但绝不裸扫表。
     {
         const std::string compound =
             std::string("SELECT v.source_class, v.source_member, v.source_descriptor, "

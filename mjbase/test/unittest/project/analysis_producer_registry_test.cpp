@@ -1,8 +1,8 @@
 /// @file        analysis_producer_registry_test.cpp
-/// @brief       AnalysisDb producer 注册表（schema v6，#143）：注册幂等、
-///              批次生命周期（started → 收尾回填）、残批可见、trust_level
-///              CHECK 门、只读拒写；renames 行级归属与作用域归属解析，及
-///              mask 配置面行级归属（schema v7 遗留回填）。
+/// @brief       AnalysisDb producer 注册表：注册幂等、批次生命周期（started →
+///              收尾回填）、残批可见、trust_level CHECK 门、只读拒写；renames
+///              与 mask 配置面的行级归属、写入口批次挂靠、作用域归属解析与
+///              查询面。
 #include <gtest/gtest.h>
 
 #include <sqlite3.h>
@@ -387,12 +387,12 @@ TEST(MjAnalysisProducerRegistryTest, RegistryWritesValidateInputsAndReadOnly)
               takeErrorKind(readOnly.closeBatch(1, DbBatchCounts{})));
 }
 
-//-- 批 2：renames 行级归属 ------------------------------------------------------
+//-- renames 行级归属 ------------------------------------------------------------
 
 TEST(MjAnalysisProducerRegistryTest, RenamesSchemaKeepsColumnOrderAndIndexes)
 {
-    // 可空外键列追加在列序末位（等价 ALTER ADD COLUMN 落位），既有列序与
-    // 两条索引保持不动——重建表路径的纪律就是原样保留这两样。
+    // 可空外键列 producer_id 落在列序末位（等价 ALTER ADD COLUMN 的落位），
+    // 既有列序与两条索引保持不动——重建表路径的纪律就是原样保留这两样。
     const auto path = freshDbPath("renames_schema");
     auto       db   = openOrDie(path);
     ASSERT_TRUE(db.renameClass(S("a/A"), S("Class_1")).is_ok());
@@ -538,7 +538,7 @@ TEST(MjAnalysisProducerRegistryTest, RenameProducerGateRejectsUnregisteredIds)
 
 TEST(MjAnalysisProducerRegistryTest, ReplaceRenamesReplayStartsNullAndStampWorks)
 {
-    // 验收线（#143 批 2）：覆盖重放后新行 NULL；盖章 UPDATE 路径可重放生效。
+    // 覆盖重放后新行 NULL；盖章 UPDATE 路径可重放生效。
     const auto path = freshDbPath("renames_replay_stamp");
     auto       db   = openOrDie(path);
 
@@ -605,7 +605,7 @@ TEST(MjAnalysisProducerRegistryTest, ReplaceRenamesReplayStartsNullAndStampWorks
     }
 }
 
-//-- mask 配置面归属化（schema v7，#143 遗留回填）--------------------------------
+//-- mask 配置面行级归属 ---------------------------------------------------------
 
 namespace {
 
@@ -623,8 +623,8 @@ DbMaskRuleInput maskRuleInput(ca::i32 priority, const char* pattern, const char*
 
 TEST(MjAnalysisProducerRegistryTest, MaskRulesSchemaKeepsColumnOrderAndIndex)
 {
-    // 可空外键列追加在列序末位（等价 ALTER ADD COLUMN 落位），既有列序与
-    // 既有索引保持不动——与 renames 行级归属同一条重建纪律。
+    // 可空外键列 producer_id 落在列序末位（等价 ALTER ADD COLUMN 的落位），
+    // 既有列序与既有索引保持不动——与 renames 行级归属同一条重建纪律。
     const auto path = freshDbPath("mask_rules_schema");
     auto       db   = openOrDie(path);
     std::vector<DbMaskRuleInput> rules;
@@ -680,7 +680,7 @@ TEST(MjAnalysisProducerRegistryTest, MaskRuleRowsCarryProducerAttribution)
     }
 
     // 缺省（producerId 0）= 匿名写入：整体替换后新行 producer_id 落 NULL，
-    // 记录输出 0，不残留上一轮归属——缺省参数对既有调用语义零破坏。
+    // 记录输出 0，不残留上一轮归属。
     std::vector<DbMaskRuleInput> replay;
     replay.push_back(maskRuleInput(1, "^secret_[a-z]+$", "a"));
     ASSERT_TRUE(db.replaceMaskRules(std::move(replay)).is_ok());
@@ -844,37 +844,14 @@ TEST(MjAnalysisProducerRegistryTest, MaskTrustLevelAttributionFollowsLastWriter)
         sqlite3_close(raw);
     }
 
-    // 读路径（maskTrustLevel）全程不感知归属键，语义与 v7 之前一致。
+    // 读路径（maskTrustLevel）全程不感知归属键。
     auto readOnly = openOrDie(path, AnalysisDbOpenMode::ReadOnly);
     auto level    = readOnly.maskTrustLevel();
     ASSERT_TRUE(level.is_ok());
     EXPECT_EQ(MaskTrustLevel::Trusted, std::move(level).unwrap());
 }
 
-//-- 批 3：写入口批次参数化、作用域归属解析与查询面 ------------------------------
-//
-// PoC（mjt/scratch/scratch_prod.cpp，#143 成本模型验证）29 项断言的场景
-// 逐项复刻为 gtest；PoC 驱动里手写 SQL 的部分（作用域行、盖章 UPDATE）
-// 在此经库面写入口或裸连接等价表达：
-//   1  trust CHECK 拒绝         → TrustLevelCheckRejectsOutOfRangeValues
-//   2  batch_scopes FK 拒绝     → OpenBatchRejectsUnknownProducerAndBadKind
-//   3  注册幂等同 id            → RegistersProducerIdempotentlyByKey
-//   4-5  batch1 后成员/类归属   → BatchScopedImportResolvesOwnershipAcrossBatches
-//   6  选中带引用方法           → 语料构造保证（run()V 携带三条引用）
-//   7-8  batch2 取大/他人不动   → 同上
-//   9  切片批携带 class 锚翻转  → 同上（PoC 驱动手写 (2, class_id) 行，
-//                                  以裸连接等价复刻：解析规则与批种类无关）
-//   10 未触类仍属 batch1       → 同上
-//   11 命中记账不入批次        → MaskHitAccountingStaysOutsideBatches
-//   12 重导 created=0          → BatchScopedImportResolvesOwnershipAcrossBatches
-//   13-15 batch3 重导翻转      → 同上
-//   16-19 batch4 refs_replace 非对称 → 同上
-//   20-21 renames 列落位       → RenamesSchemaKeepsColumnOrderAndIndexes
-//   22-24 rename 写入读回      → RenameRowsCarryProducerAttribution
-//   25 匿名写入 NULL           → 同上
-//   26 盖章 UPDATE 生效        → ReplaceRenamesReplayStartsNullAndStampWorks
-//   27-28 重放后新行 NULL      → 同上
-//   29 加列后读路径不变        → ReplaceRenamesReplayStartsNullAndStampWorks
+//-- 写入口批次挂靠、作用域归属解析与查询面 --------------------------------------
 
 namespace {
 
@@ -932,9 +909,9 @@ DbReferenceRecord referenceRecord(const char* sourceClass, const char* sourceMet
     return record;
 }
 
-/// @brief PoC 语料（等比缩小）：三类四成员一条输入；Alpha.run 携带三条引用
-///        作切片替换对象。类/条目/引用三段以 batchId 0 匿名写入（无批口径），
-///        供非批次路径单独验证。
+/// @brief 测试语料：三类四成员一条输入；Alpha.run 携带三条引用作切片替换
+///        对象。类/条目/引用三段以 batchId 0 匿名写入（无批口径），不带任何
+///        作用域行。
 void buildCorpus(AnalysisDb& db, ca::i64& inputId)
 {
     std::vector<DbClassInput> classes;
@@ -1018,8 +995,8 @@ void expectClassOwnership(AnalysisDb& db, const char* owner, const char* what,
     EXPECT_EQ(expectedBatch.value(), ownership->batchId) << what;
 }
 
-/// @brief 归属解析 probe 形状镜像 analysis_db.cpp 的 kScopeOwnershipProbeSql
-///        （计划检查用；改实现必须同步改这里）。
+/// @brief 归属解析 probe 形状镜像 ProducerRegistry 分面的
+///        kScopeOwnershipProbeSql（计划检查用；改实现必须同步改这里）。
 const char* kTestScopeProbeSql =
     "SELECT s.batch_id, b.producer_id, p.key, b.kind "
     "FROM batch_scopes s "
@@ -1134,7 +1111,7 @@ TEST(MjAnalysisProducerRegistryTest, BatchScopedImportResolvesOwnershipAcrossBat
     counts1.refCount    = 4;
     ASSERT_TRUE(db.closeBatch(batch1, counts1).is_ok());
 
-    // PoC 断言 4/5：batch1-only 态，成员切片与类事实都解析到整库批。
+    // batch1-only 态：成员切片与类事实都解析到整库批。
     expectSliceOwnership(db, DbMemberKind::Method, "demo/Alpha", "run", "()V",
                          "alpha.run after batch1", std::optional<ca::i64>(batch1));
     expectSliceOwnership(db, DbMemberKind::Method, "demo/Alpha", "go", "()V",
@@ -1157,16 +1134,16 @@ TEST(MjAnalysisProducerRegistryTest, BatchScopedImportResolvesOwnershipAcrossBat
     counts2.refCount = 1;
     ASSERT_TRUE(db.closeBatch(batch2, counts2).is_ok());
 
-    // PoC 断言 7：被切片成员取大翻到成员批；8：未切片成员仍属 batch1；
-    // 10：类事实未被触碰仍属 batch1（切片批不落 class 锚）。
+    // 被切片成员取大翻到成员批；未切片成员仍属 batch1；
+    // 类事实未被触碰仍属 batch1（切片批不落 class 锚）。
     expectSliceOwnership(db, DbMemberKind::Method, "demo/Alpha", "run", "()V",
                          "alpha.run after batch2", std::optional<ca::i64>(batch2));
     expectSliceOwnership(db, DbMemberKind::Method, "demo/Alpha", "go", "()V",
                          "alpha.go after batch2", std::optional<ca::i64>(batch1));
     expectClassOwnership(db, "demo/Alpha", "alpha after batch2", std::optional<ca::i64>(batch1));
 
-    // PoC 断言 9 的场景：切片批携带 class 锚（PoC 驱动手写 (2, class_id) 行）
-    // 时类事实归属翻到该批——解析规则与批种类无关，按锚前缀取大。
+    // 切片批携带 class 锚（裸连接手写 (2, class_id) 行）时类事实归属翻到
+    // 该批——解析规则与批种类无关，按锚前缀取大。
     {
         ASSERT_TRUE(db.save().is_ok());
         ASSERT_TRUE(db.close().is_ok());
@@ -1184,8 +1161,7 @@ TEST(MjAnalysisProducerRegistryTest, BatchScopedImportResolvesOwnershipAcrossBat
         db = std::move(reopened);
     }
 
-    // batch3 = full_import 重导入：锚复用 created=0（PoC 断言 12），重落逐类
-    // 锚与 refs_all 锚。
+    // batch3 = full_import 重导入：锚复用 created=0，重落逐类锚与 refs_all 锚。
     const auto batch3Opened = db.openBatch(producerId, DbBatchKind::FullImport, S("reimport"));
     ASSERT_TRUE(batch3Opened.is_ok());
     const ca::i64 batch3 = batch3Opened.unwrap();
@@ -1223,8 +1199,8 @@ TEST(MjAnalysisProducerRegistryTest, BatchScopedImportResolvesOwnershipAcrossBat
     }
     ASSERT_TRUE(db.closeBatch(batch3, DbBatchCounts{}).is_ok());
 
-    // PoC 断言 13：成员切片被更新的 refs_all 批盖过（取大）；14/15：其余
-    // 成员与类事实都到 batch3（重导入逐类锚比 batch2 手写锚新）。
+    // 成员切片被更新的 refs_all 批盖过（取大）；其余成员与类事实都到
+    // batch3（重导入逐类锚比 batch2 手写锚新）。
     expectSliceOwnership(db, DbMemberKind::Method, "demo/Alpha", "run", "()V",
                          "alpha.run after batch3", std::optional<ca::i64>(batch3));
     expectSliceOwnership(db, DbMemberKind::Method, "demo/Alpha", "go", "()V",
@@ -1249,8 +1225,8 @@ TEST(MjAnalysisProducerRegistryTest, BatchScopedImportResolvesOwnershipAcrossBat
     }
     ASSERT_TRUE(db.closeBatch(batch4, DbBatchCounts{}).is_ok());
 
-    // PoC 断言 16/17：切片归属翻转；18/19：类事实非对称——refs_replace
-    // 只动成员切片，类事实停在 batch3。
+    // 切片归属翻转；类事实非对称——refs_replace 只动成员切片，类事实停在
+    // batch3。
     expectSliceOwnership(db, DbMemberKind::Method, "demo/Alpha", "run", "()V",
                          "alpha.run after batch4", std::optional<ca::i64>(batch4));
     expectSliceOwnership(db, DbMemberKind::Method, "demo/Alpha", "go", "()V",
@@ -1295,8 +1271,8 @@ TEST(MjAnalysisProducerRegistryTest, BatchScopedImportResolvesOwnershipAcrossBat
 
 TEST(MjAnalysisProducerRegistryTest, MaskHitAccountingStaysOutsideBatches)
 {
-    // PoC 断言 11：命中记账与注册表共存且不入任何批次（recordMaskRuleHits
-    // 不参数化——聚合计数列，无行级事实可归属）。
+    // 命中记账与注册表共存且不入任何批次（recordMaskRuleHits 不参数化——
+    // 聚合计数列，无行级事实可归属）。
     const auto path = freshDbPath("mask_hits_outside_batches");
     auto       db   = openOrDie(path);
 
@@ -1331,8 +1307,8 @@ TEST(MjAnalysisProducerRegistryTest, MaskHitAccountingStaysOutsideBatches)
 
 TEST(MjAnalysisProducerRegistryTest, RolledBackWriteLeavesNoScopeRows)
 {
-    // 验收线（#143 批 3）：批内回滚不留作用域行——写入口的事务把事实与
-    // 作用域行绑在一起，任何一步失败整批回滚。
+    // 批内回滚不留作用域行——写入口的事务把事实与作用域行绑在一起，任何
+    // 一步失败整批回滚。
     const auto path = freshDbPath("rollback_no_scope");
     auto       db   = openOrDie(path);
 
@@ -1376,8 +1352,8 @@ TEST(MjAnalysisProducerRegistryTest, RolledBackWriteLeavesNoScopeRows)
 
 TEST(MjAnalysisProducerRegistryTest, MissingPerClassScopeLeavesClassOwnershipEmpty)
 {
-    // 负例（#143 3.6 批 3 验收）：full_import 缺逐类作用域行时类归属为空，
-    // 不回退到 refs_all / input 等别的锚。
+    // 负例：full_import 缺逐类作用域行时类归属为空，不回退到 refs_all /
+    // input 等别的锚。
     const auto path = freshDbPath("negative_no_class_rows");
     auto       db   = openOrDie(path);
 
@@ -1418,8 +1394,8 @@ TEST(MjAnalysisProducerRegistryTest, MissingPerClassScopeLeavesClassOwnershipEmp
 
 TEST(MjAnalysisProducerRegistryTest, OwnershipQueryPlansProbeIndexWithoutFullScans)
 {
-    // 验收线（#143 批 3）：归属解析 EXPLAIN 无全表扫——两个前缀探都走
-    // batch_scopes_owner 覆盖索引，绝不对 batch_scopes 裸扫。
+    // 归属解析 EXPLAIN 无全表扫——两个前缀探都走 batch_scopes_owner 覆盖
+    // 索引，绝不对 batch_scopes 裸扫。
     const auto path = freshDbPath("ownership_plans");
     auto       db   = openOrDie(path);
     auto       producer = db.registerProducer(producerInput("poc.a", "A", ""));

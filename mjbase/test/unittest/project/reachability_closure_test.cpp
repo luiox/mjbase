@@ -1,5 +1,5 @@
 /// @file        reachability_closure_test.cpp
-/// @brief       全程序可达闭包（CHA，schema v9，#159）：闭包 ⊇ 直接边闭包与
+/// @brief       全程序可达闭包（CHA / RTA 精度档）：闭包 ⊇ 直接边闭包与
 ///              虚分派展开差集、clinit 触发链（id/文本分支）、default 冲突
 ///              保守并集、种子三档、指纹 + 档位复用与失效往返、producer 批次
 ///              归属与类域作用域对账、确定性双算、分页与成员判定契约。
@@ -316,7 +316,7 @@ TEST(MjReachabilityClosureTest, VirtualFamilyExpansionIsSupersetOfDirectClosure)
     EXPECT_EQ(4u, members.size());
 
     // 种子档位与覆盖度元数据：显式清单位 + refs direct-only（恒置位）+
-    // CHA 精度档（缺省档，schema v10 precision 列读回 0）。
+    // CHA 精度档（缺省档，precision 列读回 0）。
     auto batches = db.listClosureBatches();
     ASSERT_TRUE(batches.is_ok());
     auto rows = std::move(batches).unwrap();

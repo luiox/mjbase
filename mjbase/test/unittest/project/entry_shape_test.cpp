@@ -1,6 +1,6 @@
 /// @file        entry_shape_test.cpp
-/// @brief       条目路径形态判定：facet 优先序、regular 口径与 B1 最小判定
-///              逐字节一致、facet 稳定名。
+/// @brief       条目路径形态判定：facet 优先序、regular 口径（导入桥原最小
+///              判定 + 超长/段首尾空白扩展）、facet 稳定名。
 #include <gtest/gtest.h>
 
 #include <string>
@@ -65,8 +65,8 @@ TEST(MjEntryShapeTest, PriorityPicksHighestFacetWhenMultipleHit)
 
 TEST(MjEntryShapeTest, RegularFlagMatchesB1MinimalPredicatePlusB4Extensions)
 {
-    // B1 最小口径（mjt 导入桥原实现，#121 B4 上提时的逐字节对照集）：
-    // 非空、无控制字符/DEL、无反斜杠、非前导或尾随 '/'、无空段、无点段。
+    // 最小口径（导入桥原实现的逐字节对照集）：非空、无控制字符/DEL、
+    // 无反斜杠、非前导或尾随 '/'、无空段、无点段。
     EXPECT_FALSE(isRegularEntryPath(""));
     EXPECT_FALSE(isRegularEntryPath("/lead"));
     EXPECT_FALSE(isRegularEntryPath("trail/"));
@@ -76,7 +76,7 @@ TEST(MjEntryShapeTest, RegularFlagMatchesB1MinimalPredicatePlusB4Extensions)
     EXPECT_FALSE(isRegularEntryPath("a\\b"));
     EXPECT_FALSE(isRegularEntryPath(std::string("a\x1f" "b")));
     EXPECT_FALSE(isRegularEntryPath("/"));
-    // B4 补充（空格名混淆样本实测的空洞形态）：超长与段首尾空白。
+    // 补充口径：超长与段首尾空白。
     EXPECT_FALSE(isRegularEntryPath(std::string(256, 'a')));
     EXPECT_FALSE(isRegularEntryPath(std::string(300, ' ') + ".class"));
     EXPECT_FALSE(isRegularEntryPath(" /lead-space.class"));
@@ -96,7 +96,7 @@ TEST(MjEntryShapeTest, OverlongFacetBySegmentAndPathThresholds)
 {
     using mjbase::project::kOverlongPathBytes;
     using mjbase::project::kOverlongSegmentBytes;
-    // 单段超限：255 放行、256 拨 Overlong（实测样本的全空格段 21845 同形态）。
+    // 单段超限：255 放行、256 拨 Overlong（全空格长段同判）。
     EXPECT_EQ(EntryPathShape::Regular, shapeOf(std::string(255, 'a')));
     EXPECT_EQ(EntryPathShape::Overlong, shapeOf(std::string(kOverlongSegmentBytes + 1, 'a')));
     EXPECT_EQ(EntryPathShape::Overlong, shapeOf(std::string(300, ' ') + ".class"));
