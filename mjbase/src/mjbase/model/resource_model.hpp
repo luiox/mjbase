@@ -6,15 +6,14 @@
 /// （原样字节）。类型识别沿用 ca::core::tag_cast：每个叶子类型把 TypeOf<T>
 /// 特化到 ResourceType 标签值，与运行期 getType() 比较，零 RTTI。
 ///
-/// 设计差异：
-/// - 错误：mbase 侧以 throw std::runtime_error 报错，本模块统一走
-///   ModelResult<T>（= Result<T, ModelError>）值语义，错误码定义见 ModelError，
-///   各抛点消息文本的映射写在 resource_io 的对应返回处；
+/// 设计约定：
+/// - 错误：统一走 ModelResult<T>（= Result<T, ModelError>）值语义，错误码定义
+///   见 ModelError，对应消息文本的映射写在 resource_io 的各返回处；
 /// - 字符串：借用的路径/URI 一律借用视图（容器/工具入参 std::string_view，
 ///   资源 location 返回 Utf8StringRef——与 mjbase::jar 的写条目口径对齐）；
 ///   自有存储用 ca::str 家族（Utf8String，原始字节保真不校验），不新增
 ///   std::string 存储；
-/// - jar 依赖换 mjbase::jar（接口同名，错误走 Result<void, JarError>）。
+/// - jar 依赖走 mjbase::jar（错误走 Result<void, JarError>）。
 #pragma once
 
 #include <array>
@@ -54,7 +53,7 @@ inline std::string_view to_string(ResourceType type) noexcept
     return kNames[static_cast<ca::usize>(type)];
 }
 
-/// @brief 字符串 → ResourceType；未知名归 Unknown（mbase resource_type_from_string）。
+/// @brief 字符串 → ResourceType；未知名归 Unknown。
 inline ResourceType resourceTypeFromString(std::string_view name) noexcept
 {
     if (name == "Class") return ResourceType::Class;
@@ -114,7 +113,7 @@ public:
     virtual ~IResource() = default;
     /// @brief 获取资源 URI（jar 内路径或磁盘路径）。
     ///
-    /// 返回借用视图：指向资源自持文本，资源存活期内有效（不再按值拷贝返回）；
+    /// 返回借用视图：指向资源自持文本，资源存活期内有效；
     /// Utf8StringRef 可直接喂给 mjbase::jar 的写条目接口。
     virtual ca::str::Utf8StringRef getLocation() const = 0;
     /// @brief 获取资源类型。

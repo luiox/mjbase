@@ -91,12 +91,11 @@ public:
         return resources_;
     }
 
-    /// @brief 导入期间重复出现的条目名，按出现顺序记录（issue #962）。
+    /// @brief 导入期间重复出现的条目名，按出现顺序记录。
     ///
-    /// 重复条目按 JVM 类加载实测口径 last-wins 保留末条目（mini jar 对照实验
-    /// 钉死，JDK 17.0.8：CEN 末现生效），每次冲突在此记一条。导入方应检查此
-    /// 列表并向用户告警。每次导入开始时清空（见 beginImport）。视图借用容器
-    /// arena，容器存活期内有效。
+    /// 重复条目按 JVM 类加载实测口径 last-wins 保留末条目（CEN 末现生效），
+    /// 每次冲突在此记一条。导入方应检查此列表并向用户告警。每次导入开始时
+    /// 清空（见 beginImport）。视图借用容器 arena，容器存活期内有效。
     [[nodiscard]] const std::vector<std::string_view>& duplicateResourceUris() const noexcept
     {
         return duplicateResourceUris_;

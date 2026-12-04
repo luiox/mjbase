@@ -2,17 +2,16 @@
 /// @brief       角色化容器栈：多容器挂载的合并视图、first-wins 解析、角色
 ///              过滤与复合寻址扩展位。
 ///
-/// 上游依据：mjt 仓 RFC 0001 §5（容器抽象）、§10-P5；工程登记结构见
+/// 上游依据：mjt 仓 RFC 0001（容器抽象）；工程登记结构见
 /// analysis_project.hpp schema v2（role: primary/library/runtime + 挂载树
 /// parent）。本类是 model 层能力：只认「容器 + 角色 + 稳定 id」，不知道
 /// project.json——登记（AnalysisInput）到挂载的接线归上层消费方（workspace /
 /// mjt）。
 ///
-/// 解析序裁决（RFC §5.2 角色化容器栈）：primary > library（按挂载序）>
+/// 解析序（角色化容器栈）：primary > library（按挂载序）>
 /// runtime（按挂载序）；同 URI 多容器出现时 first-wins 保留解析序首位条目，
 /// 其余记录进 shadowedEntries（类路径口径：JVM 跨 classpath 条目按先见先加载，
-/// 与单 jar 内同名条目的 CEN 末现口径分属两个维度；另对齐 workspace
-/// analysisScanContainer 的「主容器 URI 优先」先例）。
+/// 与单 jar 内同名条目的 CEN 末现口径分属两个维度）。
 ///
 /// 生命周期纪律：容器对象借用（IResourceContainer* 非拥有）——所有权归调用
 /// 方，调用方保证容器存活覆盖本栈使用期。
@@ -33,7 +32,7 @@
 namespace mjbase::model {
 
 /// @brief 工程内容器的角色（与 analysis_project.hpp schema v2 的 role 值域
-///        对应；support 遗留值由上层按 library 语义接线，不进本枚举）。
+///        对应；support 值由上层按 library 语义接线，不进本枚举）。
 enum class ContainerRole : ca::u8
 {
     Primary, ///< 主分析对象（解析序最先）
@@ -106,7 +105,7 @@ public:
     /// 视图比失败更危险。
     ModelResult<std::unique_ptr<ResourceContainer>> mergedView() const;
 
-    //-- 复合寻址扩展位（RFC §5.3；本期只落接口，不实现解包）------------------
+    //-- 复合寻址扩展位（只落接口，不实现解包）------------------
 
     /// @brief 挂载链地址分隔符（bang 链）：`<containerId>!/entry/path`。
     static constexpr std::string_view kAddressSeparator = "!/";
@@ -126,7 +125,7 @@ public:
     /// @brief 解析挂载链地址：按首段分隔符拆出容器 id，在其容器内定位条目
     ///        （地址钉死容器，不做跨栈 first-wins；条目未命中 = NotFound）。
     ///
-    /// 本期只支持单容器形态；entryUri 内残留 `!/`（嵌套 WAR/JAR 钻井）按
+    /// 只支持单容器形态；entryUri 内残留 `!/`（嵌套 WAR/JAR 钻井）按
     /// BadArgument 拒绝并指路扩展位（TODO 注记，doc:container-cache-merge 同题）。
     /// 未知容器 id = NotFound；无分隔符/空段 = BadArgument。
     ModelResult<ResolvedAddress> resolveAddress(std::string_view address) const;
