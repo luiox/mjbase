@@ -1,4 +1,4 @@
-// JVMS 语义级 flag 规则门的 JDK defineClass 对拍（issue #179 产出判据：
+// JVMS 语义级 flag 规则门的 JDK defineClass 对拍（判据：
 // 合法形态 0x1019 过、0x100A/0x1009 拒）。
 //
 // 同一批字节（shared/jasm_fixture 的 flipMemberAccess 从装配合法接口出发
@@ -45,13 +45,13 @@ TEST(MjSemanticFlagRulesJvmTest, DefineClassVerdictMatchesValidateGate)
     const auto tc = ::test::jdk::probeJdk();
     if (!tc.available) GTEST_SKIP() << "JDK 不可用: " << tc.reason;
 
-    // 0x1019（public static final synthetic，issue 实测过检位面）。
+    // 0x1019（public static final synthetic，JDK defineClass 放行位面）。
     const Bytes legalBytes = assembleInterface("t/Ifx19");
     ASSERT_FALSE(legalBytes.empty());
     const Bytes legalSynthetic = test::flipMemberAccess(legalBytes, true, 0, kAccSynthetic, 0);
     ASSERT_FALSE(legalSynthetic.empty());
 
-    // 0x100A / 0x1009（issue 实测 JDK 17.0.8 defineClass 拒收位面）。
+    // 0x100A / 0x1009（JDK 17.0.8 defineClass 拒收位面）。
     const Bytes illegalABytes = assembleInterface("t/Ifx100A");
     ASSERT_FALSE(illegalABytes.empty());
     const Bytes illegalA = test::flipMemberAccess(illegalABytes, true, 0,

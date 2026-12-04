@@ -1,4 +1,4 @@
-// JVMS 语义级 flag 规则门单测（issue #179）。
+// JVMS 语义级 flag 规则门单测。
 //
 // 规则面与 oracle（JDK 17 HotSpot verify_legal_*_modifiers + <clinit>/接口
 // <init> 特例）见 mjbase/jasm/semantic_flag_rules.hpp 头注。
@@ -248,7 +248,7 @@ TEST(MjSemanticFlagRulesTest, AnnotationFlagFollowsInterfaceBoundary)
     expectRejects(flipped, "non-interface with ACC_ANNOTATION", "Illegal class modifiers");
 }
 
-// ── R6：接口字段必须 public static final 全置（issue #179 主案例面；
+// ── R6：接口字段必须 public static final 全置（
 //        0x1019 过、0x100A/0x1009 拒，另加禁 private/protected/volatile/
 //        transient 与 major 49 起的 ACC_ENUM）──
 
@@ -258,8 +258,7 @@ TEST(MjSemanticFlagRulesTest, InterfaceFieldPrivateStaticSyntheticIsRejected)
     ASSERT_FALSE(before.empty());
     expectAccepts(before, "interface with public static final field");
 
-    // 0x0019 → 清 PUBLIC|FINAL、置 PRIVATE|SYNTHETIC = 0x100A（issue 实测
-    // JDK 17.0.8 defineClass 拒收位面）。
+    // 0x0019 → 清 PUBLIC|FINAL、置 PRIVATE|SYNTHETIC = 0x100A（JDK 17.0.8 defineClass 拒收位面）。
     const Bytes flipped = test::flipMemberAccess(before, true, 0,
                                                  kAccPrivate | kAccSynthetic,
                                                  kAccPublic | kAccFinal);
@@ -282,7 +281,7 @@ TEST(MjSemanticFlagRulesTest, InterfaceFieldLegalFormsPass)
     ASSERT_FALSE(plain.empty());
     expectAccepts(plain, "interface field 0x0019");
 
-    // 0x1019（public static final synthetic，issue 实测过检位面）。
+    // 0x1019（public static final synthetic，JDK defineClass 放行位面）。
     const Bytes synthetic = test::flipMemberAccess(plain, true, 0, kAccSynthetic, 0);
     expectAccepts(synthetic, "interface field 0x1019");
 }
