@@ -10,7 +10,7 @@ namespace mjbase::pass {
 /// 固定反混淆字节码模式仍由 FixPattern 负责。所有规则都是纯 peephole 窗口，
 /// 匹配失败或标签落在窗口内部时保持原样。
 ///
-/// ## 规则集（与旧 mbase pass/opt/expression_simplifier 对齐）
+/// ## 规则集
 ///
 /// 恒等元：
 /// - `loadInt; iconst_0; iadd|ior|ixor` -> `loadInt`
@@ -34,11 +34,11 @@ namespace mjbase::pass {
 /// - `ineg; isub` -> `iadd`
 /// - `iconst_m1; ixor; isub; iconst_1; isub` -> `iadd`
 /// - `ineg; iadd` -> `isub`
-/// - 以及旧规则集中的 swap/dup2 位运算恒等式与
+/// - 以及 swap/dup2 位运算恒等式与
 ///   `(x | ~y) - ~y => x & y`、`x + (y & ~x) => x | y`
 ///
-/// 旧规则 `iconst_m1; isub; iconst_m1; ixor -> ineg` 代数上不成立
-/// （`~(x + 1) == -x - 2`），移植时丢弃；其余规则经栈语义穷举校验。
+/// `iconst_m1; isub; iconst_m1; ixor -> ineg` 代数上不成立
+/// （`~(x + 1) == -x - 2`），不入规则集；其余规则经栈语义穷举校验。
 ///
 /// ## 写入边界
 ///

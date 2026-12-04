@@ -5,8 +5,7 @@
 namespace mjbase::pass {
 
 /// @brief 常量折叠器：把操作数栈上的「常量装载 + 同类型二元运算」极大链
-///        折叠为单条常量装载（移植自 mbase pass/opt 的 ConstantFolder 的
-///        可观测子集）。
+///        折叠为单条常量装载。
 ///
 /// @par 策略（链识别算法）
 ///
@@ -40,7 +39,7 @@ namespace mjbase::pass {
 /// - idiv/irem 按 JVMS §6.5 与 JLS §15.17.2/§15.17.3：向零截断、余数符号
 ///   跟随被除数（C++11 起 / 与 % 对正除数即此语义，守卫后无 UB）。
 /// - float/double 的 + - * / 用 C++ float/double 运算：x64 SSE 与 JVM 的
-///   IEEE-754 基本运算逐位一致（实证前提：编译目标 x64、未开 fast-math；
+///   IEEE-754 基本运算逐位一致（前提：编译目标 x64、未开 fast-math；
 ///   项目 C++17 无快速数学开关）。NaN/Inf 按位物化为常量。fdiv/ddiv 除
 ///   数为 0 不抛异常（IEEE 产生 ±Inf/NaN），照常折叠。
 /// - idiv/irem 除数为常量 0 → 不折叠（保留运行期
@@ -53,11 +52,8 @@ namespace mjbase::pass {
 /// - int：ICONST_M1..ICONST_5 / BIPUSH / SIPUSH / LDC/LDC_W(Int)
 ///   （method_rewrite_util::intValueOf）。
 /// - long：LCONST_0/1 / ldc 族(Long)（method_rewrite_util::longValueOf）。
-/// - float：FCONST_0/1/2 / LDC/LDC_W(Float)（本地读取，util 无 float 臂）。
+/// - float：FCONST_0/1/2 / LDC/LDC_W(Float)（本地读取）。
 /// - double：DCONST_0/1 / ldc 族(Double)（method_rewrite_util::doubleValueOf）。
-/// 任务书列的最小集（iconst/bipush/sipush/ldc(int,float)/ldc2_w(long,
-/// double)）之外，LCONST/FCONST/DCONST 与 ldc 族的跨形态读取是超集——
-/// 它们同是精确已知常量。
 /// 字符串/Class/MethodHandle 等装载不进链。
 ///
 /// @par 保守停止清单（任一命中 → 整链不动，禁止部分折叠）
@@ -66,9 +62,8 @@ namespace mjbase::pass {
 /// - op 不在支持集（含 long 移位的 int 操作数非常量——general 路径拒绝
 ///   LSHL/LSHR/LUSHR，只认「int 常量 push + long 移位」成对形态）；
 /// - div/rem 除数为常量 0；
-/// - 链中段成员（i+1..foldEnd）前置边界有标签锚定（分支目标/异常表边界
-///   ——LabelNode 阻断语义的 CodeDom 等价，见
-///   method_rewrite_util::labelsAnchorAt 头注）；
+/// - 链中段成员（i+1..foldEnd）前置边界有标签锚定（分支目标/异常表边界，
+///   见 method_rewrite_util::labelsAnchorAt 头注）；
 /// - 链中段成员的来源 PC 被行号表、局部变量表或栈帧表引用；无法识别的
 ///   嵌套 Code 属性使本 pass 保留整个方法；
 /// - CP 容量预检失败（cp.size() + 待追加槽数 > 0xFFFF）或 CP 物化失败；

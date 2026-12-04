@@ -5,8 +5,8 @@
 
 namespace mjbase::pass {
 
-/// @brief 保守合并简单的 static 工具类（搬移面按 libjbc 成员级增删契约
-///        重定型，libjbc design.md §34.3 的首要消费场景）。
+/// @brief 保守合并简单的 static 工具类（搬移面走 libjbc 的成员级增删契约
+///        adoptField/adoptMethod）。
 ///
 /// 行为矩阵：
 ///   - 准入面：仅接受以 Object 为父类、名称不含 `$`、无接口、只含 static
@@ -19,12 +19,12 @@ namespace mjbase::pass {
 ///     自带调用 super 的 public `<init>`）。
 ///   - 搬移面：static 字段经 adoptField 搬入宿主（ConstantValue 重建）；
 ///     static 方法经 adoptMethod
-///     直调搬入宿主（libjbc §34.3(2) 契约，语义单一真源在库）。供体的
+///     直调搬入宿主（搬移语义的单一真源在库契约）。供体的
 ///     构造器与安全空 `<clinit>` 不搬，随供体类删除。分支体并入 V51+
 ///     宿主后按契约由本 pass 用 Strict 帧重算 + SMT 再生补帧（帧链经
 ///     spi/frame_rewire 同一链路，resolver 为容器空层次图 + Object 回退
 ///     ——工具方法体无跨类型合并点，Strict 不可算即显式失败整批回滚）。
-///   - 重映射面：供体→宿主类名映射计划经 reference 面（applyMemberRemapPlan
+///   - 重映射面：供体→宿主类名映射计划经 remapper 面（applyMemberRemapPlan
 ///     bytecodeOnly，class_renamer 同款）施加于全部宿主与幸存类——搬移体
 ///     内残留的供体自引用与跨类消费点一并改写。
 ///   - 资源面：两阶段提交。全部改写与序列化成功后一次提交容器（先删全部
@@ -32,17 +32,14 @@ namespace mjbase::pass {
 ///     语义）；任一失败整 pass 抛出，容器保持原样（作业级
 ///     原子，异常路径保守回滚）。发生合并返回 none()，无可合并返回 all()。
 ///
-/// 偏差点（声明面）：
+/// 不支持面与写回：
 ///   - libjbc NotModeled 域保守保持原资源：候选体内含 ldc 宽常量形态
-///    （Long/Float/Double/MethodType/MethodHandle/Dynamic，即 adopt 的
-///     fail-closed 清单）时该候选整体落选、原类原样保留——
-///     「不支持范围保持原资源」按新搬移契约口径延伸。
-///   - 宿主帧更完整：本实现为分支体再生 SMT
-///     （golden 对拍按声明类目走宿主语义对拍 + 帧方向钉死）。
-///   - 写回走 libjbc copy-through：幸存类未触碰区段字节保真。成员/指令
-///     语义等价，writer 级差异（对拍以 golden 声明类目收口）。
+///     （Long/Float/Double/MethodType/MethodHandle/Dynamic，即 adopt 的
+///     fail-closed 清单）时该候选整体落选、原类原样保留。
+///   - 写回走 libjbc copy-through：幸存类未触碰区段字节保真；成员/指令
+///     语义等价，存在 writer 级差异。
 ///   - 供体方法的非 Code 属性（Exceptions/注解/Signature）与供体字段的
-///     非常量属性不随迁（libjbc §34.3(4) 显式契约）；ConstantValue 例外
+///     非常量属性不随迁（adoptMethod/adoptField 的库契约）；ConstantValue 例外
 ///     处理见搬移面。
 ///
 /// @par 标签

@@ -14,7 +14,7 @@ namespace {
 
 using jbc::core::Op;
 
-// ── i/l 族形状判定（快捷形与泛形同判；旧栈 tree 模型规范化快捷形） ──
+// ── i/l 族形状判定（快捷形与泛形同判） ──
 
 bool isIntLoad(Op op)
 {
@@ -88,8 +88,8 @@ bool isLongCommutative(Op op)
         || op == Op::LXOR;
 }
 
-/// 常量装载判定（旧栈 InsnUtil::isConstant 对齐 + LDC_W/LDC2_W 读取器
-/// 折叠等价面）：ACONST_NULL..DCONST_1 + BIPUSH/SIPUSH + ldc 族。
+/// 常量装载判定（含 LDC_W/LDC2_W）：ACONST_NULL..DCONST_1 + BIPUSH/SIPUSH
+/// + ldc 族。
 bool isConstPush(const jbc::ir::Insn& in)
 {
     const ca::u8 v = static_cast<ca::u8>(in.op);
@@ -143,7 +143,7 @@ mjbase::spi::PreservedAnalyses ArithmeticInsnRearranger::run(
     };
 
     // 单块匹配：[load s][const][同族可交换算术][store s]；块内边界锚标
-    // 签即不成块（旧栈标签节点入列即断模式）。
+    // 签即不成块。
     const auto matchChunk = [&](ca::usize k, ca::u32& slot) -> bool {
         if (k + 4 > ids.size()) return false;
         for (ca::usize b = k + 1; b <= k + 3; ++b) {
@@ -245,13 +245,12 @@ mjbase::spi::PreservedAnalyses CommutativeOperatorReorder::run(
     ca::usize i        = 0;
     bool      modified = false;
     while (i < ids.size()) {
-        // 链起点锚标签 → 不成链（声明偏离：旧栈列表语义隐式重锚，新栈
-        // 保守拒收）。
+        // 链起点锚标签 → 不成链（保守拒收）。
         if (method_rewrite_util::labelsAnchorAt(cu.dom, ids[i])) {
             ++i;
             continue;
         }
-        // 预扫：首个可交换算术；途经锚标签断链（旧栈标签节点入列即断）。
+        // 预扫：首个可交换算术；途经锚标签断链。
         ca::usize firstOp   = 0;
         bool      found     = false;
         bool      intKind   = false;
@@ -290,8 +289,7 @@ mjbase::spi::PreservedAnalyses CommutativeOperatorReorder::run(
                 break;
             }
         }
-        // 算术运行：同一操作码连续段；锚标签截断（旧栈 ops 运行遇标签
-        // 节点收尾，同形）。
+        // 算术运行：同一操作码连续段；锚标签截断。
         const Op opOpcode = viewAt(firstOp)->op;
         ca::usize end     = firstOp;
         while (end < ids.size()) {

@@ -5,7 +5,7 @@
 
 namespace mjbase::pass {
 
-/// @brief 枚举名恢复映射分析（Recaf EnumNameRestorationTransformer 第三吸收项）：
+/// @brief 枚举名恢复映射分析（Recaf EnumNameRestorationTransformer 判据吸收）：
 ///        扫容器内枚举类，从 `<clinit>` 泄漏的常量真名恢复混淆枚举成员名，
 ///        产出家族映射（`IntermediateMapping`），只产映射不改字节。
 ///
@@ -40,10 +40,10 @@ namespace mjbase::pass {
 /// 取映射，再交改名执行面（如 `asm_remapper::MappingRemapper` /
 /// `MappingFormatRegistry` 导出）消费；改名执行不归本件。
 ///
-/// 边界（v1 申报）：仅认 javac 9+ 的 `$values` 合成方法形状（javap 亲验，
-/// `--release 8` 产物同形）；Java 8 时代 clinit 内联数组的形状不在本批；
-/// 带参枚举参数先于 ordinal 的窗口形状整类拒绝（互证不齐 fail-closed）。
-/// 畸形类资源跳过（renamer 面 class_scan fail-open 同口径）。
+/// 边界：仅认 javac 9+ 的 `$values` 合成方法形状（`--release 8` 产物同
+/// 形）；Java 8 时代 clinit 内联数组的形状不认；带参枚举参数先于 ordinal
+/// 的窗口形状整类拒绝（互证不齐 fail-closed）。畸形类资源跳过（renamer
+/// 面 class_scan fail-open 同口径）。
 ///
 /// @par 标签
 /// - `scope:global`

@@ -5,10 +5,9 @@
 
 namespace mjbase::pass {
 
-/// @brief 类重命名器：按确定性规则把容器内全部类重命名为 `<包>/Class<N>`（移植自
-///        mbase pass/opt/class_renamer）。
+/// @brief 类重命名器：按确定性规则把容器内全部类重命名为 `<包>/Class<N>`。
 ///
-/// 行为矩阵（与旧实现逐条对齐，Multi-Release 族契约为本仓增量）：
+/// 行为矩阵：
 ///   - 装载面：可解析、有类名的 class 资源参与；空 bytes、不可解析资源跳过。
 ///     装载后按 (类内部名, URI) 字节序排序（重命名编号的确定性来源）——base
 ///     与 `META-INF/versions/<N>/` 变体内名相同并列时，URI 是族内唯一的次序
@@ -30,24 +29,16 @@ namespace mjbase::pass {
 ///     span 手术（jbc::ir::sig_attr 面，非字符串替换，'.' 段链/'$' 形态/
 ///     通配符/类型变量边界正确），注解走 typed 属性模型（jbc::ir::
 ///     type_annotation_attr 面口径：type_index 与元素值改写、type_path/
-///     target_info 随结构往返保真）。反射字符串与资源面不开启（与旧栈默认
-///     策略一致）。
+///     target_info 随结构往返保真）。反射字符串与资源面不开启。
 ///   - 资源面：写回保持 URI 形状——base 条目以 `新名 + ".class"` 入容器，
 ///     版本化条目以 `META-INF/versions/<N>/新名 + ".class"` 入容器（版本前缀
 ///     原样保留，同族各成员 URI 互异）。旧 URI 条目删除。全部类先完成改写与
 ///     序列化，再一次提交容器变更（任一序列化失败整 pass 抛出，容器保持
-///     原样——作业级原子，对齐旧栈「任一 writer 失败保持全部不变」）。
+///     原样，作业级原子）。
 ///   - 结果：发生重命名返回 none()（资源列表失效），无类可改返回 all()。
 ///
-/// 与旧栈的偏差点：
-///   - Signature/注解类引用同步（B8 8.3 收口，输出变更的语义增强）：旧栈
-///     默认策略为 bytecodeOnly，重命名后泛型签名与注解类引用滞留旧名（悬
-///     垂泛型）；本实现经 libjbc 属性层结构化手术面（jbc::ir::sig_attr /
-///     type_annotation_attr 消费口径）同步改写，反射字符串与资源面仍保持
-///     旧栈不开口径。
-///   - 写回走 libjbc copy-through：未触碰区段字节保真、常量池不重编号；旧栈
-///     经 tree writer 全量重序列化（CP 按 encounter 序重编号、失引条目剪除）。
-///     成员/指令语义等价，writer 级差异（对拍以 golden 声明类目收口）。
+/// 补充约定：
+///   - 写回走 libjbc copy-through：未触碰区段字节保真、常量池不重编号。
 ///   - base 缺失而仅存版本化变体的族：变体照常改名并保持在 versions/&lt;N&gt;
 ///     前缀下，不升格为 base（输出布局变更不属本 pass，见容器层族视图契约）。
 ///

@@ -5,15 +5,13 @@
 namespace mjbase::pass {
 
 /// @brief 死无副作用调用清理器：白名单无副作用调用的返回值经纯计算链
-///        最终被 pop 丢弃时整链删除（旧栈 mbase pass/opt/dead_code_remover
-///        的 DeadSideEffectFreeCallRemover 按 def-use 载体重推导）。
+///        最终被 pop 丢弃时整链删除。
 ///
 /// 适配形态：常量噪声控制流展开后遗留的时钟/随机数探针——调用返回值只
 /// 喂给注定弹弃的运算链（典型 [INVOKESTATIC System.nanoTime; POP2] 直弃
 /// 形态，或中间隔若干纯计算）。
 ///
-/// 白名单（声明表，吸收旧栈 issue #678 与 UnusedResultCallEliminater
-/// 两张表；扩展只增条目）：可安全弹弃的调用——
+/// 白名单（声明表；扩展只增条目）：可安全弹弃的调用——
 ///   - 零参精确条目：System.nanoTime/currentTimeMillis ()J、
 ///     Math.random ()D；
 ///   - 带参条目：String.length()/isEmpty()（虚调用，接收者须为链内
@@ -24,9 +22,7 @@ namespace mjbase::pass {
 /// 白名单调用必须是链成员才触发删除（纯常量链归 UselessPopCleaner 帧面，
 /// 不在本件重复）。带参白名单调用的全部输入定义必须入链且输入使用边数
 /// 与描述符参数值数对齐（虚调用含接收者；缺失边 = 看不见的来源，不可删）。
-/// 相比旧栈 UnusedResultCallEliminater 的「全参常量」要求，链成员资格
-/// 覆盖纯计算实参（如常量经一次 IADD）——按纯性论证为安全扩展，文档化
-/// 声明。
+/// 链成员资格覆盖纯计算实参（如常量经一次 IADD），不要求实参全为常量。
 ///
 /// 链成员（def-use 定义边闭包）：
 ///   - 白名单调用（零参条目为叶子；带参条目按上述 arity 守卫）；

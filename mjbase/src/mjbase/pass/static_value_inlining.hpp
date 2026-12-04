@@ -8,8 +8,7 @@ namespace mjbase::pass {
 ///        发布的 StaticValueView 原位物化为等值常量装载（ldc 族/短形态
 ///        工厂），消一次字段读。
 ///
-/// 动机来源：Recaf 侦察第一吸收项（StaticValueInliningTransformer 的
-/// mjbase 域收编）。消费面只有 StaticValueCollection 经
+/// 消费面只有 StaticValueCollection 经
 /// GlobalAnalysisManager::setPinned 发布的 StaticValueViewAnalysis 视图：
 /// 链上没有收集件（或收集件未发布任何内容）时本件严格 no-op——两件独立
 /// 启停，视图不存在即整件 all() 退出，绝不自行重算。
@@ -22,7 +21,7 @@ namespace mjbase::pass {
 ///   （初始化语义面：clinit 内读点可能落在写点之前（前向引用），构造器
 ///   可能参与类初始化环）。发布类的 clinit 已被收集件的走廊纯度门限定为
 ///   无 invoke 形态，clinit 可达同类闭包坍缩为 clinit 自身，无需闭包
-///   游走（spec §5.2）。
+///   游走（doc:static-value-inlining-initface）。
 /// - **类别匹配**：值类别须与字段描述符族一致（cat2 字段（J/D）配
 ///   Long/Double，cat1 配 Int/Float/Str；I/B/C/S/Z 字段族按 int 物化）。
 ///   不一致保留（防御桶，收集面已保证一致）。

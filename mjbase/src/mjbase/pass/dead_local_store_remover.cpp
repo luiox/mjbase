@@ -24,9 +24,9 @@ using mjbase::asm_analyzer::DefUseEdge;
 using mjbase::asm_analyzer::DefUseSlot;
 using mjbase::asm_analyzer::MethodDefUse;
 
-/// 有意义汇点：消费值且行为可观测的指令族（旧栈 isMeaningfulSink 对齐）。
+/// 有意义汇点：消费值且行为可观测的指令族。
 /// invoke 族 / 条件分支与 goto / switch / 字段写 / monitor / athrow /
-/// 带值返回 / 数组存。跳转类本身不消费栈值，列入只为与旧栈口径一致。
+/// 带值返回 / 数组存。跳转类本身不消费栈值，同样列入。
 bool isMeaningfulSink(Op op)
 {
     const auto inRange = [](Op v, Op first, Op last) { return v >= first && v <= last; };

@@ -278,8 +278,8 @@ bool filterLongTypeAnnotationSlots(ClassFile&             cf,
 }
 
 /// 方法 Code 嵌套 Runtime{Visible,Invisible}TypeAnnotations 槽内过滤：code
-/// 目标形态（cast/instanceof/new/localvar）旧栈在方法向量上同面参与。改动
-/// 落盘需父 Code 槽连带置脏（meta 家族同款显式有界破例）。返回是否发生变化。
+/// 目标形态（cast/instanceof/new/localvar）。改动落盘需父 Code 槽连带置脏
+/// （meta 家族同款显式有界破例）。返回是否发生变化。
 bool filterCodeNestedLongTypeAnnotations(ClassFile& cf, MemberInfo& m, const ca::i32 maxLen)
 {
     AttrSlot* codeSlot = findSlot(cf, m.attrs, kCode);
@@ -295,7 +295,7 @@ bool filterCodeNestedLongTypeAnnotations(ClassFile& cf, MemberInfo& m, const ca:
 }
 
 /// Runtime{Visible,Invisible}ParameterAnnotations 两槽槽内过滤：typed 行模型
-/// 为主（libjbc 0.4.16+ 建模），行数与行序保持（部分摘除留槽——与
+/// 为主，行数与行序保持（部分摘除留槽——与
 /// SpecificAnnotationRemover 参数注解道同款行保持语义）、全空摘槽；typed
 /// 解码拒绝的 legacy Raw 形状保守保持原样（fail-closed）。返回是否发生变化。
 bool filterLongParameterAnnotationSlots(ClassFile&             cf,

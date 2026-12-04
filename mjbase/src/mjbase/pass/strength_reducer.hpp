@@ -47,17 +47,17 @@ namespace mjbase::pass {
 /// 只吃完整解码的 CodeUnit（驱动方 promoteMethod 之后）；decode 失败
 /// （AttrNotDecoded / BadInstructions）由管线容错档位处置，本 pass 不见
 /// 半解码状态。float/double 的 fmul/fdiv/dmul/ddiv 不匹配：IEEE 乘除
-/// 2^k 的强度削减形态与整数不同（且常量折叠族已覆盖其精确面），列为
-/// 后续。irem/lrem 不在本 pass 面。
+/// 2^k 的强度削减形态与整数不同（且常量折叠族已覆盖其精确面）。
+/// irem/lrem 不在本 pass 面。
 ///
 /// @par 保守停止清单（任一命中 → 该候选对原样不动）
 ///
 /// - 除数常量不是正 2 的幂、k==0（乘/除 1，留给 nop 清理家族）、
 ///   k>=宽度（防御性守卫：正常量实际最大 2^30 / 2^62，k=宽度-1 不可达，
 ///   守卫防的是常量读取面未来放宽到无符号域）；
-/// - 常量装载或运算指令的前置边界有标签锚定（分支目标/异常表边界——
-///   LabelNode 阻断语义的 CodeDom 等价）：入边携带除数常量上栈，
-///   改写后期望栈形已变，必须整体不动；
+/// - 常量装载或运算指令的前置边界有标签锚定（分支目标/异常表边界，
+///   labelsAnchorAt 判定）：入边携带除数常量上栈，改写后期望栈形已变，
+///   必须整体不动；
 /// - div 改写遇 maxStack 距 u16 顶不足序列峰值预算（int +1 / long +2，
 ///   即 maxStack >= 0xFFFD 时不再改写）；
 /// - mask 需物化 LDC/LDC2_W 时 CP 容量预检失败（cp.size()+待追加槽数

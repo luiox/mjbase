@@ -86,9 +86,8 @@ bool applyRuleAt(jbc::ir::ClassSession& session, CodeDom& dom, jbc::ir::CodeUnit
     }
 
     // ── 边界守卫：内部成员前置边界有存活标签锚定（分支目标 / 异常表 / 调试
-    //    边界）即跳过——旧栈窗口内 LabelNode/LineNumberNode/FrameNode 阻断的
-    //    CodeDom 等价。行号边界不可见（LNT 是 backing 属性）是已声明的保守
-    //    偏离，SMT 帧目标悬垂由管线帧链接线显式失败。──
+    //    边界）即跳过；行号边界不可见（LNT 是 backing 属性），SMT 帧目标悬垂
+    //    由管线帧链接线显式失败。──
     for (ca::usize k = 1; k < width; ++k) {
         if (!dom.labelsAt(ids[start + k]).empty()) return false;
     }

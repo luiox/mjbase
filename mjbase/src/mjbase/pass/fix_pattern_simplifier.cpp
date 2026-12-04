@@ -322,7 +322,7 @@ bool buildStoreLoadBounce(ClassSession&, const std::vector<const Insn*>& matched
     const Insn& store    = *matched[1];
 
     // 同 slot 的通用 ILOAD producer：替换后 reload 位 clone 会再次匹配本规则，
-    // apply-until-converge 不收敛；旧栈在此显式放弃本次匹配。
+    // apply-until-converge 不收敛，故显式放弃本次匹配。
     if (producer.op == Op::ILOAD && producer.a == store.a) return false;
 
     out.clear();
@@ -428,14 +428,13 @@ std::vector<WindowRule> makeRules()
                     opStep(Op::ISHL), opStep(Op::ISUB)},
                    buildCarryCancelXorFold},
 
-        // ── #44 long 族（lxor/land/lshl 位级恒等式。long 与 int 族窗口形态差
-        // 异：cat2 值占双槽，dup 家族按槽位语义只能把复制品下插 1/2 槽——
-        // dup2_x2 在 all-cat2 三值栈 [x,K,v] 上产出 [x,v,K,v]（libjbc
-        // dupSlots 与真 JVM 实测一致），且无 dup2_x4、swap 对 cat2 非法——
-        // int 窗口中段的 dup_x2/pop/swap 重排在 long 上不可达。故 long 窗
-        // 弃用 dup 舞蹈，改为直排形态：修正项（land + (…)<<1）与主项各算各
-        // 的，lsub 按"深减顶"排操作数（ladd 可交换不敏感）；同槽装载/同值
-        // 常量校验照 int 族；lshl 移位量仍是 int 槽）──
+        // ── long 族（lxor/land/lshl 位级恒等式。long 与 int 族窗口形态差异：
+        // cat2 值占双槽，dup 家族按槽位语义只能把复制品下插 1/2 槽——
+        // dup2_x2 在 all-cat2 三值栈 [x,K,v] 上产出 [x,v,K,v]，且无 dup2_x4、
+        // swap 对 cat2 非法——int 窗口中段的 dup_x2/pop/swap 重排在 long 上不
+        // 可达。故 long 窗弃用 dup 舞蹈，改为直排形态：修正项（land +
+        // (…)<<1）与主项各算各的，lsub 按"深减顶"排操作数（ladd 可交换不敏
+        // 感）；同槽装载/同值常量校验照 int 族；lshl 移位量仍是 int 槽）──
 
         // 15. lload s; ldc2_w K; land; iconst_1; lshl; lload s; ldc2_w K;
         //     lxor; ladd -> lload s; ldc2_w K; ladd

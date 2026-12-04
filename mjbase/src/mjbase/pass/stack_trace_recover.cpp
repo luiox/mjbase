@@ -27,7 +27,7 @@ using jbc::core::Op;
 constexpr std::string_view kThrowable          = "java/lang/Throwable";
 constexpr std::string_view kPrintStackTrace    = "printStackTrace";
 constexpr std::string_view kPrintStackTraceSig = "()V";
-constexpr ca::u32         kLineWrapThreshold  = 65535;   // 旧栈 32767-(-32768)
+constexpr ca::u32         kLineWrapThreshold  = 65535;   // 32767 - (-32768)
 
 /// Utf8 查加一体（命中既有池不膨胀，miss 才追加）。
 ca::u32 internUtf8(jbc::core::ClassFile& cf, std::string_view s)
@@ -36,7 +36,7 @@ ca::u32 internUtf8(jbc::core::ClassFile& cf, std::string_view s)
     return cf.cp.addUtf8(s);
 }
 
-/// 类内名 → 源文件名（对齐旧栈 name.replace('/', ".") + ".java"）。
+/// 类内名 → 源文件名（'/' 换 '.' 后接 ".java"）。
 std::string sourceFileName(std::string_view internalName)
 {
     std::string out;
@@ -98,7 +98,7 @@ bool recoverClass(jbc::ir::ClassSession& session)
     if (!writeSourceAttrs(backing, sourceFileName(backing.thisName()))) return false;
 
     jbc::ir::ClassUnit& unit = session.unit();
-    ca::u32             line = 1;   // 类级跨方法递增（对齐旧栈）
+    ca::u32             line = 1;   // 类级跨方法递增
     for (ca::usize idx = 0; idx < unit.methods.size(); ++idx) {
         if (!jbc::ir::hasCode(session, idx)) continue;
         auto promoted = jbc::ir::promoteMethod(session, idx);
@@ -107,7 +107,7 @@ bool recoverClass(jbc::ir::ClassSession& session)
         const std::vector<jbc::ir::InsnId> ids  = code.dom.order();
 
         // 标签锚点表（handler 定位 + LNT 行生成共用）；行按标签逐条
-        // 递增（同边界多标签多行，对齐旧栈每 LabelNode 一条 LNN）。
+        // 递增（同边界多标签多行）。
         std::vector<std::pair<jbc::ir::LabelId, jbc::ir::InsnId>> labelAnchors;
         std::vector<jbc::core::LineNumberTableAttr::Row>          rows;
         for (const jbc::ir::InsnId id : ids) {
@@ -128,8 +128,8 @@ bool recoverClass(jbc::ir::ClassSession& session)
         };
 
         // handler 聚合：单型取该型；catch-all 或多型共享取 Throwable。聚合
-        // 键取 handler 锚定指令——旧栈 LabelNode 按 pc 去重，同一边界的
-        // 异常表条目必落同一节点，IR 侧 LabelId 异同不作数。
+        // 键取 handler 锚定指令——同一边界的异常表条目必落同一锚点，
+        // LabelId 异同不作数。
         struct HandlerOwner
         {
             jbc::ir::InsnId anchor;
@@ -139,7 +139,7 @@ bool recoverClass(jbc::ir::ClassSession& session)
         std::vector<HandlerOwner> handlers;
         for (const jbc::ir::CodeUnit::Exc& exc : code.exc) {
             const jbc::ir::InsnId anchor = anchorOf(exc.handler);
-            if (anchor == jbc::ir::kNoInsn) continue;   // 未锚定 handler 跳过（旧栈同形）
+            if (anchor == jbc::ir::kNoInsn) continue;   // 未锚定 handler 跳过
             const std::string type = exc.catchCp == 0
                                          ? std::string{}
                                          : std::string{backing.className(exc.catchCp)};

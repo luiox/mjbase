@@ -8,8 +8,7 @@
 
 namespace mjbase::pass {
 
-/// @defgroup unused_member_cleanup 未使用成员清理家族（移植自 mbase
-/// pass/opt/unused_member_remover 的容器级直写四件）。
+/// @defgroup unused_member_cleanup 未使用成员清理家族（容器级四件）。
 ///
 /// 本家族把「可达性 / 引用索引分析证明不可达」的类、字段、方法转换为字节码删除。
 /// 四个 pass 按分析来源分层：
@@ -26,9 +25,9 @@ namespace mjbase::pass {
 /// + Java `public static main(String[])` + 类初始化器保留；方法体展开用
 /// ResolvedCallGraph，删除前保留虚调用和接口调用的覆写目标。可达类闭包为空
 /// （library jar、无根）时整 pass 原样保留输入。分析未注册时抛 `logic_error`
-/// （配置错误，稳定失败，对齐旧栈）。
+/// （配置错误，稳定失败）。
 ///
-/// ## 删除安全不变量与「调用点收尾」裁定
+/// ## 删除安全不变量与调用点收尾
 ///
 /// 成员删除两件的安全论证与商业化 trim 工具同构：其 trim 主流程（mark 相
 /// work-queue 不动点 → sweep 二分）从不挂接调用点收尾件——保留代码引用到的成员
@@ -55,7 +54,7 @@ namespace mjbase::pass {
 ///
 /// ## 可见性档位（UnusedMemberAccessTier）
 ///
-/// - `PrivateOnly`：旧策略，只候选 private 死成员。
+/// - `PrivateOnly`：只候选 private 死成员。
 /// - `NonPublic`（默认）：private/package-private/protected 死成员全候选；
 ///   **public 面保守保留**——public 是库消费方无需任何类关系即可引用的面，容器
 ///   引用闭包看不见跨 JAR 入边，fail-closed 保留（@ref UnusedClassRemover 删除
@@ -64,15 +63,15 @@ namespace mjbase::pass {
 /// - `All`：public 死成员也候选。仅适用于闭程序（应用 JAR，全程序在容器内）；
 ///   库型 JAR 开启会破坏外部链接。
 ///
-/// ## keep 规则面（审计 P0-1/P0-2）
+/// ## keep 规则面
 ///
 /// 四个 pass 的构造器接受可选 `KeepRuleSet`（默认 nullptr = 无规则）。规则集是
 /// **纯加法**输入：命中的类/成员在既有硬底线之上再保留一份，无法关闭任何硬底线
 /// （keep_rule.hpp「规则只加不减」契约）。类规则语义对齐商业化 trim 工具的排除
 /// 语义：命中类整体保留，其声明方法提升为可达性根（与资源 keep 同名类的提升
 /// 策略一致，成员删除两件另提升其声明字段）；成员规则对「否则会被删除」的任意
-/// 可见性成员产生可观测差异（private-only 时代只覆盖 private，档位放开后覆盖
-/// 面随档位走）。运行时供给面（CLI/配置解析）属 cli 批，本层只提供程序化注入点。
+/// 可见性成员产生可观测差异（覆盖面随档位走）。运行时供给面（CLI/配置解析）
+/// 不在本层，本层只提供程序化注入点。
 ///
 /// 载体重定型注记：成员删除在 libjbc 低层 DOM 上进行（erase MemberInfo，成员
 /// 在 classfile 中按 name/desc 经 CP 引用、无槽位索引依赖，删除结构安全）；
@@ -87,7 +86,7 @@ namespace mjbase::pass {
 /// 根在全部档位下照常保留。
 enum class UnusedMemberAccessTier
 {
-    /// @brief 旧策略：只候选 private 死成员。
+    /// @brief 只候选 private 死成员。
     PrivateOnly,
     /// @brief 默认档：非 public（private/package-private/protected）死成员全候选，
     ///        public 面保守保留（跨容器入边不可见，fail-closed）。

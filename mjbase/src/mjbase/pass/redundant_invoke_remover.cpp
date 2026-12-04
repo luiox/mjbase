@@ -94,7 +94,7 @@ mjbase::spi::PreservedAnalyses RedundantInvokeRemover::run(
         }
     }
 
-    // 纯度模型：容器重建后逐候选查询（Pure 档，与旧栈对齐）。
+    // 纯度模型：容器重建后逐候选查询（Pure 档）。
     mjbase::analysis::MethodEffectModel effects;
     effects.build(container);
 

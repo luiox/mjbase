@@ -39,7 +39,7 @@ namespace mjbase::pass {
 ///
 /// 描述符等形 = 结构逐位同（kind/primitive/类内部名/数组维数），不做任何
 /// 装箱/拆箱/加宽/checkcast 适配——形态不合即拒，适配器是后续组合件。
-/// `invokespecial`（super 调用/构造器）与字段句柄族不在 v1 面：resolver
+/// `invokespecial`（super 调用/构造器）与字段句柄族不在改写面：resolver
 /// 契约表达不出（Form 三态），结构性 fail-closed。
 ///
 /// ## 改写落笔

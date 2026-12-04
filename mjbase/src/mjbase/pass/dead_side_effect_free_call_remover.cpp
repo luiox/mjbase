@@ -29,8 +29,8 @@ using mjbase::asm_analyzer::DefUseEdge;
 using mjbase::asm_analyzer::DefUseSlot;
 using mjbase::asm_analyzer::MethodDefUse;
 
-/// 白名单声明表（旧栈 issue #678 + UnusedResultCallEliminater 白名单合并）：
-/// 可安全弹弃的调用。零参精确条目 + Math/StrictMath 纯函数名家族条目；
+/// 白名单声明表：可安全弹弃的调用。零参精确条目 + Math/StrictMath 纯函数
+/// 名家族条目；
 /// 扩展只增条目，不改判定逻辑。
 struct DiscardableCall
 {
@@ -48,8 +48,8 @@ constexpr DiscardableCall kExactDiscardableCalls[] = {
     {jbc::core::Op::INVOKEVIRTUAL, "java/lang/String", "isEmpty", "()Z"},
 };
 
-/// 家族条目：Math/StrictMath 纯函数名集（旧栈 isSafeMathName 对齐——
-/// 全参确定、无副作用、对任意输入值（含 NaN/Inf）不抛不写）。
+/// 家族条目：Math/StrictMath 纯函数名集（全参确定、无副作用、对任意输入
+/// 值（含 NaN/Inf）不抛不写）。
 constexpr std::string_view kMathFamilyOwners[] = {"java/lang/Math", "java/lang/StrictMath"};
 constexpr std::string_view kSafeMathNames[] = {
     "abs",  "max",       "min",      "sin",      "cos",           "tan",       "asin",
@@ -206,7 +206,7 @@ mjbase::spi::PreservedAnalyses DeadSideEffectFreeCallRemover::run(mjbase::spi::M
     (void)mam;
     CodeDom& dom = scope.code.dom;
     if (dom.order().empty()) return mjbase::spi::PreservedAnalyses::all();
-    // 异常表不再整件跳过（原「handler 入口值无定义边」挂账的精细化）：
+    // 异常表方法不整件跳过：
     // 弹值消费只发生在正常流——异常抛出点栈清空，handler 入口帧由帧引擎
     // 合成为 [exceptionRef]，exceptionRef 无指令定义，以它为种子的窗口在
     // closeChain 处不可入链（负向结论不受异常表影响）。链区间的异常表

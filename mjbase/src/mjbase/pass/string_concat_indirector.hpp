@@ -35,8 +35,8 @@ namespace mjbase::pass {
 /// 任一 intern/erase 失败整窗放弃（eraseBatch 前置校验保证无半删）。
 ///
 /// 拼接实参值语义不变（原栈值序列原样成为 indy 实参）；常量不嵌入配方
-/// （全部 \\u0001 槽位）——配方嵌入属后续精化。发生改写返回 none()，否则
-/// all()。maxStack/maxLocals 不变。
+/// （全部 \\u0001 槽位）。发生改写返回 none()，否则 all()。
+/// maxStack/maxLocals 不变。
 ///
 /// @par 标签
 /// - `scope:method`

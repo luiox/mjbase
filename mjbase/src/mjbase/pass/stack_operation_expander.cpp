@@ -24,8 +24,7 @@ using mjbase::asm_analyzer::OriginResult;
 using mjbase::asm_analyzer::OriginValue;
 using mjbase::asm_analyzer::traceOrigins;
 
-/// DUP 族操作码（SWAP 不在族内：双值换位没有「复制」语义，见
-/// doc:stack-op-expander-spec 挂账节）。
+/// DUP 族操作码（SWAP 不在族内：双值换位没有「复制」语义）。
 bool isDupFamilyOp(Op op) noexcept
 {
     switch (op) {

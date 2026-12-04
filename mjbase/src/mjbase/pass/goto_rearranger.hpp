@@ -5,11 +5,10 @@
 namespace mjbase::pass {
 
 /// @brief GOTO 重排器：把 GOTO 目标尾段整体搬移，使 GOTO 退化为可消除的
-///        fallthrough 冗余跳转（对齐旧栈 mbase pass/opt/jump_label_layout 的
-///        GotoRearranger 可观测面；标签布局族第二件，消费 libjbc 0.4.19
+///        fallthrough 冗余跳转（消费 libjbc 0.4.19
 ///        moveRange 区间搬移原语）。
 ///
-/// 首件窗口（宁窄勿错）：方法内 GOTO/GOTO_W 前向跳过中间段 M、目标标签 L
+/// 窗口（宁窄勿错）：方法内 GOTO/GOTO_W 前向跳过中间段 M、目标标签 L
 /// 锚定的尾段 S = [L, 方法末)。用 moveRange（kHeadFollows）把 S 整体搬到
 /// GOTO 之后，L 随段迁移锚定 GOTO 的新顺序后继，GOTO 的目标与紧邻后继
 /// 重合，按家族同款 fallthrough 等价整删（RedundantJumpRemover 的边界
@@ -29,11 +28,11 @@ namespace mjbase::pass {
 ///     StillUsed——先验证后动手，把失败排除在搬移之前。
 ///   - 单前驱门：L 的前驱恰好只有该 GOTO。M 尾的 fallthrough（M 尾为非
 ///     终结指令）在 M 沉底后变成方法末悬空 fallthrough，verifier 拒载；
-///     显式分支前驱虽由句柄锚定保边，首件把多前驱目标块的布局改写整体
+///     显式分支前驱虽由句柄锚定保边，多前驱目标块的布局改写整体
 ///     排除（宁窄勿错）。
 ///   - 环形门：段内任一指令的控制目标（分支/switch 全部 target）锚定段外
 ///     → 拒动。段→前方的回边构成跨段循环，循环体跨段重排需逐边证明帧链
-///     与布局效果，首件不证。
+///     与布局效果，不证。
 ///
 /// 策略：kHeadFollows——L 的语义就是「段入口」，必须随段迁移才能使 GOTO
 /// 目标与新顺序后继重合；kHeadStays 会把入口标签留在原段位承接 M 的

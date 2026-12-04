@@ -55,7 +55,7 @@ bool cpIntValue(const jbc::core::ClassFile& cf, ca::u32 intCp, ca::i32& out)
 }
 
 /// 注解键值对直采：k/mv/xi/xs/pn/d1/d2；形状不符返回 false（整注解
-/// 拒收，fail-closed）。未列名的键忽略（bv 等 v1 不消费面）。
+/// 拒收，fail-closed）。未列名的键忽略（bv 等不消费面）。
 bool readAnnoFace(const jbc::core::ClassFile& cf, const jbc::core::AnnotationsAttr::Annotation& anno,
                   MetadataAnnoFace& face)
 {
@@ -1070,7 +1070,7 @@ ca::core::Result<KtClass, KotlinMetadataError> parseClassMessage(std::string_vie
             }
             break;
         default:
-            break;   ///< type_parameter/nested_class/enum_entry/sealed 等不进 v1 面
+            break;   ///< type_parameter/nested_class/enum_entry/sealed 等不进收集面
         }
     }
     if (!hasFqName) return Err(KotlinMetadataError::BadProto);   ///< required 字段缺席
@@ -1480,7 +1480,7 @@ parseKotlinMetadata(jbc::core::ClassFile& cf, ca::str::Utf8StringArena& arena)
     case 5:
         model = parsePackageMessage(mainBytes, ctx, arena.intern(cf.thisName()), KtClassKind::MultiFilePart);
         break;
-    default: return Err(KotlinMetadataError::UnsupportedKind);   ///< k=0/4 v1 拒面
+    default: return Err(KotlinMetadataError::UnsupportedKind);   ///< k=0/4 拒面
     }
     if (model.is_err()) return model;
     KtClass parsed = std::move(model).unwrap();

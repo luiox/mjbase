@@ -5,8 +5,7 @@
 namespace mjbase::pass {
 
 /// @brief 常量 switch 折叠器：把「int 常量装载 + switch」的相邻窗口折叠
-///        成无条件跳转（对齐旧栈 mbase pass/opt/constant_jump_optimizer
-///        的 ConstantSwitchFolder 可观测面）。
+///        成无条件跳转。
 ///
 /// 适配形态：selector 真值静态期已定死的 switch 分发——常量化不透明
 /// 谓词的 switch 形态、常量状态机分发残段。窗口

@@ -66,9 +66,8 @@ bool isStackRelayOp(jbc::core::Op op)
 /// 帧面可删生产者：纯常量装载——int/long/float/double/string 常量、
 /// ACONST_NULL 与 ldc Class/MethodType/MethodHandle（元数据常量无求值
 /// 副作用；Dynamic/condy 不认领——bootstrap 链有求值副作用）。
-/// 覆盖面按旧栈帧载体（InsnUtil::isConstant 的纯装载子集）收窄：局部
-/// 装载不作帧面生产者（def-use 里装载是恒等搬运、定义归 store，归
-/// DeadLocalStoreRemover 协同，见头文件挂账）。
+/// 局部装载不作帧面生产者（def-use 里装载是恒等搬运、定义归 store，归
+/// DeadLocalStoreRemover 协同，见头注）。
 bool isFrameRemovableConstProducer(const jbc::ir::ClassSession& session, const jbc::ir::Insn& in)
 {
     ca::i32         iv = 0;
@@ -128,8 +127,8 @@ struct PopPlan
 /// 一份原件（输入需求 = 原件槽宽，DUP 1 槽 / DUP2 2 槽）。收集链上常量
 /// 与可吸收中继。以下形态 fail-closed 返回 false：
 ///   - X 族（DUP_X1/DUP_X2/DUP2_X1/DUP2_X2）与 SWAP 的重排/插底形态
-///     （拷贝与在场值交错，删除面不闭合）——挂账；
-///   - DUP2 的 long/double 双槽直接输入（第二份拷贝天然离场）——挂账；
+///     （拷贝与在场值交错，删除面不闭合）；
+///   - DUP2 的 long/double 双槽直接输入（第二份拷贝天然离场）；
 ///   - 链上任何标签锚定（分支汇合：直线供源不成立）；
 ///   - 未计划消费穿插（弹值逃逸出认证面）、复合生产者（运算/调用/字段）、
 ///     cat2 常量部分消费（半吃双槽）。
@@ -151,7 +150,7 @@ bool traceRelayChain(const CodeDom& dom, const jbc::ir::ClassSession& session,
         if (method_rewrite_util::labelsAnchorAt(dom, ids[p])) return false;
         if (in->op == jbc::core::Op::NOP) continue;
         if (isStackRelayOp(in->op)) {
-            // 仅 DUP/DUP2 可吸收；重排/插底形态挂账。
+            // 仅 DUP/DUP2 可吸收；重排/插底形态拒收。
             if (in->op != jbc::core::Op::DUP && in->op != jbc::core::Op::DUP2) return false;
             // 拷贝别名折叠：上方存量 + 窗口需求全部落在中继输出拷贝上，
             // 向下追溯一份原件（unit 槽）；窗口深入原件之下的余量并入。
@@ -172,7 +171,7 @@ bool traceRelayChain(const CodeDom& dom, const jbc::ir::ClassSession& session,
             above += in->op == jbc::core::Op::POP ? 1u : 2u;
             continue;
         }
-        // 纯常量生产者扣减；cat2 直接进 DUP2 输入 = 双槽形态挂账。
+        // 纯常量生产者扣减；cat2 直接进 DUP2 输入 = 双槽形态拒收。
         if (!isFrameRemovableConstProducer(session, *in)) return false;
         const bool  cat2  = isCat2ConstProducer(session, *in);
         const ca::u32 width = cat2 ? 2u : 1u;
@@ -184,7 +183,7 @@ bool traceRelayChain(const CodeDom& dom, const jbc::ir::ClassSession& session,
         need -= static_cast<ca::i64>(width);
         if (need < 0) return false;   // DUP 遇 cat2 输入等超宽形态。
         if (dup2Input) {
-            if (cat2) return false;   // DUP2 对 long/double 双槽：挂账。
+            if (cat2) return false;   // DUP2 对 long/double 双槽：不处理。
             dup2Input = false;
         }
         consts.push_back(ids[p]);

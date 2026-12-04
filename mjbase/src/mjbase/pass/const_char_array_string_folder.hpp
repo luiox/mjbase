@@ -34,7 +34,7 @@ namespace mjbase::pass {
 /// incoming 标签即失配」（labelsAnchorAt 守卫，覆盖进入 arm 的跳入面）；
 /// 异常表区间引用由 erase 的 use 保护兜底。LINE/FRAME 在 promote
 /// 语义下不是指令序列成员，无守卫需求。刻意避开的手工形态（窗内
-/// 锚定标签的畸形构造）不入 golden 对拍，由本 pass 单测钉死保守口径。
+/// 锚定标签的畸形构造）由本 pass 单测钉死保守口径。
 ///
 /// @par 标签
 /// - `scope:method`

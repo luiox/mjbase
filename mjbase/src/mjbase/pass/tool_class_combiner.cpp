@@ -89,8 +89,7 @@ bool isEmptyOrSafeToolClinit(jbc::ir::ClassSession& session, ca::usize methodIdx
 /// 简单供体方法体判定 + libjbc NotModeled 域保守延伸：
 /// 无任何方法调用（invoke 全家族，indy 含在内）、无 PUTSTATIC；ldc 宽常量
 /// 形态（Long/Float/Double/MethodType/MethodHandle/Dynamic，即 adoptMethod
-/// 的 fail-closed 清单）命中时同样落选——「不支持范围保持原资源」
-/// 按新搬移契约口径的延伸。
+/// 的 fail-closed 清单）命中时同样落选（不支持的形态保持原资源）。
 bool isSimpleToolMethodBody(jbc::ir::ClassSession& session, ca::usize methodIdx)
 {
     if (!jbc::ir::hasCode(session, methodIdx)) return true;
@@ -184,9 +183,9 @@ ca::u32 findOrAddUtf8(jbc::core::ClassFile& cf, std::string_view s)
     return cf.cp.addUtf8(s);
 }
 
-/// 重建被搬移字段的 ConstantValue：整节点搬移保真该属性；adoptField
-/// 只搬元数据（libjbc §34.3(4) 字段属性表不随迁），常量值在此按源语义
-/// intern 进宿主 CP 后以新建属性槽重挂——static final 常量的行为面等价。
+/// 重建被搬移字段的 ConstantValue：adoptField 只搬元数据（libjbc 契约：
+/// 字段属性表不随迁），常量值在此按源语义 intern 进宿主 CP 后以新建属性
+/// 槽重挂——static final 常量的行为面等价。
 void rebuildConstantValue(jbc::ir::ClassSession& src, const jbc::ir::FieldUnit& srcField,
                           jbc::ir::ClassSession& dst, const jbc::ir::FieldUnit& dstField)
 {
@@ -196,7 +195,7 @@ void rebuildConstantValue(jbc::ir::ClassSession& src, const jbc::ir::FieldUnit& 
     jbc::core::MemberInfo& sm = srcCf.fields[srcField.backingIndex];
     for (jbc::core::AttrSlot& slot : sm.attrs) {
         if (!srcCf.cp.utf8Equals(slot.nameCp, "ConstantValue")) continue;
-        // 双道读：0.4.16+ ConstantValue typed 解码为主；Raw/typed 拒收的
+        // 双道读：ConstantValue typed 解码为主；Raw/typed 拒收的
         // legacy 载荷按 2 字节 CV 兜底。
         ca::u32 srcIdx = 0;
         if (auto decoded = srcCf.decodeAttr(slot); decoded.is_ok()) {
@@ -254,7 +253,7 @@ void rebuildConstantValue(jbc::ir::ClassSession& src, const jbc::ir::FieldUnit& 
 }
 
 /// 从零建宿主：V1_8 public super +
-/// 调用 super 构造器的 public `<init>`，走 A5 从零会话 + addMethod 管线。
+/// 调用 super 构造器的 public `<init>`，走从零会话 + addMethod 管线。
 MergedHost createMergedHost(ca::usize index)
 {
     MergedHost host;
@@ -305,10 +304,7 @@ MergedHost createMergedHost(ca::usize index)
     return host;
 }
 
-/// 方法搬移（§34.3 挂账回收）：libjbc adoptMethod 直调——libjbc 修复重放
-/// 核的分支体双缺陷（CP 三读门误伤分支族 + 前向分支占位标签被 append 校验
-/// 拒收）后，原「NOP 遮罩 append + get() 变异面恢复」的 pass 侧规避层整体
-/// 回收，搬移语义单一真源回到库契约（design.md libjbc §34.3）。NoCode
+/// 方法搬移：libjbc adoptMethod 直调，搬移语义的单一真源是库契约。NoCode
 /// （abstract/native static）按 adoptMethod 契约只搬元数据；失败转抛
 /// （调用方整批回滚，容器不动）。
 jbc::ir::MethodId adoptToolMethodIntoHost(MergedHost& host, LoadedClass& src,
@@ -325,7 +321,7 @@ jbc::ir::MethodId adoptToolMethodIntoHost(MergedHost& host, LoadedClass& src,
 
 /// 搬移一件供体：全部字段 adoptField
 /// （ConstantValue 重建）；非构造器非 `<clinit>` 方法 adoptMethod 直调
-/// （规避层已回收，见 adoptToolMethodIntoHost）。
+/// （见 adoptToolMethodIntoHost）。
 /// 任何搬移失败整批抛出——准入面已把 NotModeled 形态挡在候选之外，这里
 /// 的失败只剩真错误，按容器不动保守收场。
 void moveToolClassMembers(LoadedClass& src, MergedHost& host)
@@ -358,7 +354,7 @@ void moveToolClassMembers(LoadedClass& src, MergedHost& host)
     }
 }
 
-/// 宿主帧再生（libjbc §34.3(4)(b) 消费者义务）：分支体或带异常表的方法
+/// 宿主帧再生（adoptMethod 契约的消费者义务）：分支体或带异常表的方法
 /// 并入 V51+ 宿主后 Strict 重算 + maxes 采用 + SMT 再生挂回，走 spi 帧链
 /// 同一入口。宿主方法均为搬移产物（无非 Code 嵌套属性随迁），无悬垂适配面。
 void regenerateHostFrames(MergedHost& host, mjbase::KeyPool& pool,
@@ -399,7 +395,7 @@ void regenerateHostFrames(MergedHost& host, mjbase::KeyPool& pool,
         const mjbase::MemberKey key =
             mjbase::memberKeyOf(pool, ownerKey, name, desc);
         // 堆分配 scope：unique_ptr 局部持有、地址互异且贯穿本次调用
-        //（pass-contract §1 自造 scope 的地址唯一自证）。
+        //（doc:pass-contract-scope：自造 scope 须自证地址唯一）。
         auto scope = std::make_unique<mjbase::spi::MethodScope>(
             mjbase::spi::MethodScope{mjbase::spi::MethodTarget{key, mu.id, name, desc,
                                                                mu.access, session},

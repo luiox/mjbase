@@ -42,7 +42,7 @@ enum class KtClassKind : ca::u8
     Class            = 1,   ///< 类消息（d1 = ProtoBuf.Class）
     File             = 2,   ///< 文件门面（d1 = ProtoBuf.Package）
     SyntheticClass   = 3,   ///< 合成类/lambda（d1 = ProtoBuf.Function）
-    MultiFileFacade  = 4,   ///< 多文件类门面（v1 不解出面）
+    MultiFileFacade  = 4,   ///< 多文件类门面（不解出面）
     MultiFilePart    = 5,   ///< 多文件类部件（d1 = ProtoBuf.Package）
 };
 
@@ -84,7 +84,7 @@ struct KtVariable
 ///
 /// 扩展接收者只在文件门面（k=2/5）的扩展函数上出现（类成员的分派接收者
 /// 不写进 metadata）；描述符映射面把它作 JVM 首参（Recaf 原件丢弃此面，
-/// 见组注释）。上下文接收者（v1.9+ field 10）v1 不收集（不进 JVM 参数面
+/// 见组注释）。上下文接收者（v1.9+ field 10）不收集（不进 JVM 参数面
 /// 的稳定口径未定，申报为边界）。
 struct KtFunction
 {
@@ -96,7 +96,7 @@ struct KtFunction
     std::vector<KtVariable> parameters;                    ///< 值参数（保持 d1 序）
 };
 
-/// @brief Kotlin 构造器模型（参数表；v1 不解 id 形参数类型——构造器消息无
+/// @brief Kotlin 构造器模型（参数表；不解 id 形参数类型——构造器消息无
 ///        自有 TypeTable，申报为边界）。
 struct KtConstructor
 {
@@ -128,7 +128,7 @@ enum class KotlinMetadataError : ca::u8
     BadData1Encoding,    ///< d1 解码失败（7to8/UTF8 形态或 CP 串解码出错）
     BadStringTable,      ///< StringTableTypes 记录展开越界（range 非正或超出 d2 界）
     BadProto,            ///< d1 protobuf 线格式截断/字段形状不符/索引越界
-    UnsupportedKind,     ///< k=0/4（v1 不解出面，整类拒绝）
+    UnsupportedKind,     ///< k=0/4（不解出面，整类拒绝）
 };
 
 /// @brief 错误码的稳定文本（诊断输出用）。

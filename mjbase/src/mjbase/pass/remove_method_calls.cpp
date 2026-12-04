@@ -186,7 +186,7 @@ bool anyPtrSpecMatches(const std::vector<const MethodCallSpec*>& specs, std::str
 
 // ── 内建白名单 ───────────────────────────────────────────────────────────────
 
-/// 旧栈纯函数名单（逐条对齐）：Math/StrictMath 无异常纯函数。
+/// 内建纯函数名单：Math/StrictMath 无异常纯函数。
 constexpr std::string_view kSafeMathNames[] = {
     "abs",  "max",       "min",      "sin",      "cos",           "tan",       "asin",
     "acos", "atan",      "atan2",    "sqrt",     "cbrt",          "ceil",      "floor",
@@ -521,7 +521,7 @@ SitePlan planGenericSite(const jbc::ir::CodeUnit& cu, ca::usize i, Op op,
     return plan;
 }
 
-/// 内建白名单形态（旧栈硬编码白名单的等价面）：整窗删除，不产生吞参 pop。
+/// 内建白名单形态：整窗删除，不产生吞参 pop。
 SitePlan planWhitelistSite(const jbc::ir::ClassSession& session, const jbc::ir::CodeUnit& cu,
                            ca::usize i, Op op, std::string_view owner, std::string_view name,
                            std::string_view desc)
