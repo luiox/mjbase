@@ -1,10 +1,7 @@
 // 分析工程文件：空工程最小 schema + 实体全量
 // roundtrip（文本/文件）+ schema 违约逐类拒载 + id 单调不复用 + 确定性
-// 稳定输出 + 与 sidecar JSON 互斥（kind 标记自描述）。
-//
-// 14 用例断言逐一
-// 对应、语义不变；仅命名空间（mjbase::project）与 gtest 套件名随 mjbase
-// 约定调整。
+// 稳定输出 + 与 sidecar JSON 互斥（kind 标记自描述）+ role 扩展、挂载树
+// 与懒版本写出。
 #include <gtest/gtest.h>
 
 #include <string>
@@ -125,8 +122,8 @@ void expectSampleCore(const AnalysisProject& project)
     EXPECT_EQ(4U, project.nextAnnotationId());
 }
 
-/// 错误载荷含 move-only Utf8String：取错误一律 std::move(x).unwrap_err()，
-/// 材料化成局部 err 后再断言（Result 无 & 重载，左值 unwrap_err 会拷贝）。
+// 本文件取错误一律 std::move(x).unwrap_err() 再材料化成局部变量：错误载荷含
+// move-only Utf8String，Result 无 & 重载，左值 unwrap_err 会拷贝。
 
 }   // namespace
 
@@ -436,8 +433,8 @@ TEST(MjProjectAnalysisTest, v2RolesAndMountTreeRoundtripAsVersion2)
 
 TEST(MjProjectAnalysisTest, projectWithoutV2FeaturesStaysVersion1ByteCompatible)
 {
-    // 懒版本（设计文档 §1.2）：只用 v1 特性 → 恒写 "version": 1，与 v1 读者
-    // 逐字节兼容；两个 v2 input 全摘除后回落 v1。
+    // 懒版本：只用 v1 特性 → 恒写 "version": 1，与 v1 读者逐字节兼容；
+    // 两个 v2 input 全摘除后回落 v1。
     auto project = AnalysisProject::createEmpty();
     ASSERT_TRUE(project.addInput(makeInput("a.jar", "sha256:1", AnalysisInputRole::Primary)));
     ASSERT_TRUE(project.addInput(makeInput("b.jar", "sha256:2", AnalysisInputRole::Library)));
@@ -465,7 +462,7 @@ TEST(MjProjectAnalysisTest, projectWithoutV2FeaturesStaysVersion1ByteCompatible)
 TEST(MjProjectAnalysisTest, v1FileCarryingV2ValuesIsRejected)
 {
     // 版本标 1 就必须真是 v1：v2 值出现在 v1 文件按 Schema 拒载（懒升级的
-    // 反向纪律，设计文档 §1.2）。
+    // 反向纪律）。
     auto project = AnalysisProject::createEmpty();
     ASSERT_TRUE(project.addInput(makeInput("a.jar", "sha256:1", AnalysisInputRole::Library)));
     auto written = writeAnalysisProjectText(project);

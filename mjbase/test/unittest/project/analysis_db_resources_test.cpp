@@ -66,9 +66,9 @@ DbResourceEntryInput resourceInput(ca::i64 entryId, std::vector<const char*> val
 
 }   // namespace
 
-///v12 旧库开 ReadWrite 原地迁移到 v13（纯新增资源面一表）：存量事实零损失、
-///新面空库可查可写；ReadOnly 旧库与 v11 旧库 fail-loud（迁移窗随 n-1 政策
-///前移——v12 落地时按同款政策删除 v10→v11 步）。
+/// v12 旧库开 ReadWrite 原地迁移到 v13（纯新增资源面一表）：存量事实零损失、
+/// 新面空库可查可写；ReadOnly 旧库与 v11 旧库 fail-loud（迁移只登记紧邻
+/// 上一版）。
 TEST(MjAnalysisDbTest, MigratesResourcesFromV12InPlace)
 {
     const auto fabricate = [](const std::filesystem::path& path, int version) {
@@ -147,7 +147,7 @@ TEST(MjAnalysisDbTest, MigratesResourcesFromV12InPlace)
         EXPECT_EQ(AnalysisDbErrorKind::Schema, std::move(result).unwrap_err().kind);
     }
 
-    // v11 旧库（隔代）：n-1 政策之外，fail-loud。
+    // v11 旧库（隔代）：不在紧邻上一版的迁移窗内，fail-loud。
     {
         const auto path = freshDbPath("resources_v11_fail");
         fabricate(path, 11);
@@ -160,10 +160,9 @@ TEST(MjAnalysisDbTest, MigratesResourcesFromV12InPlace)
 /// @brief number_literals 的计划回归：三条部分索引只对能静态蕴含其谓词的
 ///        WHERE 启用。参数化等值 member_id=?1 蕴含不了 != 0——
 ///        replaceNumbersFromMember 的切片 DELETE 没有字面量谓词时退化为
-///        全表扫（消费方整库导入 4 万次逐成员替换实测约 47 分钟）；收窄键
-///        部分索引（IS NOT NULL 谓词）参数化等值可蕴含，无需字面量。
-///        EXPLAIN 计划在 prepare 期定型，?1 不绑即生产计划；DELETE 语句
-///        镜像 replaceNumbersFromMember。
+///        全表扫；收窄键部分索引（IS NOT NULL 谓词）参数化等值可蕴含，无需
+///        字面量。EXPLAIN 计划在 prepare 期定型，?1 不绑即生产计划；DELETE
+///        语句镜像 replaceNumbersFromMember。
 TEST(MjAnalysisDbTest, NumberLiteralQueryPlansProbePartialIndex)
 {
     const auto path = freshDbPath("number_literal_plans");
