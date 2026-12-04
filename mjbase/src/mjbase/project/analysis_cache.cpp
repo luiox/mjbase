@@ -11,6 +11,7 @@
 #include "libca/json/json_writer.hpp"
 
 #include "mjbase/project/edit_ledger.hpp"
+#include "mjbase/utf8_text.hpp"
 
 namespace mjbase::project {
 namespace {
@@ -19,27 +20,6 @@ using ca::str::Utf8String;
 using ca::str::Utf8StringRef;
 
 using DecompileLookupResult = std::optional<Utf8String>;
-
-Utf8StringRef refOf(const char* text)
-{
-    return Utf8StringRef::from_cstr(text);
-}
-
-std::string toStd(const Utf8StringRef& value)
-{
-    return value.to_std_string();
-}
-
-Utf8String copyOf(std::string_view value)
-{
-    return Utf8String::from_data(reinterpret_cast<const ca::u8*>(value.data()), value.size());
-}
-
-Utf8String copyOf(const Utf8StringRef& value)
-{
-    return Utf8String::from_data(reinterpret_cast<const ca::u8*>(value.data()),
-                                 value.byte_length());
-}
 
 constexpr auto makeError = &ProjectStoreDiag::make;
 
