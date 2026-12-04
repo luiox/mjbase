@@ -117,7 +117,7 @@ JSON schema（version 1）
      - 值家族与声明 kind 不符；\ ``String``\ 恒非空；空 \ ``params``\ 对象恒合法
    * - 重复条目
      - ``DuplicatePass``
-     - 非幂等件逐一登记表（现登记 \ ``StackTraceRecover``\ ——每轮追加打印调用与行号，\ ``JunkCodeInserter``\ ——逐轮叠加噪声块）重复出现拒；幂等件允许重复（清理件长链尾再收一轮是合法配方）；登记依据各 pass 在 :ref:`pass-catalog`\ 的链序行，后续批次按同一口径逐件增补
+     - 非幂等件逐一登记表（现登记 \ ``StackTraceRecover``\ ——每轮追加打印调用与行号，\ ``JunkCodeInserter``\ ——逐轮叠加噪声块）重复出现拒；幂等件允许重复（清理件长链尾再收一轮是合法配方）；登记依据各 pass 在 :ref:`pass-catalog`\ 的链序行，新增非幂等件按同一口径登记
    * - 禁用名单
      - ``DuplicateDisable``
      - 名单内重复条目拒；禁用名单只收 pass 名（内建管线名不在禁用面）
@@ -136,9 +136,9 @@ per-pass 参数表按「声明先行、注入随后」分阶段交付；每阶�
    * - 阶段
      - 交付面
      - 口径
-   * - phase 1（本批）
+   * - phase 1
      - 声明表 + 标量族校验 + 值承载
-     - 声明表从 pass 头注配置面提炼，首件为 \ ``LocalVariableAnnotator``\ 的 \ ``LocalVariableAnnotatorOptions``\ 三参（\ ``promoteTypes``\ 与 \ ``replaceNames``\ 为 \ ``Bool``\ ，\ ``prefix``\ 为 \ ``String``\ ）；产物承载参数值，注入不接线——注册表工厂无参是既定契约，携带参数的直引装配 phase 2 落
+     - 声明表从 pass 头注配置面提炼，现登记 \ ``LocalVariableAnnotator``\ 的 \ ``LocalVariableAnnotatorOptions``\ 三参（\ ``promoteTypes``\ 与 \ ``replaceNames``\ 为 \ ``Bool``\ ，\ ``prefix``\ 为 \ ``String``\ ）；产物承载参数值，注入不接线——注册表工厂无参是既定契约，携带参数的直引装配 phase 2 落
    * - phase 2
      - 复合参数 + 工厂闭包注入 + 内建展开
      - 复合参数（\ ``MethodCallRemover``\ 的点名规格对象族）；参数 → 工厂闭包注入接线（对齐 :ref:`plugin-api`\ 的 config 闭包模型）；内建管线展开（builder 合并/前缀 API）与禁用名单对展开结果的减除

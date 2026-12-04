@@ -8,7 +8,7 @@
 classfile 字节**。被禁的形态包括但不限于：opcode 逐字节 ``putU8``/``putU16``
 拼装、常量池/属性/帧字段的手工布局、以及 ``FixtureBuilder`` 一类字节级
 builder 的引入——手拼字节拼错不报错、与 jasm 权威方言漂移、意图不可读，
-且每批重复造轮子。
+且重复造轮子。
 
 理由：jasm 是本仓指令工程的权威方言（``class_query(kind=jasm)`` 的返回与
 ``edit_apply`` 的 diff 基线都是它），测试 fixture 与权威方言同源，期望值
@@ -43,6 +43,6 @@ jasm 夹具的 raw string 标准形态：定界符 ``R"JASM(`` 之后**直接换
 2. 诊断行号 +1 口径：装配诊断报的行号计入这个首空行——内容第 1 行的装配
    诊断报 ``line 2``，读诊断与落断言时按 +1 换算；
 3. 缩进属内容不属宿主：jasm 骨架缩进（成员 4 空格、``code:`` 8、指令 12，
-   权威方言口径见 mjt 仓 ``docs/jasm-syntax.md``）由夹具文本自身表达；
+   权威方言口径见 mjt 仓 ``jasm-syntax.md``\ ）由夹具文本自身表达；
    变量插值处
    不进 raw string，用 ``+`` 拼接（``jasm_fixture.hpp`` 同款）。

@@ -3,9 +3,9 @@
 mjbase pass 族目录（pass-catalog）
 ==================================
 
-状态：定稿（对照 main 分支 ``default_pass_registry.cpp``\ 的注册表逐件核对）。
+状态：定稿（在册面以 ``default_pass_registry.cpp``\ 为准）。
 
-本文是 pass 域的规格目录：记录当前注册在册的每一个 pass 现在成立的契约——职责、判据锚（钉形/门是什么）、拒绝面（fail-closed 桶）、验收门（测试怎么咬它）、与其他 pass 的链序关系（仅在头注显式声明时记）。微观契约（参数、窗口逐规则、放弃清单逐条）在 ``mjbase/src/mjbase/pass/``\ 下各头文件的 ``///`` 注释里，本文不复制。计划中的 pass、迁移叙事与批次排期不在本文范围。
+本文是 pass 域的规格目录：记录当前注册在册的每一个 pass 现在成立的契约——职责、判据锚（钉形/门是什么）、拒绝面（fail-closed 桶）、验收门（测试怎么咬它）、与其他 pass 的链序关系（仅在头注显式声明时记）。微观契约（参数、窗口逐规则、放弃清单逐条）在 ``mjbase/src/mjbase/pass/``\ 下各头文件的 ``///`` 注释里，本文不复制。
 
 契约基座（三级作用域、写回归管线、PreservedAnalyses 语义、sanitize 闸门）见 :ref:`pass-contract`\ ；本文只记各 pass 在这套契约下的具体形状。
 
@@ -22,7 +22,7 @@ mjbase pass 族目录（pass-catalog）
 验收门有三类，各节按实记：
 
 - **单测**\ ：gtest 套件，方法级经共享驱动走与生产一致的管线路径（promote → run → 管线统一 lower），并对写回字节重建会话再 promote——验证真实写回产物而非内存态。
-- **golden 对拍**\ ：语料与 golden 冻结在 ``mjbase/test_resource/pass_golden/``\ ，默认零差异逐字节比较；确有 writer 级正当差异的类目钉在 ``manifests/<Pass>.manifest.txt``\ ，对拍测试按声明类目改跑替代断言。三件 simplifier 与 JunkCodeInserter 无旧栈基线，走确定性自基线道（``golden_self``\ ）。
+- **golden 对拍**\ ：语料与 golden 冻结在 ``mjbase/test_resource/pass_golden/``\ ，默认零差异逐字节比较；确有 writer 级正当差异的类目钉在 ``manifests/<Pass>.manifest.txt``\ ，对拍测试按声明类目改跑替代断言。三件 simplifier 与 JunkCodeInserter 走确定性自基线道（``golden_self``\ ）。
 - **JVM 真跑门**\ ：变换后类字节在真实 JVM 上装载并做行为对拍，钉死语义等价。
 
 .. _pass-catalog-global-gate:
@@ -115,7 +115,7 @@ ClassRenamer
 
 - 职责：按确定性规则把容器内全部类重命名为 ``<包>/Class<N>``\ ；base 与 ``META-INF/versions/<N>/``\ 变体同内名族只消耗一个编号、共享同一新名、各占版本化 URI。
 - 判据锚：装载后按 (类内部名, URI) 字节序排序编号——URI 是同内名族内唯一的次序决胜键，编号不随容器迭代序漂移。
-- 拒绝面：空 bytes、不可解析资源跳过；反射字符串与资源面不开启（旧栈默认口径）；任一序列化失败整 pass 抛出、容器保持原样（作业级原子）。
+- 拒绝面：空 bytes、不可解析资源跳过；反射字符串与资源面不开启；任一序列化失败整 pass 抛出、容器保持原样（作业级原子）。
 - 验收门：``class_renamer_test``\ + ``class_renamer_jvm_test``\ /\ ``class_renamer_mr_jvm_test``\ （JVM 真跑，Multi-Release 族），外加 golden 对拍（ClassRenamer 道，writer 级差异按声明类目收口）。
 - 链序：改写面 = bytecode + annotations + signatures——签名走 libjbc 签名解析树 span 手术、注解走 typed 属性模型，非字符串替换。
 
@@ -286,7 +286,7 @@ StaticValueInlining
 4. 类级元数据清理家族
 ---------------------
 
-类级、清除三层（类/字段/方法）非语义元数据的 14 件（``meta_info_remover.hpp``\ 家族 13 件 + 独立头文件的 LineNumberRemover）。家族共享契约：属性表落点是 backing 的 AttrSlot 表（backing 是 writeClass 的序列化源），access 标志位在 ``unit()``\ 有模型、按 :ref:`pass-contract`\ §1 双面落盘；注解过滤一律槽内过滤（解码 AttrBody → 按谓词删条目 → 槽置脏），删空连槽摘除；解析失败、属性形状不符时保守保持原样，不产出半截改写。Code 嵌套属性表的触碰是显式有界破例，仅 MetaInfoRemover（整槽摘除）与 IllegalTypeAnnotationRemover（嵌套槽内过滤）两成员，均不改指令载荷、父 Code 槽连带置脏驱动重编码。全家族 opt-in，golden 对拍按 meta 语义矩阵口径（纯标志位触发类目与旧栈 golden 逐字节一致）。
+类级、清除三层（类/字段/方法）非语义元数据的 14 件（``meta_info_remover.hpp``\ 家族 13 件 + 独立头文件的 LineNumberRemover）。家族共享契约：属性表落点是 backing 的 AttrSlot 表（backing 是 writeClass 的序列化源），access 标志位在 ``unit()``\ 有模型、按 :ref:`pass-contract-scope`\ 双面落盘；注解过滤一律槽内过滤（解码 AttrBody → 按谓词删条目 → 槽置脏），删空连槽摘除；解析失败、属性形状不符时保守保持原样，不产出半截改写。Code 嵌套属性表的触碰是显式有界破例，仅 MetaInfoRemover（整槽摘除）与 IllegalTypeAnnotationRemover（嵌套槽内过滤）两成员，均不改指令载荷、父 Code 槽连带置脏驱动重编码。全家族 opt-in，golden 对拍按 meta 语义矩阵口径。
 
 .. _pass-catalog-meta-info-remover:
 
@@ -323,7 +323,7 @@ KotlinMetadataRemover
 ^^^^^^^^^^^^^^^^^^^^^
 
 - 职责：移除类级 ``Lkotlin/Metadata;``\ 注解与方法/字段上的 jetbrains 三注解（NotNull/JvmName/Nullable）。
-- 判据锚：槽内过滤；类级只查 visible 注解槽（与旧实现一致）。
+- 判据锚：槽内过滤；类级只查 visible 注解槽。
 - 拒绝面：解析失败保持原样。
 - 验收门：家族套件 + golden 对拍（KotlinMetadataRemover 道）。
 
@@ -415,7 +415,7 @@ IllegalAccessRemover
 SpecificAnnotationRemover
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-- 职责：移除黑名单描述符（旧栈封闭集）或形状非法的注解；查三层 visible/invisible 注解与参数注解两槽。
+- 职责：移除黑名单描述符或形状非法的注解；查三层 visible/invisible 注解与参数注解两槽。
 - 判据锚：谓词 = 形状判定 ∪ 黑名单集合；参数注解 typed 行模型为主，typed 解码拒绝的 legacy 形状按 JVMS 布局做二进制级条目摘除（Raw 兜底）。
 - 拒绝面：布局不符/截尾整槽保守保持原样；部分摘除留槽（参数行数与行序保持）。
 - 验收门：家族套件 + golden 对拍（SpecificAnnotationRemover 道）。
@@ -446,7 +446,7 @@ DuplicateAnnotationRemover
 IllegalVarargsRemover
 ^^^^^^^^^^^^^^^^^^^^^
 
-- 一行条目（access 位修复独立件，非本节清理家族 14 件成员）：ACC_VARARGS 位与方法描述符的失配四象限裁决——位有 + 无阵列尾参（含无参方法）摘位（Recaf 对齐方向）、位无 + 阵列尾参置位（修复扩展方向：恢复反射 isVarArgs 与 javac 变参调用点解析，但会翻转合法非 varargs 数组尾参方法的语义面，故严格 opt-in、默认链永不收）；描述符逐 FieldType 解析判形，畸形描述符 fail-closed 双向不动；标志位两面落盘（unit + backing）。判据细节与置位方向语义影响见 ``illegal_varargs_remover.hpp``\ 头注。单测 ``illegal_varargs_remover_test``\ 。标签 ``scope:class``\ /\ ``action:sanitize``\ /\ ``stability:opt-in``\ 。
+- 一行条目（access 位修复独立件，非本节清理家族 14 件成员）：ACC_VARARGS 位与方法描述符的失配四象限处置——位有 + 无阵列尾参（含无参方法）摘位（Recaf 对齐方向）、位无 + 阵列尾参置位（修复扩展方向：恢复反射 isVarArgs 与 javac 变参调用点解析，但会翻转合法非 varargs 数组尾参方法的语义面，故严格 opt-in、默认链永不收）；描述符逐 FieldType 解析判形，畸形描述符 fail-closed 双向不动；标志位两面落盘（unit + backing）。判据细节与置位方向语义影响见 ``illegal_varargs_remover.hpp``\ 头注。单测 ``illegal_varargs_remover_test``\ 。标签 ``scope:class``\ /\ ``action:sanitize``\ /\ ``stability:opt-in``\ 。
 
 .. _pass-catalog-class-const-skeleton:
 
@@ -484,7 +484,7 @@ ClassMemberSorter
 
 - 职责：类成员确定性重排——字段按 (描述符, 名称) 字典序；方法分 ``<clinit>``\ 组、名称字典序组、``<init>``\ 组三组各自稳定排序。
 - 判据锚：排列构造后经类级结构编辑原语双面落盘（会话骨架与 backing MemberInfo 序列同排列，\ ``MethodUnit``\ 的 backingIndex 同步改指）。
-- 拒绝面：排序未发生返回 ``all()``\ （不触发无谓重序列化；对旧实现无条件 ``none()``\ 的显式偏离声明）。
+- 拒绝面：排序未发生返回 ``all()``\ （不触发无谓重序列化）。
 - 验收门：``class_member_sorter_test``\ ，外加 golden 对拍（ClassMemberSorter 道）。
 - 链序：成员物理序变化对容器级与方法级分析透明（\ ``MethodId``\ 随骨架走）；opt-in。
 
@@ -565,8 +565,8 @@ FixPatternSimplifier
 ^^^^^^^^^^^^^^^^^^^^
 
 - 职责：替换已登记的固定混淆模式——位运算恒等式、legacy 死代码固定序列、整数比较常量偏移折叠、同 slot store/load 中转消除、分发器不透明位级恒等式（int 三条 + long 三条借位/进位形式）。
-- 判据锚：每条规则一个短指令窗口 + 显式替换序列；每轮每规则至多一次替换（复刻旧栈轮次结构保证规则交互终态一致）。
-- 拒绝面：窗口内部成员锚定存活标签即跳过该窗；规则 11 的 producer 同槽自匹配形态显式放弃（旧栈在该形态无限自匹配，属显式修正）；不动点轮次熔断越界即抛。
+- 判据锚：每条规则一个短指令窗口 + 显式替换序列；每轮每规则至多一次替换，保证规则交互终态一致。
+- 拒绝面：窗口内部成员锚定存活标签即跳过该窗；规则 11 的 producer 同槽自匹配形态显式放弃（该形态会无限自匹配）；不动点轮次熔断越界即抛。
 - 验收门：``fix_pattern_simplifier_test``\ + ``fix_pattern_simplifier_jvm_test``\ （JVM 真跑），外加确定性自基线对拍（golden_self FixPatternSimplifier 道）。
 - 链序：分发器链式恒等式靠不动点轮次单 pass 收敛；恒等算子噪声归 ExpressionSimplifier——管线序建议本件在前。
 
@@ -577,7 +577,7 @@ ExpressionSimplifier
 
 - 职责：可复用代数表达式窗口折叠（恒等元、交换/结合、特殊表达式——与 FixPatternSimplifier 的分工是代数恒等式对固定惯用模式）。
 - 判据锚：全部规则是纯 peephole 窗口，经 ``window_rule::replaceWindow``\ 落盘（窗口头标签迁移、内部标签拒配、srcPc 继承、失败回滚）。
-- 拒绝面：一条代数不成立的 legacy 规则移植时丢弃（已声明）；窗口内标签拒配即保持原样。
+- 拒绝面：窗口内标签拒配即保持原样。
 - 验收门：``expression_simplifier_test``\ ，外加确定性自基线对拍（golden_self ExpressionSimplifier 道）。
 - 链序：管线序建议在 FixPatternSimplifier 之后。
 
@@ -608,7 +608,7 @@ StringConcatIndirector
 
 - 职责：StringBuilder「构造 + append 链 + toString」的严格直线窗改写为单条 ``invokedynamic makeConcatWithConstants``\ （javac 9+ 拼接规范形）。
 - 判据锚：识别窗逐指令相邻；每 append 实参为自包含纯计算链（反向需值抽取，栈操作/调用/字段/数组/分配不入链）；BSM 条目同形复用、indy CP 条目 intern。
-- 拒绝面：类版本 < 53 拒收；condy 不认领；窗内任何成员锚定存活标签整窗拒收；``<init>(String)``\ 实参须为字符串常量；任一 intern/erase 失败整窗放弃（无半删）。常量不嵌配方（全 ``\u0001``\ 槽位），配方嵌入属后续精化挂账。
+- 拒绝面：类版本 < 53 拒收；condy 不认领；窗内任何成员锚定存活标签整窗拒收；``<init>(String)``\ 实参须为字符串常量；任一 intern/erase 失败整窗放弃（无半删）。常量不嵌配方（全 ``\u0001``\ 槽位）。
 - 验收门：``string_concat_indirector_test``\ + ``string_concat_indirector_jvm_test``\ （JVM 真跑）。
 - 规格篇：四件分工、判据逐槽与链序申报见 :doc:`string-constant-spec`\ 。
 
@@ -626,7 +626,7 @@ LocalConstantPropagation
 
 - 职责：直线段内的「常量装载 + store」槽位追踪——后续同类装载原位物化为常量生产者，IINC 按 32 位回绕递推。
 - 判据锚：单遍直线扫描维护槽位追踪表；引用槽只认 ``ACONST_NULL``\ 生产者。
-- 拒绝面：任一成员前置边界锚标签、控制流转移、return、athrow 即整体清空追踪（宁可漏折不可折错）；装载与追踪槽族严格匹配（旧栈快捷形误替换可产 Verifier 非法形态，属声明收紧）。
+- 拒绝面：任一成员前置边界锚标签、控制流转移、return、athrow 即整体清空追踪（宁可漏折不可折错）；装载与追踪槽族严格匹配（槽族不匹配的快捷替换可产 Verifier 非法形态）。
 - 验收门：``local_constant_propagation_test``\ 。
 
 .. _pass-catalog-constant-propagator:
@@ -636,7 +636,7 @@ ConstantPropagator
 
 - 职责：跨块常量传播——def-use 到达定义面：装载点到达定义唯一且 store 弹值为匹配槽族常量生产者时，装载原位物化为常量。
 - 判据锚：分支/汇合不阻断、路径精确；引用槽同样只认 ``ACONST_NULL``\ 。
-- 拒绝面：到达集合截断整件跳过（负向结论不建立在截断集合上）；store 前装载不误折（旧栈整方法单 store 面的正确性修正）；iinc 定义非常量生产者天然拦截。
+- 拒绝面：到达集合截断整件跳过（负向结论不建立在截断集合上）；store 前装载不误折；iinc 定义非常量生产者天然拦截。
 - 验收门：``constant_propagator_test``\ 。
 - 链序：与 LocalConstantPropagation 分工——那件是直线段窗口面、本件跨块路径精确面。
 
@@ -659,7 +659,7 @@ IntrinsicFolding
 
 - 职责：intrinsic 常量折叠——装箱/拆箱对整删、种子 ``java/util/Random``\ 五窗 LCG 折叠、白名单纯 JDK 函数在实参全常量时折叠为常量结果。
 - 判据锚：白名单 = ``Math.abs``\ /\ ``max``\ /\ ``min``\ 、``String.length``\ /\ ``isEmpty``\ /\ ``substring``\ 、Integer/Long 位运算与解析格式化族；常量串按 CP MUTF-8 字节视图取值。
-- 拒绝面：substring 仅折纯 ASCII 常量串（非 ASCII 形态保守不折——旧栈按字节错折的声明修正）；窗内锚定标签整窗跳过、首成员边界放行；「先删尾后改头」的事务序不留半折叠态。
+- 拒绝面：substring 仅折纯 ASCII 常量串（非 ASCII 形态保守不折，按字节折叠会出错）；窗内锚定标签整窗跳过、首成员边界放行；「先删尾后改头」的事务序不留半折叠态。
 - 验收门：``intrinsic_folding_test``\ 。
 
 .. _pass-catalog-cons-jump-optimizer:
@@ -669,7 +669,7 @@ ConsJumpOptimizer
 
 - 职责：常量条件跳转相邻窗折叠——谓词恒真改 ``GOTO``\ （复用原目标标签），恒假整窗删除。
 - 判据锚：单槽 int 谓词窗、``ACONST_NULL``\ 空谓词窗、双槽 ``IF_ICMPxx``\ 窗；常量装载面 = 共享判定全集。
-- 拒绝面：类型失配窗与 ``IF_ACMP``\ 族不入矩阵（旧栈对 Verifier 非法形态也折叠的防御怪癖显式拒绝）；窗口内部边界锚标签拒收（栈消费保护），窗口头标签放行；顺序末尾条件跳删除无承接者保守跳过。
+- 拒绝面：类型失配窗与 ``IF_ACMP``\ 族不入矩阵（Verifier 非法形态不折）；窗口内部边界锚标签拒收（栈消费保护），窗口头标签放行；顺序末尾条件跳删除无承接者保守跳过。
 - 验收门：``cons_jump_optimizer_test``\ 。
 - 链序：常量跳转折叠族首件；「先删尾后改头」事务序不留半折叠态。
 - 规格篇：共享折叠纪律、判据逐槽与 jasm 对照见 :doc:`control-flow-fold-spec`\ 。
@@ -699,7 +699,7 @@ NopRemover
 
 - 职责：删除方法体里的 ``NOP``\ 指令。
 - 判据锚：NOP 是分支/switch 目标先重定向到顺序后继再删；末条且被引用的 NOP 保留。
-- 拒绝面：被异常表边界锚定的 NOP 保留（对旧栈无条件删除的显式保守偏离，触发面为手工畸形样本）。
+- 拒绝面：被异常表边界锚定的 NOP 保留（触发面为手工畸形样本）。
 - 验收门：``nop_remover_test``\ ，外加 golden 对拍（NopRemover 道）。
 - 链序：默认链收尾清理件，标签 ``stability:default``\ 。
 
@@ -710,7 +710,7 @@ RedundantLoadValEliminator
 
 - 职责：「常量装载 + 紧随 ``POP``\ /\ ``POP2``\ 」相邻对消除，迭代到不动点。
 - 判据锚：匹配矩阵按返回类别对齐弹宽（int/long/string 常量配 POP，long/double 配 POP2）。
-- 拒绝面：POP 前置边界锚存活标签跳过该对；跨行号边界的相邻对会消除（行号边界在 CodeDom 不可见，显式保守偏离声明）。
+- 拒绝面：POP 前置边界锚存活标签跳过该对；跨行号边界的相邻对会消除（行号边界在 CodeDom 不可见）。
 - 验收门：``redundant_load_val_eliminator_test``\ ，外加 golden 对拍（RedundantLoadValEliminator 道）。
 - 链序：默认链成员；store 降级暴露的死装载由 UselessPopCleaner 后续切片。
 - 规格篇：判据逐槽、家族分工与链上演示见 :doc:`variable-folding-spec`\ 。
@@ -786,7 +786,7 @@ StoreLoadRelayEliminator
 
 - 职责：store 定义使用边恰为紧邻 reload 的「store/load 中转对」整删，值改由栈保持（混淆器打断模式匹配的 ``istore s; iload s``\ 形态）。
 - 判据锚：def-use 单使用证明；五族全宽覆盖；删除暴露的新相邻对下一轮继续。
-- 拒绝面：对内任一侧锚定标签整对拒收（reload 位锚入 = 分支跳入时期望弹值在栈）；后续任何读点即额外使用边保守保留（旧栈窗内多对面不健全、不复刻）。
+- 拒绝面：对内任一侧锚定标签整对拒收（reload 位锚入 = 分支跳入时期望弹值在栈）；后续任何读点即额外使用边保守保留。
 - 验收门：``store_load_relay_eliminator_test``\ 。
 - 规格篇：判据逐槽、家族分工与链上演示见 :doc:`variable-folding-spec`\ 。
 
@@ -806,7 +806,7 @@ UnreachableInsnRemover
 
 - 职责：帧可达性证明不可达的普通指令整批删除（处理链尾死块、死分发块、分支解析残留）。
 - 判据锚：帧引擎一次（BestEffort 形状档），不可达集一次性 ``eraseBatch``\ （批内互引消解、批外引用前置校验）。
-- 拒绝面：帧计算失败或帧数不一致整方法放弃；锚异常表标签的待删指令保守保留（死保护区清理交异常面批次）；锚分支引用标签的待删指令保留（防御门）。
+- 拒绝面：帧计算失败或帧数不一致整方法放弃；锚异常表标签的待删指令保守保留（死保护区清理交异常表面）；锚分支引用标签的待删指令保留（防御门）。
 - 验收门：``unreachable_insn_remover_test``\ 。
 - 链序：反扁平化件（\ ``flattening_reverser.hpp``\ ）声明分发块不可达残留交本件收敛。
 
@@ -857,7 +857,7 @@ JunkCodeInserter
 - 判据锚：每第 8 个位置且前驱是顺序 fallthrough、目标不是异常 handler 入口；maxStack 防御性抬升。
 - 拒绝面：无条件转移之后不插（产出死代码无从验证帧）；handler 入口不插。未接 resolver 管线时新分支目标无帧、产出类会被 V50+ verifier 拒收——须与 typeResolver 联用。
 - 验收门：``junk_code_inserter_test``\ + ``junk_code_jvm_test``\ （JVM 真跑），外加确定性自基线对拍（golden_self JunkCodeInserter 道）。
-- 链序：A1 帧链首批真实消费者，内置管线 ``phase.junk-code-insert``\ 。
+- 链序：内置管线 ``phase.junk-code-insert``\ 。
 
 .. _pass-catalog-exception-trampoline-inliner:
 
@@ -890,7 +890,7 @@ TryCatchCleanup
 - 判据锚：透明重抛须 handler 不被共享、正常流不可达、无重叠表项；NPE 形与自捕抛形有栈深门槛与锚入标签守卫。
 - 拒绝面：域分析失败、JSR/RET、描述符或标签解析不齐——对应规则放弃、保守保留；乱序条目保留（合法类文件允许）；任一不确定整条保留。
 - 验收门：``try_catch_cleanup_test``\ 。
-- 规格篇：规则面逐槽、旧栈偏差申报与 NPE 形对照见 :doc:`try-catch-cleanup-spec`\ 。
+- 规格篇：规则面逐槽与 jasm 前后对照见 :doc:`try-catch-cleanup-spec`\ 。
 
 .. _pass-catalog-duplicate-catch-merging:
 
@@ -919,7 +919,7 @@ GotoRearranger
 ^^^^^^^^^^^^^^
 
 - 职责：GOTO 目标尾段整体搬移（libjbc ``moveRange``\ 区间搬移原语），使 GOTO 退化为可消除的 fallthrough 冗余跳转再按家族同款整删。
-- 判据锚：首件窗口仅前向非邻接目标、尾段 = 目标标签至方法末；两步序列的全部失败条件在搬移前由门排除。
+- 判据锚：窗口仅前向非邻接目标、尾段 = 目标标签至方法末；两步序列的全部失败条件在搬移前由门排除。
 - 拒绝面：含 JSR/RET 方法整体不动；异常表锚定段内或 GOTO 边界拒动；目标非单前驱拒动；段内有段外回边拒动（宁窄勿错）。
 - 验收门：``goto_rearranger_test``\ 。
 - 链序：标签布局族第二件，衔接 RedundantJumpRemover 的邻接形态。
@@ -955,4 +955,4 @@ CommutativeOperatorReorder
 非 pass 支撑件
 --------------
 
-``pass/``\ 目录内不注册为 pass 的支撑件，不设规格节：``window_rule.hpp``\ （窗口匹配 + 原子替换共享引擎）、``local_op.hpp``\ （局部变量指令解码）、``method_rewrite_util.hpp``\ （常量装载判定与物化共享面）、``default_pass_registry.cpp``\ （默认注册表组合根）、``builtin_pipelines.cpp``\ （内置命名管线装配——\ ``default-optimize``\ 与九个 ``phase.*``\ 管线）。注册面接口在 spi（\ :ref:`pass-contract`\ §1 的三级作用域基类），装配落在本目录、依赖方向 pass ⇒ spi 单向。
+``pass/``\ 目录内不注册为 pass 的支撑件，不设规格节：``window_rule.hpp``\ （窗口匹配 + 原子替换共享引擎）、``local_op.hpp``\ （局部变量指令解码）、``method_rewrite_util.hpp``\ （常量装载判定与物化共享面）、``default_pass_registry.cpp``\ （默认注册表组合根）、``builtin_pipelines.cpp``\ （内置命名管线装配——\ ``default-optimize``\ 与九个 ``phase.*``\ 管线）。注册面接口在 spi（\ :ref:`pass-contract-scope`\ 的三级作用域基类），装配落在本目录、依赖方向 pass ⇒ spi 单向。

@@ -35,7 +35,7 @@ pass 体系的语义与不变量：作用域、写回纪律、preserved analyses
 
 - ``MethodScope`` = 跨类身份面（\ ``MemberKey``/``MethodId``/符号池视图）+ ``CodeUnit&``\ 。scope 由驱动方堆分配并全程持有；分析缓存按 scope 地址键控，栈上复用地址会伪造跨方法命中——自造 scope 的调用方必须自证地址唯一。
 - 类级 pass 经 ``unit()`` 改元数据、经会话语义面改指令操作数，不直接触碰 backing 的 Code 属性（lower 的职责）。做成员增删/重排这类结构变换时必须同时落 ``unit()`` 与 backing 两面（backing 是 writeClass 的序列化源），重排后修正受影响 MethodUnit 的 ``backingIndex``\ ；纯元数据 pass 只走 ``unit()``\ 。
-- 容器级对 ClassResource 的写回必须走两阶段提交（本文 §4），不允许逐类直写。
+- 容器级对 ClassResource 的写回必须走两阶段提交（本文 §3「作业级原子」），不允许逐类直写。
 
 .. _pass-contract-pipeline:
 

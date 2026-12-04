@@ -3,7 +3,7 @@
 方法内联规格（MethodInliner）
 =============================
 
-状态：定稿，已落地（v1 静态/私有面 #164，v2 扩面本批）。微观契约（预算常量、拼接形不变量、失败语义）在 ``method_inliner.hpp`` 头注；本文承载判定流程、逐面判据与前后 jasm 对照，读法：先 §2 判「这个站点吃不吃」，再 §4 看改写怎么落，§5 是每面的字节级实样。
+状态：定稿，已落地。微观契约（预算常量、拼接形不变量、失败语义）在 ``method_inliner.hpp`` 头注；本文承载判定流程、逐面判据与前后 jasm 对照，读法：先 §2 判「这个站点吃不吃」，再 §4 看改写怎么落，§5 是每面的字节级实样。
 
 .. _method-inliner-ecosystem:
 
@@ -21,8 +21,8 @@ MethodInliner 把容器内满足准入门的小方法体克隆进调用点、原
 
 吃四类调用指令，逐类判据如下；所有判据只在容器内字节码上可证时放行——「运行时类路径可能补齐证据」的形态一律进 §3 拒绝面。
 
-2.1 v1 基础面（静态与同类私有）
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2.1 基础面（静态与同类私有）
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 - ``invokestatic``：被调 static，同类任意访问；跨类要求双方双 public。
 - ``invokespecial``：仅同类 private 非 static 非 ``<init>`` 形态（super 调用与构造器不在面内，见 §7）。
@@ -63,12 +63,12 @@ protected 是非 public 跨包的唯一合法访问形态（JVM protected 规则
 2.6 switch / 浅循环被调体
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-被调体含 ``tableswitch``/``lookupswitch``：多目标随体迁移（§4.2 步骤 6），目标落方法末边界仍拒（v1 门：克隆体的出口语义无法承载落在方法边界上的目标）。被调体含回边（goto/分支目标 ≤ 当前位置）：随体迁移，回边计数（switch 目标回边同帽计入）超 ``kMaxInlineCalleeBackEdges`` 拒收。循环纯度、预算、形状门与直线体同口径。
+被调体含 ``tableswitch``/``lookupswitch``：多目标随体迁移（§4.2 步骤 6），目标落方法末边界仍拒（克隆体的出口语义无法承载落在方法边界上的目标）。被调体含回边（goto/分支目标 ≤ 当前位置）：随体迁移，回边计数（switch 目标回边同帽计入）超 ``kMaxInlineCalleeBackEdges`` 拒收。循环纯度、预算、形状门与直线体同口径。
 
 2.7 接收者 null 守卫
 ^^^^^^^^^^^^^^^^^^^^
 
-所有实例被调（无论 v1 同类 special 还是 v2 去虚化面）拼接显式 null 守卫。依据：invoke 家族在调用点做接收者 null 检查（JVMS 6.5 invoke 家族条目），而克隆体白名单指令永不解引用接收者（跨类体禁成员引用；同类体经纯度门排除字段访问）——不补守卫则 null 接收者路径的 NPE 消失，行为不等价。守卫形见 §5 各例：``aload`` fresh 槽 → ``ifnonnull`` 越过 → ``aconst_null`` → ``athrow``。异常类型/抛出点/处理器路由与原调用逐位一致（调用点入边重锚后守卫整体落在与原调用相同的异常表覆盖关系内）；唯一弱漂移是 helpful-NPE 消息文本（裸 ``athrow`` null 无消息），该路径仅存在于接收者为 null 的错误程序，正确程序不可观测。
+所有实例被调（无论同类 special 还是去虚化面）拼接显式 null 守卫。依据：invoke 家族在调用点做接收者 null 检查（JVMS 6.5 invoke 家族条目），而克隆体白名单指令永不解引用接收者（跨类体禁成员引用；同类体经纯度门排除字段访问）——不补守卫则 null 接收者路径的 NPE 消失，行为不等价。守卫形见 §5 各例：``aload`` fresh 槽 → ``ifnonnull`` 越过 → ``aconst_null`` → ``athrow``。异常类型/抛出点/处理器路由与原调用逐位一致（调用点入边重锚后守卫整体落在与原调用相同的异常表覆盖关系内）；唯一弱漂移是 helpful-NPE 消息文本（裸 ``athrow`` null 无消息），该路径仅存在于接收者为 null 的错误程序，正确程序不可观测。
 
 .. _method-inliner-reject:
 
@@ -78,7 +78,7 @@ protected 是非 public 跨包的唯一合法访问形态（JVM protected 规则
 任一桶命中 → 该调用点原样保留（字节逐位不变）；候选捕获/克隆/写回中途失败 → 整类放弃不写回（容器原字节保留）。逐桶与理由：
 
 - **预算**：被调体指令数 > 32（RejectsCalleeOverBudget）。预算外站点保留是产品语义（混入大方法会膨胀调用方体量），不是安全限制。
-- **异常表**：被调带异常处理器表（RejectsCalleeWithExceptionTable）。克隆后 try 区间映射需要区间代数，v1/v2 未建模。
+- **异常表**：被调带异常处理器表（RejectsCalleeWithExceptionTable）。克隆后 try 区间映射需要区间代数，未建模。
 - **synchronized**：被调 ACC_SYNCHRONIZED 或含 monitorenter/monitorexit（RejectsSynchronizedCallee）。监视器进入/退出点随克隆迁移后与异常表交互未建模。
 - **jsr/ret**：旧版子例程形态，现代类版本不产（≥50 门已挡大半），捕获层直接拒。
 - **直接递归**：被调体自调（RejectsSelfRecursiveCallee）；**间接递归**：调用边可达回被调自身（RejectsIndirectRecursion，MethodEffectModel 调用边不动点传播）。内联展开无穷递归无不动点。
@@ -119,7 +119,7 @@ protected 是非 public 跨包的唯一合法访问形态（JVM protected 规则
 1. **声明者落解**\ （仅 virtual/interface）：从符号 owner 起沿容器内 super 链上溯（含自身），首个声明 (name, desc) 匹配方法的类即声明者。类链上遇容器外（悬挂）类：截断——悬挂边界之内的近者声明胜（JVMS 5.4.5 最近优先 + 链外不可见口径）；接口闭包遇悬挂：fail-closed 拒（most-specific 歧义判定需要完整闭包）。落解不出声明者（类链无声明/接口闭包无声明）拒绝。
 2. **去虚化判定**：§2.2 三路证据按序匹配（声明方法 final → owner final 且声明 → 声明 private），命中即得目标声明者键；候选表按声明者键查（不是符号 owner 键——符号 owner 可能只是桥接转发者）。
 3. **分派形门**：invokestatic ↔ static 被调；invokespecial ↔ private 非 static 被调；invokevirtual ↔ 非 static 被调；invokeinterface ↔ 非 static 且 private 被调。
-4. **访问面门**\ （跨声明类站点）：双 public（v1 面）｜private + nestmate 三步判据（§2.4）｜protected + 子类链（§2.5）｜其余拒。同类站点免门（访问合法性由类自身保证）。
+4. **访问面门**\ （跨声明类站点）：双 public｜private + nestmate 三步判据（§2.4）｜protected + 子类链（§2.5）｜其余拒。同类站点免门（访问合法性由类自身保证）。
 5. **初始化触发门**：跨类 static 被调且声明类带 ``<clinit>`` 拒（§3）。
 6. **拼接**\ （调用点前插，全部走 dom 受控 API）：
    a. 参数落槽：按运行栈逆序弹出、正序落 fresh 槽（cat2 按描述符弹宽）；实例被调再落接收者（槽位布局：接收者 = base+0 起，与被调槽 0 对齐；参数依次 base+1 起，与被调槽 1..k 对齐——克隆体槽映射因此是恒等平移 k → base+k）。
@@ -147,7 +147,7 @@ protected 是非 public 跨包的唯一合法访问形态（JVM protected 规则
 
 测试 ``InlinesVirtualFinalMethodSameClass``。``F.fin`` 声明 ACC_FINAL → 第一路证据。
 
-.. code:: text
+.. code-block:: text
 
    # before —— F.run(I)I（fin: iload_1; iconst_2; imul; ireturn，final）
    .method public run (I)I {
@@ -181,7 +181,7 @@ protected 是非 public 跨包的唯一合法访问形态（JVM protected 规则
 
 测试 ``InlinesVirtualMethodOfFinalClassCrossClass``。``FC`` 类级 ACC_FINAL、方法非 final → 第二路证据。调用方 static，接收者是任意实参——守卫必须保留。
 
-.. code:: text
+.. code-block:: text
 
    # before —— CU.use(LFC;I)I（FC: .class public final；v(I)I = iload_1; iconst_3; iadd; ireturn）
    aload_1
@@ -216,7 +216,7 @@ protected 是非 public 跨包的唯一合法访问形态（JVM protected 规则
 
 测试 ``InlinesNestmatePrivateStatic``。属性链判据是本面的访问门；static 被调无守卫。
 
-.. code:: text
+.. code-block:: text
 
    # 夹具类形（三件套）
    .class NH { .attribute NestMembers { NA, NB } }        # 宿主：仅承载属性
@@ -248,7 +248,7 @@ protected 是非 public 跨包的唯一合法访问形态（JVM protected 规则
 
 测试 ``InlinesNestmatePrivateInstance``。接收者 = 任意实参（``aload_1``），守卫不可省。
 
-.. code:: text
+.. code-block:: text
 
    # before —— NB.m(LNA;I)I
    aload_1
@@ -278,7 +278,7 @@ protected 是非 public 跨包的唯一合法访问形态（JVM protected 规则
 
 测试 ``InlinesProtectedStaticViaSubclass``。``S extends D``，``D.k`` protected static。子类链可证 → 访问门放行；static 零参 → 无落槽无守卫。
 
-.. code:: text
+.. code-block:: text
 
    # before —— S.m()I
    invokestatic D.k ()I
@@ -295,7 +295,7 @@ protected 是非 public 跨包的唯一合法访问形态（JVM protected 规则
 
 测试 ``InlinesPrivateInterfaceMethod``。``PI.p`` private（接口自身声明）、``PI.use`` 同接口 default 方法调用之——声明者 = 调用方，免访问面门。
 
-.. code:: text
+.. code-block:: text
 
    # before —— PI.use(I)I（invokeinterface count = 接收者 + 参数 = 2）
    aload_0
@@ -325,7 +325,7 @@ protected 是非 public 跨包的唯一合法访问形态（JVM protected 规则
 
 测试 ``InlinesLoopCalleeBody``。回边随体迁移：克隆循环头获新标签，回边 GOTO 重锚；回边数 1 ≤ 帽 2。
 
-.. code:: text
+.. code-block:: text
 
    # before —— LP.f(I)I（被调：s=0; i=0; while (i<n) { s+=i; i++ } return s）
    .method public static f (I)I {
@@ -383,7 +383,7 @@ protected 是非 public 跨包的唯一合法访问形态（JVM protected 规则
 
 测试 ``InlinesSwitchCalleeBody``。tableswitch 三目标逐目标建标签；原被调 ireturn 改写的出口 GOTO 与 case 体 GOTO 同锚汇合，default 体直落。
 
-.. code:: text
+.. code-block:: text
 
    # before —— SW2.f(I)I（被调）
    iload_0
@@ -431,16 +431,16 @@ protected 是非 public 跨包的唯一合法访问形态（JVM protected 规则
 
 - **指令预算 32**：混淆器辅助函数/转发壳（参数装载 + 少量纯计算 + 返回）的体量上界；写死不做配置面，放宽须先过 JVM 真跑门（防「预算调大后帧重算面吃不住」的静默劣化）。
 - **回边帽 2**：单循环（含 continue 的第二回边）或一层嵌套的浅形态；更深的循环巢拒收。这是风险帽不是语义门——克隆体对参数槽幂等（一次落定、循环内不重写参数槽是纯度门的推论），循环执行次数语义与原调用逐位一致。
-- **验证口径（测试侧）**：单测「改写 → 重读会话 → 指令序列事实」roundtrip 断言每面拼接形（含槽位号逐条钉死）；拒绝面以字节逐位保持反证。JVM 硬验收（``method_inliner_jvm_test.cpp``）：javac 真样本 → pass 改写 → 产物 ``java -Xverify:all`` 真跑，stdout 与退出码逐位等价，另断言壳类/超预算类字节逐位保持与二跑幂等——「改写类过 verifier + 行为等价」的直接证据。javac 形态口径以 JDK 17 探针实测钉死（private static → invokestatic、private 实例 → invokevirtual、private 接口方法 → invokeinterface），断言不随 JDK 小版本漂移。
+- **验证口径（测试侧）**：单测「改写 → 重读会话 → 指令序列事实」roundtrip 断言每面拼接形（含槽位号逐条钉死）；拒绝面以字节逐位保持反证。JVM 真跑门（``method_inliner_jvm_test.cpp``）：javac 真样本 → pass 改写 → 产物 ``java -Xverify:all`` 真跑，stdout 与退出码逐位等价，另断言壳类/超预算类字节逐位保持与二跑幂等——「改写类过 verifier + 行为等价」的直接证据。javac 形态口径以 JDK 17 探针实测钉死（private static → invokestatic、private 实例 → invokevirtual、private 接口方法 → invokeinterface），断言不随 JDK 小版本漂移。
 
 .. _method-inliner-nongoal:
 
 7. 不做清单（留账）
 -------------------
 
-- invokeinterface 非 private 面（default/abstract）：唯一实现不可证，除非引入接收者精确类型数据流（new 后直调等局部形态），留后续批评估。
+- invokeinterface 非 private 面（default/abstract）：唯一实现不可证，除非引入接收者精确类型数据流（new 后直调等局部形态）。
 - 同包 package-private 跨类与 protected 的包等价支：运行时包等价依赖 defining loader 身份，字节不可证。
 - invokespecial super 调用与 ``<init>``：super 链跨容器解析与接收者形态门另行取证后再议。
-- 被调 LNT/LVT 调试元数据不随迁（旧栈 SKIP_DEBUG 同口径）。
+- 被调 LNT/LVT 调试元数据不随迁。
 - 内联体中的调用不递归展开（多级链靠管线重复运行收敛）；被调体含虚调用/indy 仍整体拒收。
 - 类初始化触发时机只挡跨类 static 声明类自身 ``<clinit>`` 一层；容器可解析超类链的 ``<clinit>`` 未查，为已知保守缺口。

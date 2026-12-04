@@ -68,13 +68,13 @@ a. **深度参数**\ （同 signature.cpp）：\ ``readAnnotation``/``readElemVa
 - 回归测试载体建议字节夹具（\ ``@`` 连嵌 255/256 两档边界 + 合法浅嵌对照）， 形态同 mjbase ``mjbase/test/unittest/util/annotation_depth_test.cpp``\ （可 直接搬）；
 - 附带检查：\ ``decodeBootstrapMethodsBody`` 等其余属性解码族均为表驱动循环， 无同类递归——本缺陷为点状，不成族。
 
-mjbase 侧过渡守卫（本批已落，上游修复合入后退役）
+mjbase 侧过渡守卫（上游修复合入后退役）
 -------------------------------------------------
 
 - ``mjbase/src/mjbase/util/annotation_depth.hpp``\ ：同一语法的\ **迭代**\ 走查 （显式栈），只在确证嵌套超限时拒绝；歧义/截断/未知 target_type 一律 fail-open（那些形态 libjbc Result 错误通道是优雅的）。
 - 接线：\ ``member_remapper.cpp`` 的 ``decodedAttrOf``\ （全注解族解码收口）与 Code 嵌套属性解码位——预检拒绝按「解不开原样保真」跳过。
 - 回归测试：\ ``mjbase/test/unittest/util/annotation_depth_test.cpp``\ （字节 夹具：五族深嵌拒绝、浅嵌放行 + 真解码、255/256 边界、截断 fail-open 与 libjbc Err 相干、敌意类 lazy 装载不炸）。
-- 挂账：mjbase 其余散点 decodeAttr 调用位（meta_info_remover 的注解族 槽位等）未逐点接线守卫——上游修复是正解，守卫接线随退役条目一起清理。
+- 未覆盖：mjbase 其余散点 decodeAttr 调用位（meta_info_remover 的注解族 槽位等）未逐点接线守卫——上游修复是正解，守卫接线随退役条目一起清理。
 
 复现件索引
 ----------
