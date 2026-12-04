@@ -88,11 +88,11 @@ TEST(MjHierarchyTest, OverrideChainConnectsAncestorsAndDescendants)
     const MemberKey aFoo = mjbase::memberKeyOf(pool, a, "foo", "()V");
     const MemberKey bFoo = mjbase::memberKeyOf(pool, b, "foo", "()V");
 
-    // 等价族：从任一端看都是两个成员（旧 componentMethods 语义）
+    // 等价族：从任一端看都是两个成员
     EXPECT_TRUE(memberListEquals(mh.overrideFamily(bFoo), {aFoo, bFoo}));
     EXPECT_TRUE(memberListEquals(mh.overrideFamily(aFoo), {aFoo, bFoo}));
 
-    // 源声明（旧 sourceMethod）：最浅者
+    // 源声明：最浅者
     EXPECT_EQ(mh.sourceDeclaration(aFoo), aFoo);
     EXPECT_EQ(mh.sourceDeclaration(bFoo), aFoo);
 
@@ -175,7 +175,7 @@ TEST(MjHierarchyTest, InterfaceImplementationJoinsFamily)
 
     EXPECT_TRUE(memberListEquals(mh.overrideFamily(implFoo), {iFoo, implFoo}));
     EXPECT_TRUE(memberListEquals(mh.overrideFamily(iFoo), {iFoo, implFoo}));
-    // 同深度（都直接继承 Object）→ 接口所有者优先（旧 sourceMethod 语义）
+    // 同深度（都直接继承 Object）→ 接口所有者优先
     EXPECT_EQ(mh.sourceDeclaration(implFoo), iFoo);
     EXPECT_EQ(mh.sourceDeclaration(iFoo), iFoo);
 }
