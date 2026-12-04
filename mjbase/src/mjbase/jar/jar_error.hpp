@@ -1,8 +1,7 @@
 /// @file        jar_error.hpp
 /// @brief       jar 模块统一错误类型：读/写失败的结构化错误码 + 出错路径。
 ///
-/// mbase 的 jar 层用 throw std::runtime_error 报告文件级失败；mjbase 按仓库
-/// 错误处理约定改为 Result 值语义通道，本类型即错误载荷。path 保留原始字节
+/// 文件级失败走 Result 值语义通道，本类型即错误载荷。path 保留原始字节
 /// （from_data_unchecked 直通），与条目名/路径的零解码口径一致。
 #pragma once
 

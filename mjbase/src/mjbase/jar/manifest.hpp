@@ -24,8 +24,7 @@ using ca::str::Utf8StringRef;
 /// jar 条目并被字节级 golden 测试锁定，序列化行序必须确定且与输入一致。
 /// std::unordered_map 的遍历序属实现定义（std::hash 与桶增长策略各标准库
 /// 不同），libstdc++ 与 MSVC 对同两组属性给出相反行序 → 同一管线在
-/// Windows/linux 产出不同的 MANIFEST.MF 字节（CI 实证：golden 字节比对仅
-/// MANIFEST.MF 条目失配，两行互换、总字节数相同）。行序对 JVM 语义无影响，
+/// Windows/linux 产出不同的 MANIFEST.MF 字节。行序对 JVM 语义无影响，
 /// 但产出必须平台无关，故按插入序线性存储；属性个数量级为个位数，线性
 /// 查找无性能影响。
 class Manifest
@@ -34,7 +33,7 @@ public:
     Manifest() = default;
 
     /// @brief Utf8String 不可隐式复制（显式 clone），拷贝用 clone 逐对重建，
-    ///        保持 mbase 版 Manifest 的值语义（mbase 消费面存在按值拷贝）。
+    ///        保持值语义（消费面存在按值拷贝）。
     Manifest(const Manifest& other);
     Manifest& operator=(const Manifest& other);
     Manifest(Manifest&& other)            = default;

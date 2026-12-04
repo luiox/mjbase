@@ -19,14 +19,14 @@ namespace mjbase::jar {
 namespace {
 
 // 收集回调中所有的条目，用于后续统一排序和写入。
-// 条目名按原始字节驻留（from_data_unchecked，与 mbase 的零解码直通一致）。
+// 条目名按原始字节驻留（from_data_unchecked）。
 struct Collector : IEntryWriter
 {
     std::vector<std::pair<Utf8String, std::vector<ca::u8>>> entries;
     void writeEntry(Utf8StringRef name, std::vector<ca::u8> data) override
     {
         entries.emplace_back(Utf8String::from_data_unchecked(name.data(), name.byte_length()),
-                             std::move(data));   // JAR-3：条目名单次复制驻留，内容零额外拷贝
+                             std::move(data));   // 条目名单次复制驻留，内容零额外拷贝
     }
 };
 
@@ -80,8 +80,8 @@ Result<std::string, JarError> normalize_path(const std::string& name)
     return Ok(std::move(out));
 }
 
-// fs 层错误 → jar 错误（写侧）：打开失败与写出失败分开（对应 mbase 的两种 throw，
-// 写路径连 FileNotFound 都归结为"打不开输出 jar"）。
+// fs 层错误 → jar 错误（写侧）：打开失败与写出失败分开；写路径连 FileNotFound
+// 都归结为"打不开输出 jar"。
 JarError::Kind writeErrorKind(ca::fs::FsError e)
 {
     switch (e) {
@@ -102,8 +102,7 @@ Result<void, JarError> writeArchive(const Utf8StringRef& path, Collector& collec
     auto dosTime = current_dos_time();
     auto dosDate = current_dos_date();
 
-    // 按文件名排序，保证可重现构建（Utf8StringRef 的字节级字典序与
-    // mbase 的 std::string 排序同序）。
+    // 按文件名排序，保证可重现构建（Utf8StringRef 的字节级字典序）。
     std::sort(collector.entries.begin(), collector.entries.end(), [](const auto& a, const auto& b) {
         return a.first < b.first;
     });
@@ -118,9 +117,8 @@ Result<void, JarError> writeArchive(const Utf8StringRef& path, Collector& collec
 
         // 目录条目政策：只保留调用方显式给出的目录条目（名字以 '/' 结尾，
         // 内容忽略），不为文件条目自动补父目录占位——输入 jar 没有目录条目
-        // 时产物一个目录占位都不造（boar-main.jar 实证：旧实现为每个文件
-        // 条目凭空补 'META-INF/'、'grunteon/' 等 STORED 占位，纯结构污染；
-        // JVM 忽略目录条目，占位无任何语义收益）；输入已有的原样保留。
+        // 时产物一个目录占位都不造（JVM 忽略目录条目，占位无语义收益）；
+        // 输入已有的原样保留。
         if (entryName.back() == '/') {
             if (writtenDirNames.insert(entryName).second) {
                 auto dirEntry = std::make_unique<jzip::LocalFileHeader>();
