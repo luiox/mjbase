@@ -161,7 +161,7 @@ std::vector<ReflectionSinkEntry> buildSinkCatalog()
     add("java/lang/reflect/Field", "set", "(Ljava/lang/Object;Ljava/lang/Object;)V",
         ReflectionApiKind::FieldAccess, -1, -1, -1, false, false, false, false);
 
-    // MethodHandles.Lookup：catalog-only（首版不解析）
+    // MethodHandles.Lookup：catalog-only（不解析）
     add("java/lang/invoke/MethodHandles$Lookup", "findVirtual",
         "(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/MethodHandle;",
         ReflectionApiKind::LookupMethodHandle, -1, -1, -1, false, false, true, false);
@@ -454,8 +454,8 @@ public:
                 return value;
             }
             if (e.tag == CpTag::Class && env_.cp->isUtf8(e.a)) {
-                // 类常量转追踪名：数组取描述符原样，其余取内部名。
-                // classLiteralName 口径；CP Class 条目恒为 OBJECT/ARRAY 形态）。
+                // 类常量转追踪名：数组取描述符原样，其余取内部名（CP Class
+                // 条目恒为 OBJECT/ARRAY 形态）。
                 const std::string_view n = env_.cp->utf8Of(e.a);
                 if (!n.empty()) {
                     value.kind = BindingValue::Kind::ClassObject;
@@ -563,7 +563,7 @@ public:
             }
             if (array.kind == BindingValue::Kind::NameTable) {
                 // 名表：常量下标精确；非常量下标 → AmbiguousString（该 sink 整体
-                // 降 Pending(ambiguous_array)，issue #1026 口径）。
+                // 降 Pending(ambiguous_array)）。
                 BindingValue result = fallback;
                 if (!array.array || array.array->ambiguous ||
                     index.kind != BindingValue::Kind::Int) {
@@ -1070,7 +1070,7 @@ bool applyMutations(MethodPipeline& p, jbc::ir::ClassSession& session)
 
         // 实参：append 取末实参；insert(index, x) 取第 2 实参（index 槽 0，
         // 缺省回退槽 0）；<init>(String) 取槽 0。<init>()V 不携带内容实参：
-        // 新建 SB 本就是已知空串（mbase init 段 values.size()>=2 同口径），
+        // 新建 SB 本就是已知空串，
         // 走 appended==nullptr 的 fail-closed 会误杀折叠链。
         if (init && argCount == 0) continue;
         const BindingValue* appended = nullptr;
@@ -1637,7 +1637,7 @@ void ReflectionBindingAnalyzer::indexSession(jbc::ir::ClassSession& session)
 
     const std::string_view className = pool_.str(pool_.intern(syms.str(unit.thisClass)));
 
-    // 声明底表（first-seen wins；mbase try_emplace 同口径）。
+    // 声明底表（first-seen wins）。
     auto [it, inserted] = classes_.try_emplace(className);
     if (inserted) {
         ClassInfo& info = it->second;
@@ -1688,7 +1688,7 @@ void ReflectionBindingAnalyzer::build(const mjbase::model::ResourceContainer& co
 {
     clear();
 
-    // 两趟扫描（mbase build 同构）：先全量声明底表/常量/名表，再逐方法值流
+    // 两趟扫描：先全量声明底表/常量/名表，再逐方法值流
     // 落解。畸形类在 scan 阶段已 fail-open 跳过，不产出会话。
     const auto scanned = mjbase::analysis::scanClassResources(container);
     for (const auto& scannedClass : scanned) {

@@ -23,7 +23,7 @@
 /// - method/field owner 作为类型引用
 /// - 注解和签名中的元数据类型引用（类/字段/方法级 Runtime*Annotations + Signature；
 ///   方法级 AnnotationDefault 与 ParameterAnnotations；Record 组件内嵌注解。
-///   *TypeAnnotation 家族 libjbc 未建模且无用例承载，本批明确放弃）
+///   *TypeAnnotation 家族 libjbc 未建模，不入索引）
 /// - 结构 class 元数据（EnclosingMethod、nest host/members、permitted subclasses、
 ///   inner classes、record component 描述符）
 /// - class-string 反射使用、常量反射成员查找、method handle、lambda bootstrap 目标
@@ -75,7 +75,7 @@
 /// 方法/字段身份一律是 `mjbase::MemberKey`（三段驻留 id），经本索引自有
 /// KeyPool 建键（`pool()` 暴露，键随索引存活——与 asm/classpath CallGraph 同款
 /// 「图自有池」纪律）；查询面同时收 MemberKey 与 (owner,name,desc) 文本三段，
-/// 文本入参 intern 进同一池。与 mjbase::analysis::alias_analysis 的互通走**文本
+/// 文本入参 intern 进同一池。与 mjbase::asm_analyzer::AliasAnalysis 的互通走**文本
 /// 契约**：alias 侧键经 aliasMemberKey 建在 alias 进程级驻留池，两侧不做跨池
 /// id 比较，一切成员比较以驻留文本内容等值为准（aliasInterned：内容相同 ⇔
 /// 视图相同）。alias 查询（summaryOf / reflectionReceiverOf / fieldValueOf）
@@ -95,7 +95,7 @@
 ///
 /// ## 验证覆盖
 ///
-/// `ReferenceIndexTest` 构建双 class fixture 并验证：
+/// `reference_index_test.cpp`（MjReferenceTest）构建双 class fixture 并验证：
 ///
 /// - `B.callee()` 的调用者
 /// - `B.value` 的使用者
@@ -156,7 +156,7 @@ struct FieldRefKey
 /// source* 为驻留视图；类级事实（class-header/结构元数据/字段声明）的
 /// sourceMethod/sourceDesc 为空视图且 insnIndex == -1。方法体内的
 /// insnIndex 是 jbc::ir::CodeDom::order() 程序序下标（CodeDom 无
-/// label/line 占位节点，与 InsnList 全表下标不同坐标系）。
+/// label/line 占位节点）。
 struct ReferenceSite
 {
     std::string_view sourceClass;
@@ -286,7 +286,7 @@ struct FieldDeclaration
     ca::u32     access = 0;
 };
 
-/// @brief Minimal direct-reference index for P3 whole-program analyses.
+/// @brief Minimal direct-reference index for whole-program analyses.
 ///
 /// ReferenceIndex scans ClassResource bytecode and records direct references
 /// from method bodies to methods, fields, and types. It also records conservative
@@ -339,9 +339,9 @@ public:
     /// @brief Remove all collected references and target lookup tables.
     void clear();
 
-    /// @brief E2 局部重建：按 ChangeSet 对单个类做成员级补丁（libjbc design.md §35.4）。
+    /// @brief 局部重建：按 ChangeSet 对单个类做成员级补丁。
     ///
-    /// 与全量 build 的等价性是 E2 硬验收：同一批变换后，本入口补丁出的六张
+    /// 与全量 build 的等价性是硬约束：同一批变换后，本入口补丁出的六张
     /// 主表与「变换后容器全量重扫」逐项一致（相等性由单元与管线测试钉死）。
     /// 补丁只重扫变更粒度命中的成员/事实面，未变更类的字节码不重解析；主表
     /// 打补丁后派生查询图统一重建。
@@ -491,7 +491,7 @@ public:
 private:
     void indexSession(jbc::ir::ClassSession& session,
                       const mjbase::asm_analyzer::AliasAnalysis* aliases);
-    /// @brief 类级事实面：类声明 + 超/接口 + 类级元数据类型引用（§35.4 补丁面）。
+    /// @brief 类级事实面：类声明 + 超/接口 + 类级元数据类型引用。
     void indexClassHeader(jbc::ir::ClassSession&  session,
                           std::string_view        className,
                           const ReferenceSite&    classSite);

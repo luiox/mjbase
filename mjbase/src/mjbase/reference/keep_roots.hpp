@@ -1,11 +1,10 @@
 /// @file        keep_roots.hpp
 /// @brief       根来源 → GlobalReachabilityOptions 三槽（可达性根）的翻译面。
 ///
-/// 审计 P0-1 的落地件：把「模式匹配（class 模式/成员模式/public-protected 档）」
-/// 翻译成可达性闭包的三类根，供任何消费 GlobalReachabilityOptions 的 pass
-/// 统一生效——不再要求每个删除 pass 自己理解 keep 规则。RTA 批追加入口
-/// `applyRtaInstantiatedRoots`：RTA 精度档的已实例化声明类作为保守类根走同一
-/// 三槽（见下「RTA 保守根」）。
+/// 把「模式匹配（class 模式/成员模式/public-protected 档）」翻译成可达性闭包的
+/// 三类根，供任何消费 GlobalReachabilityOptions 的 pass 统一生效——每个删除
+/// pass 不必自己理解 keep 规则。`applyRtaInstantiatedRoots`：RTA 精度档的已
+/// 实例化声明类作为保守类根走同一三槽（见下「RTA 保守根」）。
 ///
 /// ## 定位：纯增量
 ///
@@ -19,9 +18,8 @@
 /// 三槽持 `string_view`（`rootClasses` / `rootMethods` / `rootFields`），本面
 /// 写入的视图**一律指向 ReferenceIndex 池内的声明文本**——与声明事实同源，
 /// 索引存活期有效。绝不指向局部 `std::string`：悬垂视图会让根静默变空串，
-/// 症状是「keep 类被误删且无诊断」（曾致 UnusedClassRemover 的 keep 类丢失，
-/// 修法见提交 f8e204acc）。调用方须保证 `index` 存活到 `reachability.build`
-/// 之后。
+/// 症状是「keep 类被误删且无诊断」。调用方须保证 `index` 存活到
+/// `reachability.build` 之后。
 ///
 /// ## 档位语义（PUBLIC / PUBLIC_PROTECTED 档位）
 ///

@@ -19,11 +19,9 @@
 ///
 /// ## 停泊件：CallGraphAnalysis
 ///
-/// mjbase asm/classpath 的 CallGraph 是 call_graph 批的既有件（本批不改其目录），
-/// 但 GAM 包装缺失。CallGraphAnalysis 在此停泊：容器全类喂 builder 建图；建图
-/// Err（fail-fast 语义）时退化为空图并保留诊断开关——直接事实仍可从
-/// ReferenceIndex 获得。主线裁决点：call_graph 批交付自己的 GAM 包装后应迁回
-/// 其目录。
+/// mjbase asm/classpath 的 CallGraph 自身不带 GAM 包装，包装 CallGraphAnalysis
+/// 停泊在本模块：容器全类喂 builder 建图；建图 Err（fail-fast 语义）时退化为
+/// 空图并保留诊断开关——直接事实仍可从 ReferenceIndex 获得。
 #pragma once
 
 #include <memory>
@@ -48,7 +46,7 @@ using mjbase::spi::PreservedAnalyses;
 
 /// @brief GlobalAnalysisManager 包装：mjbase CallGraph（容器全类建图）。
 ///
-/// 停泊件（归属裁决见文件头注）。建图 fail-fast：单类 promote/操作数解析失败
+/// 停泊件（见文件头注）。建图 fail-fast：单类 promote/操作数解析失败
 /// 时 build 返回 Err——包装退化为空图（直接事实由 ReferenceIndex 承载，可达性
 /// 闭包少边不小看）。
 struct CallGraphAnalysis
@@ -100,7 +98,7 @@ struct GlobalReachabilityOptions
 
     /// @brief Select whether reachable method bodies expand direct or resolved calls.
     ///
-    /// The default keeps historical direct `CallGraph` behavior. Passes that
+    /// The default is the direct `CallGraph` behavior. Passes that
     /// need hierarchy-aware liveness can call the resolved build overload or use
     /// `ResolvedGlobalReachabilityAnalysis`.
     GlobalReachabilityCallExpansion callExpansion = GlobalReachabilityCallExpansion::Direct;
@@ -228,7 +226,7 @@ struct GlobalReachabilityAnalysis
 
 /// @brief GlobalAnalysisManager wrapper using hierarchy-aware call expansion.
 ///
-/// This keeps the default direct analysis stable while giving P3 consumers an
+/// This keeps the default direct analysis stable while giving consumers an
 /// explicit analysis type for virtual/interface-aware liveness.
 struct ResolvedGlobalReachabilityAnalysis
 {
