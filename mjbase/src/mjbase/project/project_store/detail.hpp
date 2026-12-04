@@ -36,6 +36,16 @@ std::string utf8SafeSystemText(const std::string& raw);
 ProjectStoreError makeSectionError(ProjectStoreErrorKind kind, const Utf8StringRef& section,
                                    const std::string& message);
 
+/// 清单条目定位前缀："sections[2]: "。DOM 无行号；清单由工具写出、JSON 语法
+/// 错误本身已带行号，schema 定位到条目序号即可。
+std::string atEntry(ca::usize index);
+
+/// content_hash 形状判定："sha256:" + 64 位十六进制。
+bool isValidContentHash(const std::string& hash);
+
+/// content_hash 形状不符时的 Schema 错误。
+ProjectStoreError badContentHashError(const std::string& context, const std::string& hash);
+
 /// @brief UTF-8 路径转 std::filesystem::path。
 std::filesystem::path nativePath(const std::string& path);
 

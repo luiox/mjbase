@@ -57,6 +57,37 @@ ProjectStoreError makeSectionError(ProjectStoreErrorKind kind, const Utf8StringR
     return error;
 }
 
+std::string atEntry(ca::usize index)
+{
+    return std::string("sections[") + std::to_string(index) + std::string("]: ");
+}
+
+namespace {
+
+/// 十六进制数字，大小写都算。
+bool isHexDigit(char c)
+{
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+}   // namespace
+
+bool isValidContentHash(const std::string& hash)
+{
+    if (hash.size() != 7 + 64) return false;
+    if (hash.compare(0, 7, "sha256:") != 0) return false;
+    for (std::size_t i = 7; i < hash.size(); ++i) {
+        if (!isHexDigit(hash[i])) return false;
+    }
+    return true;
+}
+
+ProjectStoreError badContentHashError(const std::string& context, const std::string& hash)
+{
+    return makeError(ProjectStoreErrorKind::Schema,
+                     context + "content_hash must be \"sha256:\" + 64 hex (got \"" + hash + "\")");
+}
+
 std::filesystem::path nativePath(const std::string& path)
 {
     return std::filesystem::u8path(path);
