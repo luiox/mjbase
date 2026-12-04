@@ -12,23 +12,12 @@
 #include "libca/str/utf8_string.hpp"
 
 #include "mjbase/project/project_store.hpp"
+#include "mjbase/utf8_text.hpp"
 
 namespace mjbase::project::store_detail {
 
 using ca::str::Utf8String;
 using ca::str::Utf8StringRef;
-
-/// @brief C 字面量转 Utf8StringRef 视图。
-Utf8StringRef refOf(const char* text);
-
-/// @brief Utf8StringRef 转 std::string（路径拼接与错误文案用）。
-std::string toStd(const Utf8StringRef& value);
-
-/// @brief 深拷成独立持有的 Utf8String。
-Utf8String copyOf(const Utf8StringRef& value);
-
-/// @brief 字节串拷成 Utf8String（内容须为合法 UTF-8）。
-Utf8String copyOf(const std::string& value);
 
 /// @brief 不归属任何 section 的错误。
 constexpr auto makeError = &ProjectStoreDiag::make;

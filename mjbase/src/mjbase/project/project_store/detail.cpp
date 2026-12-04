@@ -25,27 +25,6 @@
 
 namespace mjbase::project::store_detail {
 
-Utf8StringRef refOf(const char* text)
-{
-    return Utf8StringRef::from_cstr(text);
-}
-
-std::string toStd(const Utf8StringRef& value)
-{
-    return value.to_std_string();
-}
-
-Utf8String copyOf(const Utf8StringRef& value)
-{
-    return Utf8String::from_data(reinterpret_cast<const ca::u8*>(value.data()),
-                                 value.byte_length());
-}
-
-Utf8String copyOf(const std::string& value)
-{
-    return Utf8String::from_data(reinterpret_cast<const ca::u8*>(value.data()), value.size());
-}
-
 std::string utf8SafeSystemText(const std::string& raw)
 {
     bool asciiOnly = true;
