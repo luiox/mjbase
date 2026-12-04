@@ -15,6 +15,7 @@
 #include "mjbase/asm/analyzer/reflection_interpreter.hpp"
 #include "mjbase/util/annotation_depth.hpp"
 #include "mjbase/util/cp_utf8.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::asm_remapper {
 namespace {
@@ -49,8 +50,6 @@ using jbc::ir::CodeUnit;
 using jbc::ir::Insn;
 using jbc::ir::InsnId;
 using Op = jbc::core::Op;
-
-constexpr ca::u16 kAccStatic = 0x0008;
 
 // ── cp 字符串边界 ───────────────────────────────────────────────────────────
 //
@@ -1605,7 +1604,7 @@ Result<bool, RemapError> applyMemberRemapPlan(jbc::ir::ClassSession&      sessio
         }
         auto bodyResult =
             remapMethodBody(ctx, methodIdx, oldOwner, oldName, oldDesc,
-                            (method.access & kAccStatic) != 0, policy, aliases);
+                            (method.access & util::kAccStatic) != 0, policy, aliases);
         if (bodyResult.is_err()) return bodyResult;
         changed |= bodyResult.unwrap();
     }

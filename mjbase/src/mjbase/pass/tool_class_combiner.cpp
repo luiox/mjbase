@@ -26,16 +26,11 @@
 #include "mjbase/spi/strict_type_resolver.hpp"
 
 #include "mjbase/util/cp_utf8.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 
 namespace {
-
-constexpr ca::u16 kAccPublic     = 0x0001;
-constexpr ca::u16 kAccStatic     = 0x0008;
-constexpr ca::u16 kAccSuper      = 0x0020;
-constexpr ca::u16 kAccInterface  = 0x0200;
-constexpr ca::u16 kAccAnnotation = 0x2000;
 
 /// 分桶容量：宿主方法数合计上限。
 constexpr ca::usize kMaxHostMethodTotal = 100;
@@ -129,13 +124,13 @@ bool isSimpleToolMethodBody(jbc::ir::ClassSession& session, ca::usize methodIdx)
 bool isToolClassCandidate(jbc::ir::ClassSession& session)
 {
     const jbc::ir::ClassUnit& unit = session.unit();
-    if ((unit.access & kAccInterface) != 0) return false;
-    if ((unit.access & kAccAnnotation) != 0) return false;
+    if ((unit.access & util::kAccInterface) != 0) return false;
+    if ((unit.access & util::kAccAnnotation) != 0) return false;
     if (unit.symbols().str(unit.superClass) != "java/lang/Object") return false;
     if (unit.symbols().str(unit.thisClass).find('$') != std::string_view::npos) return false;
 
     for (const jbc::ir::FieldUnit& fu : unit.fields) {
-        if ((fu.access & kAccStatic) == 0) return false;
+        if ((fu.access & util::kAccStatic) == 0) return false;
     }
     bool hasMovableMember = !unit.fields.empty();
     for (ca::usize i = 0; i < unit.methods.size(); ++i) {
@@ -146,7 +141,7 @@ bool isToolClassCandidate(jbc::ir::ClassSession& session)
             if (!isEmptyOrSafeToolClinit(session, i)) return false;
             continue;
         }
-        if ((mu.access & kAccStatic) == 0) return false;
+        if ((mu.access & util::kAccStatic) == 0) return false;
         if (!isSimpleToolMethodBody(session, i)) return false;
         hasMovableMember = true;
     }
@@ -256,7 +251,7 @@ MergedHost createMergedHost(ca::usize index)
 
     jbc::ir::NewClassSeed seed;
     seed.version   = (52u << 16);   // V1_8
-    seed.access    = kAccPublic | kAccSuper;
+    seed.access    = util::kAccPublic | util::kAccSuper;
     seed.thisName  = host.name;
     seed.superName = "java/lang/Object";
     auto built     = jbc::ir::makeSession(seed);
@@ -268,7 +263,7 @@ MergedHost createMergedHost(ca::usize index)
     jbc::ir::MethodSeed init;
     init.name      = "<init>";
     init.desc      = "()V";
-    init.access    = kAccPublic;
+    init.access    = util::kAccPublic;
     init.withCode  = true;
     init.maxStack  = 1;
     init.maxLocals = 1;

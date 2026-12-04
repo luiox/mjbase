@@ -12,6 +12,7 @@
 
 #include "mjbase/asm/analyzer/null_domain.hpp"
 #include "mjbase/hierarchy/summary.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 
@@ -23,8 +24,6 @@ using jbc::ir::CodeUnit;
 using jbc::ir::Insn;
 using jbc::ir::InsnId;
 using jbc::ir::LabelId;
-
-constexpr ca::u16 kAccSynchronized = 0x0020;
 
 /// 条目视图：异常表条目的位置解析（start/end/handler 的 order 下标；
 /// end 悬空 = 方法末尾语义，取 order.size()；start/handler 悬空 = 非法）。
@@ -242,7 +241,7 @@ bool isIdentityStaticWrapper(jbc::ir::ClassSession& session, std::string_view na
     }
     if (resolved == jbc::ir::kNoMethod) return false;
     const jbc::ir::MethodUnit& mu = unit.methods[resolved];
-    if ((mu.access & kAccSynchronized) != 0) return false;
+    if ((mu.access & util::kAccSynchronized) != 0) return false;
     auto promoted = jbc::ir::promoteMethod(session, resolved);
     if (promoted.is_err()) return false;
     const jbc::ir::CodeUnit& code = *promoted.unwrap();

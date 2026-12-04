@@ -12,12 +12,10 @@
 #include "jbc/ir/units.hpp"
 
 #include "mjbase/pass/method_rewrite_util.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 namespace {
-
-constexpr ca::u16 kAccPrivate = 0x0002;
-constexpr ca::u16 kAccStatic  = 0x0008;
 
 /// 元素描述符 → newarray atype 码（JVMS table 6.5）。
 ca::i32 atypeOf(std::string_view elemDesc)
@@ -239,10 +237,10 @@ mjbase::spi::PreservedAnalyses StaticArrayFieldScalarizer::run(jbc::ir::ClassSes
         fieldNames.insert(unit.symbols().str(f.name));
     }
     for (const jbc::ir::FieldUnit& f : unit.fields) {
-        if ((f.access & kAccPrivate) == 0) continue;
+        if ((f.access & util::kAccPrivate) == 0) continue;
         FieldPlan plan;
         plan.id        = f.id;
-        plan.isStatic  = (f.access & kAccStatic) != 0;
+        plan.isStatic  = (f.access & util::kAccStatic) != 0;
         plan.name      = unit.symbols().str(f.name);
         plan.arrayDesc = unit.symbols().str(f.desc);
         if (!arrayElemDesc(plan.arrayDesc, plan.elemDesc)) continue;
@@ -579,7 +577,7 @@ mjbase::spi::PreservedAnalyses StaticArrayFieldScalarizer::run(jbc::ir::ClassSes
             jbc::ir::FieldSeed seed;
             seed.name   = newName;
             seed.desc   = newDesc;
-            seed.access = kAccPrivate | (plan.isStatic ? kAccStatic : 0);
+            seed.access = util::kAccPrivate | (plan.isStatic ? util::kAccStatic : 0);
             if (session.addField(seed).is_err()) {
                 return mjbase::spi::PreservedAnalyses::all();
             }

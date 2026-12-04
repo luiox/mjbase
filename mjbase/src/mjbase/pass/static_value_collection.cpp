@@ -20,15 +20,12 @@
 #include "mjbase/model/resource_model.hpp"
 #include "mjbase/pass/constant_folder.hpp"
 #include "mjbase/pass/method_rewrite_util.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 namespace {
 
 using jbc::core::Op;
-
-constexpr ca::u16 kAccStatic   = 0x0008;
-constexpr ca::u16 kAccFinal    = 0x0010;
-constexpr ca::u16 kAccVolatile = 0x0040;
 
 /// 字段身份键：owner + name + desc 拼接（普查与视图写入共用；std::string
 /// 仅作键存储，接口面仍为 string_view）。
@@ -370,8 +367,8 @@ void collectClassFromClinit(const LoadedClass&                                  
         const ca::usize fieldIdx = unit.findField(ref.name, ref.desc);
         if (fieldIdx == jbc::ir::kNoField) continue;
         const jbc::ir::FieldUnit& field = unit.fields[fieldIdx];
-        if ((field.access & kAccStatic) == 0) continue;
-        if ((field.access & kAccVolatile) != 0) continue;
+        if ((field.access & util::kAccStatic) == 0) continue;
+        if ((field.access & util::kAccVolatile) != 0) continue;
         // 单写者：全域恰一写点且在 owner clinit（多次写冲突桶 + 非 clinit 写桶）。
         const auto cit = census.find(keyOf(ref.owner, ref.name, ref.desc));
         if (cit == census.end()) continue;
@@ -393,9 +390,9 @@ void collectClassFromAttributes(const LoadedClass&                              
     for (const jbc::ir::FieldUnit& f : unit.fields) {
         const std::string_view name = unit.symbols().str(f.name);
         const std::string_view desc = unit.symbols().str(f.desc);
-        if ((f.access & kAccStatic) == 0) continue;
-        if ((f.access & kAccFinal) == 0) continue;   // JVM 只对 static final 生效该属性
-        if ((f.access & kAccVolatile) != 0) continue;
+        if ((f.access & util::kAccStatic) == 0) continue;
+        if ((f.access & util::kAccFinal) == 0) continue;   // JVM 只对 static final 生效该属性
+        if ((f.access & util::kAccVolatile) != 0) continue;
         StaticValue::Kind kind = StaticValue::Kind::Int;
         if (!staticValueFamilyKind(desc, kind)) continue;
         const auto cit = census.find(keyOf(lc.name, name, desc));
@@ -483,8 +480,8 @@ mjbase::spi::PreservedAnalyses StaticValueCollection::run(
         {
             jbc::ir::ClassUnit& unit = lc.session->unit();
             for (const jbc::ir::FieldUnit& f : unit.fields) {
-                if ((f.access & kAccStatic) == 0 || (f.access & kAccFinal) == 0 ||
-                    (f.access & kAccVolatile) != 0) {
+                if ((f.access & util::kAccStatic) == 0 || (f.access & util::kAccFinal) == 0 ||
+                    (f.access & util::kAccVolatile) != 0) {
                     continue;
                 }
                 StaticValue::Kind ignored = StaticValue::Kind::Int;

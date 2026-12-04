@@ -3,6 +3,7 @@
 #include "method_hierarchy.hpp"
 
 #include <utility>
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::hierarchy {
 
@@ -109,8 +110,8 @@ const MethodHierarchy::Decl* MethodHierarchy::findDecl(ClassKey cls, ca::u32 nam
 
 bool MethodHierarchy::isVirtualDecl(const Decl& d) const
 {
-    if (d.access & kAccPrivate) return false;
-    if (d.access & kAccStatic) return false;
+    if (d.access & util::kAccPrivate) return false;
+    if (d.access & util::kAccStatic) return false;
     const std::string_view n = pool_->str(d.key.name);
     return !(n.size() > 0 && n.front() == '<');
 }
@@ -178,7 +179,7 @@ DispatchResult MethodHierarchy::virtualDispatch(ClassKey receiver, MemberKey sig
         const Decl* d = findDecl(c, sig.name, sig.desc);
         if (d == nullptr) continue;
         if (!isVirtualDecl(*d)) continue;   // static/private/'<' 不参与，继续上行
-        if (d->access & kAccAbstract) {
+        if (d->access & util::kAccAbstract) {
             r.status = DispatchResult::Status::Abstract;
         } else {
             r.status = DispatchResult::Status::Resolved;
@@ -194,7 +195,7 @@ DispatchResult MethodHierarchy::virtualDispatch(ClassKey receiver, MemberKey sig
         const Decl* d = findDecl(i, sig.name, sig.desc);
         if (d == nullptr) continue;
         if (!isVirtualDecl(*d)) continue;
-        if (d->access & kAccAbstract) {
+        if (d->access & util::kAccAbstract) {
             if (firstAbstract == MemberKey{}) firstAbstract = d->key;
             continue;
         }

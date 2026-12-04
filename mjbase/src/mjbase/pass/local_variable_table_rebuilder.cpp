@@ -22,6 +22,7 @@
 #include "mjbase/pass/local_op.hpp"
 #include "mjbase/spi/common_super_resolver.hpp"
 #include "mjbase/spi/strict_type_resolver.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 
@@ -38,7 +39,6 @@ using jbc::core::LocalVariableTableAttr;
 constexpr std::string_view kCode                   = "Code";
 constexpr std::string_view kLocalVariableTable     = "LocalVariableTable";
 constexpr std::string_view kLocalVariableTypeTable = "LocalVariableTypeTable";
-constexpr ca::u16          kAccStatic              = 0x0008;
 constexpr ca::usize        kNoSegment              = static_cast<ca::usize>(-1);
 constexpr std::string_view kObjectDesc             = "Ljava/lang/Object;";
 
@@ -371,7 +371,7 @@ bool rebuildMethodCode(jbc::ir::ClassSession& session, const jbc::ir::MethodUnit
 
     // 帧计算：Strict 优先（精确引用类型），失败降级 BestEffort（仅形状）。
     ja::MethodSig sig;
-    sig.isStatic  = (method.access & kAccStatic) != 0;
+    sig.isStatic  = (method.access & util::kAccStatic) != 0;
     sig.desc      = session.unit().symbols().str(method.desc);
     sig.name      = session.unit().symbols().str(method.name);
     sig.thisClass = session.unit().symbols().str(session.unit().thisClass);

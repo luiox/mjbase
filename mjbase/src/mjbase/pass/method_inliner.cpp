@@ -29,6 +29,7 @@
 #include "mjbase/spi/common_super_resolver.hpp"
 #include "mjbase/spi/frame_rewire.hpp"
 #include "mjbase/spi/strict_type_resolver.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 
@@ -37,16 +38,6 @@ namespace {
 using jbc::core::Op;
 using MemberKind = jbc::ir::ClassSession::MemberSem::Kind;
 using ConstKind  = jbc::ir::ClassSession::ConstSem::Kind;
-
-constexpr ca::u16 kAccPublic       = 0x0001;
-constexpr ca::u16 kAccPrivate      = 0x0002;
-constexpr ca::u16 kAccProtected    = 0x0004;
-constexpr ca::u16 kAccStatic       = 0x0008;
-constexpr ca::u16 kAccFinal        = 0x0010;
-constexpr ca::u16 kAccNative       = 0x0100;
-constexpr ca::u16 kAccAbstract     = 0x0400;
-constexpr ca::u16 kAccInterface    = 0x0200;
-constexpr ca::u16 kAccSynchronized = 0x0020;
 
 constexpr ca::u32 kMaxLocalsLimit = 0xFFFFu;
 
@@ -320,11 +311,11 @@ std::optional<CalleeBody> captureCalleeBody(jbc::ir::ClassSession& session, ca::
     }
 
     CalleeBody body;
-    body.isStatic        = (mu.access & kAccStatic) != 0;
-    body.isPrivate       = (mu.access & kAccPrivate) != 0;
-    body.protectedMethod = (mu.access & kAccProtected) != 0;
-    body.publicMethod    = (mu.access & kAccPublic) != 0;
-    body.methodFinal     = (mu.access & kAccFinal) != 0;
+    body.isStatic        = (mu.access & util::kAccStatic) != 0;
+    body.isPrivate       = (mu.access & util::kAccPrivate) != 0;
+    body.protectedMethod = (mu.access & util::kAccProtected) != 0;
+    body.publicMethod    = (mu.access & util::kAccPublic) != 0;
+    body.methodFinal     = (mu.access & util::kAccFinal) != 0;
 
     ca::u32 slotCursor = body.isStatic ? 0u : 1u;
     if (!body.isStatic) body.paramLayout.emplace_back('L', 0u);   // receiver
@@ -549,9 +540,9 @@ std::vector<LoadedClass> buildCandidates(
         jbc::ir::ClassSession&    session = *entry.session;
         const jbc::ir::ClassUnit& unit    = session.unit();
         const std::string_view    self    = session.backing().thisName();
-        const bool ownerPublic    = (unit.access & kAccPublic) != 0;
-        const bool ownerInterface = (unit.access & kAccInterface) != 0;
-        const bool ownerFinal     = (unit.access & kAccFinal) != 0;
+        const bool ownerPublic    = (unit.access & util::kAccPublic) != 0;
+        const bool ownerInterface = (unit.access & util::kAccInterface) != 0;
+        const bool ownerFinal     = (unit.access & util::kAccFinal) != 0;
         bool       hasClinit      = false;
         for (const jbc::ir::MethodUnit& mu : unit.methods) {
             if (unit.symbols().str(mu.name) == "<clinit>") hasClinit = true;
@@ -563,15 +554,17 @@ std::vector<LoadedClass> buildCandidates(
             const std::string_view     desc = unit.symbols().str(mu.desc);
 
             if (!name.empty() && name.front() == '<') continue;
-            if ((mu.access & (kAccAbstract | kAccNative | kAccSynchronized)) != 0) continue;
-            const bool isStatic  = (mu.access & kAccStatic) != 0;
-            const bool isPrivate = (mu.access & kAccPrivate) != 0;
+            const bool uninlineable =
+                (mu.access & (util::kAccAbstract | util::kAccNative | util::kAccSynchronized)) != 0;
+            if (uninlineable) continue;
+            const bool isStatic  = (mu.access & util::kAccStatic) != 0;
+            const bool isPrivate = (mu.access & util::kAccPrivate) != 0;
             // virtual 面 = final 方法 / final 类的虚方法（唯一实现可证）；
             // 接口面只收 private（javac 对 private 接口方法发
             // invokeinterface/invokestatic 直调，分派不参与）。
             const bool virtualDevirt =
                 !isStatic && !isPrivate &&
-                ((mu.access & kAccFinal) != 0 || ownerFinal);
+                ((mu.access & util::kAccFinal) != 0 || ownerFinal);
             if (!(isStatic || isPrivate || virtualDevirt)) continue;
             if (ownerInterface && !isPrivate) continue;
             if (!jbc::ir::hasCode(session, i)) continue;
@@ -594,7 +587,7 @@ std::vector<LoadedClass> buildCandidates(
                 jbc::ir::CodeUnit* chk = promotedChk.unwrap().get();
                 if (chk == nullptr) continue;
                 jbc::analysis::MethodSig sig;
-                sig.isStatic   = (mu.access & kAccStatic) != 0;
+                sig.isStatic   = (mu.access & util::kAccStatic) != 0;
                 sig.name       = name;
                 sig.desc       = desc;
                 sig.thisClass  = self;
@@ -741,7 +734,7 @@ DevirtResolution resolveDevirtualization(const InlinerFacts& facts,
     if (startSummary == nullptr) return out;
 
     std::vector<mjbase::ClassKey> order;
-    const bool ownerIsInterface = (startSummary->access & kAccInterface) != 0;
+    const bool ownerIsInterface = (startSummary->access & util::kAccInterface) != 0;
     if (ownerIsInterface) {
         order.push_back(startKey);
         const auto closure = h.interfaceClosure(startKey);
@@ -789,16 +782,16 @@ DevirtResolution resolveDevirtualization(const InlinerFacts& facts,
     }
     if (decl == nullptr) return out;
     if (decl->isStatic) return out;                     // static 命中 = ICCE 形态
-    if ((decl->access & kAccAbstract) != 0) return out; // abstract 无体可内联
+    if ((decl->access & util::kAccAbstract) != 0) return out; // abstract 无体可内联
     const std::string_view declName = pool.str(decl->name);
     if (!declName.empty() && declName.front() == '<') return out;
 
     out.owner.assign(h.nameOf(firstDeclarer));
-    if ((decl->access & kAccPrivate) != 0) {
+    if ((decl->access & util::kAccPrivate) != 0) {
         out.kind = DevirtResolution::Kind::PrivateDecl;
-    } else if ((decl->access & kAccFinal) != 0) {
+    } else if ((decl->access & util::kAccFinal) != 0) {
         out.kind = DevirtResolution::Kind::FinalMethod;
-    } else if ((declarerSummary->access & kAccFinal) != 0) {
+    } else if ((declarerSummary->access & util::kAccFinal) != 0) {
         out.kind = DevirtResolution::Kind::FinalClass;
     }
     if (out.kind == DevirtResolution::Kind::None) out.owner.clear();

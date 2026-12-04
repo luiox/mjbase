@@ -17,6 +17,7 @@
 #include "mjbase/model/resource_model.hpp"
 #include "mjbase/spi/class_resource_pending_commit.hpp"
 #include "mjbase/spi/preserved_analyses.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 
@@ -24,11 +25,6 @@ namespace {
 
 using jbc::ir::ClassSession;
 using jbc::ir::CodeUnitRef;
-
-// JVM 访问标志位（libjbc 未提供旗标常量，JVMS 2 / 4.1/4.5/4.6 表）。
-constexpr ca::u16 kAccPublic  = 0x0001;
-constexpr ca::u16 kAccPrivate = 0x0002;
-constexpr ca::u16 kAccStatic  = 0x0008;
 
 /// 普查记账：条目存在 = 该成员被引用过；usedOuter = 存在异类引用源。
 struct StaticMemberUse
@@ -138,9 +134,9 @@ bool tightenClass(ca::str::Utf8StringArena&                                    a
                                                            unit.symbols().str(mu.name),
                                                            unit.symbols().str(mu.desc)));
         if (it == uses.end() || it->second.usedOuter) continue;
-        if ((mu.access & kAccStatic) != 0 && (mu.access & kAccPublic) != 0) {
+        if ((mu.access & util::kAccStatic) != 0 && (mu.access & util::kAccPublic) != 0) {
             const ca::u16 tightened =
-                static_cast<ca::u16>((mu.access & ~kAccPublic) | kAccPrivate);
+                static_cast<ca::u16>((mu.access & ~util::kAccPublic) | util::kAccPrivate);
             mu.access                              = tightened;
             cf.methods[mu.backingIndex].access     = tightened;
             modified                               = true;
@@ -152,9 +148,9 @@ bool tightenClass(ca::str::Utf8StringArena&                                    a
                                                           unit.symbols().str(fu.name),
                                                           unit.symbols().str(fu.desc)));
         if (it == uses.end() || it->second.usedOuter) continue;
-        if ((fu.access & kAccStatic) != 0 && (fu.access & kAccPublic) != 0) {
+        if ((fu.access & util::kAccStatic) != 0 && (fu.access & util::kAccPublic) != 0) {
             const ca::u16 tightened =
-                static_cast<ca::u16>((fu.access & ~kAccPublic) | kAccPrivate);
+                static_cast<ca::u16>((fu.access & ~util::kAccPublic) | util::kAccPrivate);
             fu.access                          = tightened;
             cf.fields[i].access                = tightened;
             modified                           = true;
