@@ -1,5 +1,5 @@
 /// @file        reference_index_test.cpp
-/// @brief       ReferenceIndex 全量用例（20 用例逐字等强）。
+/// @brief       ReferenceIndex 全量用例（20 组）。
 ///
 /// 夹具为手拼 classfile 字节（class_bytes_builder.hpp）；
 /// 经 CallGraph::buildFromIndex 的图级二次断言按同一过滤规则改在索引事实上
@@ -106,8 +106,8 @@ void addClassBytes(ResourceContainer& container, std::string_view name, const By
 
 /// CallGraph::buildFromIndex 的成边规则（Direct/MethodHandle/Lambda/
 /// ReflectionExecution(非空 desc) 成边，Reflection 查找不成边）在索引事实上
-/// 的复现。CallGraph 自建会话、不消费索引，图级断言按同一过滤规则改写，
-/// 断言强度不变。
+/// 的复现。CallGraph 自建会话、不消费索引，图级断言按同一过滤规则在索引
+/// 事实上复现。
 bool indexHasMethodEdge(const ReferenceIndex& index, std::string_view sourceOwner,
                         std::string_view sourceName, std::string_view sourceDesc,
                         std::string_view targetOwner, std::string_view targetName,
@@ -590,7 +590,7 @@ Bytes buildReflectionConstructorReferenceWithLocalClassArray()
     return b.assemble(ms);
 }
 
-/// JSR/RET fail-open 夹具（#975 评审跟进卡）：两个方法同款「常量
+/// JSR/RET fail-open 夹具：两个方法同款「常量
 /// getDeclaredMethod → Method.invoke」反射执行模式，jsrReflect 额外含
 /// JSR/RET 子例程。新引擎对 JSR 保守化（快照拒绝、fail-open），
 /// 预期：直接/lookup 事实保留、数据流证明的 ReflectionExecution 不产出。
@@ -977,10 +977,9 @@ TEST(MjReferenceTest, indexesReflectionStringsMethodHandlesAndLambdaTargets)
 
 // ── 9b. 畸形 MethodHandle kind：读侧域闸边界 ────────────────────
 
-// B8 8.4 收编 libjbc cp_resolve（PR #14）的口径背景：reference_index 侧
-// resolveHandleCp 换 libjbc 严格版后，reference_kind ∉1..9 的句柄不再落
-// 任何事实。该收紧在本侧公开读路径上不可达观察——libjbc readClass 的
-// ConstantPool::validateReferences 对畸形 kind 整类拒读（JVMS 4.4.8 类
+// reference_index 侧 resolveHandleCp 用 libjbc 严格版，reference_kind ∉1..9
+// 的句柄不落任何事实。该收紧在本侧公开读路径上不可达观察——libjbc readClass
+// 的 ConstantPool::validateReferences 对畸形 kind 整类拒读（JVMS 4.4.8 类
 // 解析即拒），scanClassResources 随之跳过。此用例钉死这层边界：畸形类
 // 整体不进索引（而不是部分事实落表）。
 TEST(MjReferenceTest, malformedHandleKindClassIsRejectedAtReadGate)
@@ -1030,7 +1029,7 @@ TEST(MjReferenceTest, indexesConstantReflectionMemberLookups)
     EXPECT_TRUE(sawFieldLookup);
     EXPECT_TRUE(index.fieldReferencesTo("com/example/ReflectTarget", "secret", "").empty());
 
-    // 此处断言 CallGraph 节点存在 + 查找事实不成边；等强改写。
+    // 此处断言 CallGraph 节点存在 + 查找事实不成边。
     EXPECT_NE(index.declaredMethod("com/example/ReflectTarget", "reflectTarget", "()V"),
               nullptr);
     EXPECT_FALSE(indexHasMethodEdge(index, "ReflectUser", "use", "()V",
@@ -1325,7 +1324,7 @@ TEST(MjReferenceTest, resolvesOverloadedReflectionConstructorFromLocalClassArray
     EXPECT_TRUE(index.methodReferencesTo("com/example/ReflectTarget", "<init>", "").empty());
 }
 
-// ── 20. JSR/RET fail-open（#975）───────────────────────────────
+// ── 20. JSR/RET fail-open ──────────────────────────────────────
 //
 // 含 JSR/RET 的方法走 ReferenceIndex 全流程——不崩、fail-open 跳过：直接引用
 // 与常量 lookup 事实保留，数据流证明的 ReflectionExecution 不产出；相邻无

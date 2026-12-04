@@ -1,7 +1,7 @@
 /// @file        reference_index_changeset_test.cpp
-/// @brief       E2 ChangeSet 局部重建等价性测试（libjbc design.md §35.4 硬验收）。
+/// @brief       ChangeSet 局部重建等价性测试。
 ///
-/// 清单行点名的缺失证明：同一批变换后，「按 ChangeSet 局部重建的
+/// 证明目标：同一批变换后，「按 ChangeSet 局部重建的
 /// ReferenceIndex」与「变换后容器全量重扫的 ReferenceIndex」六张主表逐项
 /// 一致。三层钉死：
 ///   - 成员级混合批次（体改写/改名/增删成员，方法粒度精确补丁 + 字段粒度
