@@ -2,11 +2,9 @@
 /// @brief       统一 renamer 引擎管线单测：
 ///              合法性矩阵、冲突消解矩阵、记录与导出、run 两态、继承别名。
 ///
-/// mjbase 底座差异（语义不变）：
 /// - 夹具类经 jasm 组装；
-/// - run 结果 ca::Status → ok+error 值对；
-/// - 应用面已接线（asm/remapper 域）：planOnly=false 的落盘断言以读回
-///   断言落位（fail-loud 占位期的容器零写入断言随接线废止）。
+/// - run 结果为 ok+error 值对；
+/// - planOnly=false 的落盘断言以读回断言落位（应用面在 asm/remapper 域）。
 #include <gtest/gtest.h>
 
 #include <string>
@@ -573,12 +571,12 @@ TEST(MjRenamerConflictTest, suffixWallRejectsWholeClosureGroupAndOldSlotsStayOcc
 
 TEST(MjRenamerConflictTest, methodSlotCollisionCheckedInMappedDescSpace)
 {
-    // 复现：类 A 声明 m:(LA;)V 与 n:(LB;)V（B 为容器外类型，
-    // A→B 改名不被 6a 后缀拦截），m 改名到 n。修复前 6c 在旧 desc 空间查
-    // ("n","(LA;)V")——与既有 ("n","(LB;)V") 不撞放行；应用后类映射 A→B 把 m 的
-    // desc 预映像为 (LB;)V，最终类文件出现两个 n:(LB;)V（非法 class file）。
-    // 修复后 6c 查撞在 mapped-desc 空间进行（与成员规则 newDesc 预映像同机制），
-    // 命中既有 n 槽 → m 走 `_N` 后缀消解落 n_1。
+    // 场景：类 A 声明 m:(LA;)V 与 n:(LB;)V（B 为容器外类型，
+    // A→B 改名不被 6a 后缀拦截），m 改名到 n。6c 在旧 desc 空间查
+    // ("n","(LA;)V")——与既有 ("n","(LB;)V") 不撞；应用后类映射 A→B 把 m 的
+    // desc 预映像为 (LB;)V，若放行则最终类文件出现两个 n:(LB;)V（非法 class
+    // file）。故 6c 查撞在 mapped-desc 空间进行（与成员规则 newDesc 预映像同
+    // 机制），命中既有 n 槽 → m 走 `_N` 后缀消解落 n_1。
     std::string members;
     members += fixture::voidMethod("public", "<init>", "()V");
     members += fixture::voidMethod("public", "m", "(LA;)V");
@@ -824,7 +822,7 @@ TEST(MjRenamerRecordTest, tinyV2RoundtripIsByteIdentical)
     const auto firstText = std::move(exported).unwrap();
     EXPECT_FALSE(firstText.is_empty());
 
-    // 读回 → 再导出 → 字节恒等（#1032 Q5 字面口径：导出即稳定规范形）。
+    // 读回 → 再导出 → 字节恒等（导出即稳定规范形）。
     auto reparsed = registry.parse(ca::str::Utf8StringRef::from_cstr("Tiny-V2"), firstText.ref());
     ASSERT_TRUE(reparsed.is_ok());
     auto formatted = registry.format(ca::str::Utf8StringRef::from_cstr("Tiny-V2"),
@@ -835,9 +833,8 @@ TEST(MjRenamerRecordTest, tinyV2RoundtripIsByteIdentical)
 
 TEST(MjRenamerRecordTest, staticExportMappingReusesSameChannelForExternalBases)
 {
-    // P1 消费方通道：任意外部 IntermediateMapping 底座（如 deobf 侧
-    // NameRestoreRecord）经静态 exportMapping 导出，与实例方法逐字节一致
-    // （P1）。
+    // 消费方通道：任意外部 IntermediateMapping 底座（如 deobf 侧
+    // NameRestoreRecord）经静态 exportMapping 导出，与实例方法逐字节一致。
     Fixture        fixture;
     RenamerEngine  engine;
     RenamerOptions options;
@@ -1013,7 +1010,7 @@ TEST(MjRenamerRunTest, planRecordsFieldRenameForCallSiteSync)
 
 TEST(MjRenamerRunTest, planPreImagesMemberRuleOwnerAndDescWhenOwnerClassRenamed)
 {
-    // P1 实证回归 plan 面移植：成员改名与 owner 类改名同
+    // plan 面：成员改名与 owner 类改名同
     // plan 时，成员规则的 newOwner/newDesc 必须按类映射预映像——否则 remapper 的
     // 调用点同步路径会把 owner/描述符写回旧值。desc 分支用含被改名类的类型
     // （`LA;` → `Lmoved/A;`）锁定 mapFieldDescriptor/mapMethodDescriptor 预映像。
@@ -1076,7 +1073,7 @@ TEST(MjRenamerRunTest, contextExposesReadOnlyHierarchyQueries)
     ASSERT_TRUE(component.is_ok());
     const auto members = std::move(component).unwrap();
     ASSERT_EQ(members.size(), 2U);   // A + B 闭包组件
-    // 成员序随闭包集迭代序（MSVC STL 与 libstdc++ 不同——CI Linux 首曝），
+    // 成员序随闭包集迭代序（MSVC STL 与 libstdc++ 不同），
     // 断言序无关：两成员 name 同值、owner 各为 A 与 B。
     bool sawOwnerA = false, sawOwnerB = false;
     for (const auto& m : members) {
@@ -1128,7 +1125,7 @@ TEST(MjRenamerAliasTest, fieldAliasRulesCoverInheritingSubclassesPlanOnly)
     const auto* aliasD = result.plan.findField("D", "oldField", "I");
     ASSERT_NE(aliasD, nullptr);
     EXPECT_EQ(aliasD->newName, "newField");
-    // 记录/SRG 底座只含声明处一条（别名不入导出，与旧核心口径一致）。
+    // 记录/SRG 底座只含声明处一条（别名不入导出）。
     EXPECT_TRUE(result.record.mapping()
                     .getMappedFieldName(ca::str::Utf8StringRef::from_cstr("B"),
                                         ca::str::Utf8StringRef::from_cstr("oldField"),
@@ -1272,9 +1269,9 @@ void addDualComponentWorld(model::ResourceContainer& container, bool withCaller)
 
 TEST(MjRenamerAliasTest, methodAliasAmbiguityDropsWholeRuleWhenInheritorsDisagree)
 {
-    // N5：同 (owner=C, oldName, desc) 键被两个
+    // 同 (owner=C, oldName, desc) 键被两个
     // override 组件组分配到不同新名（A 组 → brandA，I 组 → brandI）时，C 的
-    // 继承别名无法二选一——整条放弃（保守口径，与旧核心一致），不得产出
+    // 继承别名无法二选一——整条放弃（保守口径），不得产出
     // 半边别名把另一组件的调用点错改。
     model::ResourceContainer container;
     addDualComponentWorld(container, /*withCaller=*/false);
@@ -1308,10 +1305,10 @@ TEST(MjRenamerAliasTest, methodAliasAmbiguityDropsWholeRuleWhenInheritorsDisagre
 
 TEST(MjRenamerAliasTest, methodAliasAmbiguityAppliesWithoutAliasRuleAndKeepsStaleCallsite)
 {
-    // N5 对照（应用面接线后真语义）：歧义放弃后计划仍非空——planOnly=false 走
-    // 真应用（旧占位 fail-loud 语义随接线废止）。声明处两组件照常整组改名；
+    // 对照（应用面）：歧义放弃后计划仍非空——planOnly=false 走
+    // 真应用。声明处两组件照常整组改名；
     // 歧义键无规则 → C 无别名规则，Caller 继承点上的 INVOKEVIRTUAL C.oldMethod
-    // 保守不随动（歧义键无从改错，旧核心同口径）。
+    // 保守不随动（歧义键无从改错）。
     model::ResourceContainer container;
     addDualComponentWorld(container, /*withCaller=*/true);
 
@@ -1415,7 +1412,7 @@ TEST(MjRenamerRunTest, applyRewritesFieldReadInsnToNewName)
 
 TEST(MjRenamerRunTest, applySyncsMemberRuleOwnerAndDescWhenOwnerClassRenamed)
 {
-    // P1 实证回归应用面移植：成员改名与 owner 类改名同
+    // 应用面：成员改名与 owner 类改名同
     // plan 时，调用点同步必须落到预映像后的 owner/描述符（`LA;` →
     // `Lmoved/A;`），不残留旧名；类资源 URI 随 resources 门同步（deobf 消费
     // 口径；mjbase 双门下 resources 显式开启）。
@@ -1489,7 +1486,7 @@ TEST(MjRenamerRunTest, applySyncsMemberRuleOwnerAndDescWhenOwnerClassRenamed)
 
 TEST(MjRenamerAliasTest, methodAliasKeepsRuleWhenBothComponentsAgreeOnNewName)
 {
-    // N5 对照（非歧义）：两组件分配同一新名时键不冲突，C 的继承别名照常产生。
+    // 对照（非歧义）：两组件分配同一新名时键不冲突，C 的继承别名照常产生。
     model::ResourceContainer container;
     addDualComponentWorld(container, /*withCaller=*/false);
 
