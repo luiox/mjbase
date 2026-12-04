@@ -165,7 +165,7 @@ mjbase 模块地图
      - ``rename_engine.hpp``、``rename_plan.hpp``、``shadow_alias.hpp``、``name_provider.hpp``
      - 仓内仅测试；消费方在仓外
    * - project
-     - analysis_project（登记文件解析）+ project_store（bundle 存储引擎：布局、清单与事务、section 读写、恢复、单写者锁，实现按职责分在 project_store/ 目录）+ edit_ledger / edit_ledger_store（编辑台账行模型与存储）+ analysis_cache（xref/decompile 缓存 section 落盘），设计见 :ref:`schema-v2`\ 、:ref:`container-cache`\ ；契约值：schema/kind 串、sha256 形状、engine 自述串、锁语义
+     - analysis_project（登记文件：模型、严格解析、写出各一个实现文件）+ project_store（bundle 存储引擎：布局、清单与事务、section 读写、恢复、单写者锁，实现按职责分在 project_store/ 目录）+ edit_ledger / edit_ledger_store（编辑台账行模型与存储，行校验、容器摘要、压实各一个实现文件）+ analysis_cache（xref/decompile 缓存 section 落盘），设计见 :ref:`schema-v2`\ 、:ref:`container-cache`\ ；契约值：schema/kind 串、sha256 形状、engine 自述串、锁语义
      - ``analysis_project.hpp``、``project_store.hpp``、``edit_ledger.hpp``、``analysis_cache.hpp``、``reachability_closure.hpp``
      - renamer；存储引擎由工程会话与仓外消费方持有
    * - project/analysis_db
