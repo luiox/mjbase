@@ -101,11 +101,12 @@ target("mjbase")
     -- libca ca::opt 承担、OutputSink 移交 mjt。）
     add_files("src/mjbase/renamer/**.cpp")
     add_files("src/mjbase/jasm/**.cpp")
+    add_files("src/mjbase/decompile/**.cpp")
     -- cli 的 ArgParser 文案单源表（i18n_setup 静态注册，public include 供下游覆盖）。
     -- 导出捕获含 mjbase/ 前缀（src/(mjbase/**)）：安装根下保留 mjbase/ 子树，
     -- 消费方 #include "mjbase/keys.hpp" 等伞头/模块头统一解析（同 libjbytecode
     -- src/(jbytecode/*.hpp) 口径）。
-    add_headerfiles("src/(mjbase/**.hpp)|mjbase/ast/dex.hpp")
+    add_headerfiles("src/(mjbase/**.hpp)|mjbase/ast/dex.hpp|mjbase/decompile/jvm_*.hpp|mjbase/decompile/source_*.hpp")
     add_includedirs("src", {public = true})
     set_languages("cxx17")
 
@@ -126,6 +127,14 @@ target("mjbase_dex")
         add_cxflags("/utf-8", {tools = "cl"})
     end
 end
+
+target("mjbase-decompile")
+    set_kind("binary")
+    set_default(false)
+    add_deps("mjbase")
+    add_packages("libca")
+    add_files("tools/decompile/main.cpp")
+    mjbase_binary_link_closure("mjbase", "libjhasm", "libjbc", "libjstr")
 
 -- gtest 面随 with_tests 门控：默认配置不定义本 target、不拉 gtest。
 if has_config("with_tests") then
@@ -188,6 +197,7 @@ target("mjbase_unittest")
     -- 批 4：与上面 src 的 renamer/jasm/log 一一对应（workspace/cli 测试随模块退役）。
     add_files("test/unittest/renamer/*_test.cpp")
     add_files("test/unittest/jasm/*_test.cpp")
+    add_files("test/unittest/decompile/*_test.cpp")
     add_files("test/unittest/log/*_test.cpp")
     -- 第 5 批（孤儿测试救回）：keys/i18n/util 伞头与叶子件，
     -- 与 src 的 keys.hpp/i18n.hpp/util 一一对应（B3-A 波次测试面，副本删除前收容）。
