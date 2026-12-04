@@ -13,6 +13,7 @@
 #include "mjbase/asm/analyzer/alias_analysis.hpp"
 #include "mjbase/asm/remapper/resource_remapper.hpp"
 #include "mjbase/mapping/identifier_util.hpp"
+#include "mjbase/utf8_text.hpp"
 
 namespace mjbase::renamer {
 namespace {
@@ -22,23 +23,12 @@ using mjbase::ClassKey;
 // ── 管线内部字符串工作表示：std::string 键（对齐 workspace 管线惯例），
 //    模块边界（plan/record/proposal）一律驻留视图。 ──
 
-std::string toStd(std::string_view value)
-{
-    return std::string(value);
-}
-
 /// 借用视图 → 自有 Utf8String（原始字节保真，不校验 UTF-8）：错误/诊断负载
 /// 混有 classfile 常量池原文，非法字节不校验不抛（口径同 model/resource_model）。
 ca::str::Utf8String ownText(std::string_view value) noexcept
 {
     return ca::str::Utf8String::from_data_unchecked(reinterpret_cast<const ca::u8*>(value.data()),
                                                     value.size());
-}
-
-ca::str::Utf8StringRef utf8Ref(std::string_view value)
-{
-    return ca::str::Utf8StringRef::from_data(reinterpret_cast<const ca::u8*>(value.data()),
-                                             value.size());
 }
 
 bool isJavaKeyword(std::string_view name)

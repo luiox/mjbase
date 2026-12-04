@@ -16,21 +16,13 @@
 #include "libca/json/json_writer.hpp"
 #include "libca/str/utf8_string.hpp"
 
+#include "mjbase/utf8_text.hpp"
+
 namespace mjbase::mapping {
 namespace {
 
 using ca::str::Utf8String;
 using ca::str::Utf8StringRef;
-
-Utf8StringRef refOf(const char* text)
-{
-    return Utf8StringRef::from_cstr(text);
-}
-
-std::string toStd(const Utf8StringRef& value)
-{
-    return value.to_std_string();
-}
 
 ShadowAliasFileError makeError(ShadowAliasFileErrorKind kind, const std::string& message)
 {

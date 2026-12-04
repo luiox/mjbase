@@ -13,6 +13,7 @@
 
 #include "mjbase/mapping/identifier_util.hpp"
 #include "mjbase/model/resource_model.hpp"
+#include "mjbase/utf8_text.hpp"
 
 namespace mjbase::pass {
 namespace {
@@ -29,12 +30,6 @@ constexpr std::string_view kCanonicalValuesMethod = "$values";
 /// 直线段扫描的最大步数（astore/aload 中转窗口上限；javac 现代形状无中转，
 /// 步限只为旧编译器/混淆器形态兜底）。
 constexpr ca::usize kStraightLimit = 8;
-
-ca::str::Utf8StringRef utf8Ref(std::string_view value)
-{
-    return ca::str::Utf8StringRef::from_data(reinterpret_cast<const ca::u8*>(value.data()),
-                                             value.size());
-}
 
 /// 名字是否非法 Java 标识符（产出面口径：只有非法被混淆名才恢复）。
 bool isIllegalIdentifier(std::string_view name)

@@ -27,7 +27,7 @@ mjbase 模块地图
    * - utf8_text 根头
      - Utf8String 家族与 std::string 之间的桥接助手（refOf / toStd / copyOf / utf8Ref），只依赖 libca
      - ``utf8_text.hpp``
-     - project
+     - mapping、model、pass、renamer、project
    * - util 叶件
      - pair/span/triple/time_util/annotation_depth 等无依赖小件；json_slots：JSON 槽位读取的通用校验与诊断构造面，按诊断类型参数化，纯头文件
      - ``util/json_slots.hpp`` 及 ``util/``\ 下其余头文件

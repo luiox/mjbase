@@ -14,18 +14,13 @@
 #include "mjbase/mapping/identifier_util.hpp"
 #include "mjbase/model/resource_model.hpp"
 #include "mjbase/pass/kotlin_metadata_collection.hpp"
+#include "mjbase/utf8_text.hpp"
 
 namespace mjbase::pass {
 namespace {
 
 using mjbase::mapping::IdentifierUtil;
 using mjbase::mapping::IntermediateMapping;
-
-ca::str::Utf8StringRef utf8Ref(std::string_view value)
-{
-    return ca::str::Utf8StringRef::from_data(reinterpret_cast<const ca::u8*>(value.data()),
-                                             value.size());
-}
 
 /// CP String 条目内容；非 String 条目返回空（收集件同名 helper 的同口径
 /// 复制件——该面未跨件导出）。
