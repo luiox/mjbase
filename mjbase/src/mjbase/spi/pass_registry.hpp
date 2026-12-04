@@ -1,16 +1,14 @@
 /// @file        pass_registry.hpp
-/// @brief       命名流水线注册中心 + 内置流水线注册（pass-contract §9 装配层）。
+/// @brief       命名流水线注册中心 + 内置流水线注册。
 ///
 /// 名字 → 可查询配置（工厂），解决「常用
 /// pass 组合集中配置」的跨二进制复用。避开 Java SPIRegistry 的失败（
 /// registerDefaults 是 no-op、零调用）：注册通过显式 registerBuiltinPipelines()
 /// bootstrap，查询点在 workspace/CLI 入口。
 ///
-/// 与 mbase 的差异：内置流水线按 **mjbase 自有 pass 集** 组成（mbase 的
-/// FixPatternSimplifier/ConsStaticFieldReplacer 等属于 mbase IR 域，未在
-/// mjbase 落地，不虚构同名 pass）；同名 "default-optimize" 的组成以本注册表
-/// 为准，消费方经 availablePipelines/pipelineInfo 枚举；
-/// 对齐。mjt-mcp 是第二个管线消费方（§9 触发条件），本文件即其消费面。
+/// 内置流水线按 **mjbase 自有 pass 集** 组成，不虚构无实现的同名 pass；同名
+/// "default-optimize" 的组成以本注册表为准，消费方经 availablePipelines/
+/// pipelineInfo 枚举；mjt-mcp 是管线消费方之一，本文件即其消费面。
 ///
 /// @warning 非线程安全。注册和查询应在同一线程的初始化阶段完成。
 #pragma once
@@ -60,8 +58,8 @@ public:
 
     static PassRegistry& instance();
 
-    /// @brief 注册一个命名流水线。同名重复注册覆盖旧值（与 mbase 一致：
-    ///        流水线集合由本注册表单点定义，覆盖是受控的更新而非撞名事故）。
+    /// @brief 注册一个命名流水线。同名重复注册覆盖旧值：流水线集合由本注册表
+    ///        单点定义，覆盖是受控的更新而非撞名事故。
     /// @return *this 便于链式注册。
     PassRegistry& registerPipeline(std::string_view name, std::string_view description,
                                    PipelineFactory factory,
@@ -94,7 +92,7 @@ private:
 /// @brief 注册内置流水线（default-optimize 等）。程序/workspace 入口调用一次；
 ///        幂等（已注册 "default-optimize" 时直接返回 0）。
 ///
-/// mjbase 内置集（组成 = mjbase pass 域已落地的确定性件，详见各 phase 注册处）：
+/// mjbase 内置集（组成 = mjbase pass 域的确定性件，详见各 phase 注册处）：
 /// - default-optimize：确定性方法体清理链（Nop/冗余装载消除/冗余空检查）；
 /// - phase.*：单面件挂点（常量折叠 / 强度削减 / 元信息清理 / 成员排序 /
 ///   字符串族化简 / 确定性垃圾插入）。

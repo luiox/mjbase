@@ -686,7 +686,7 @@ void detectCycles(Sanitizer& s, std::vector<std::vector<u32>>& adj)
             (void) ei;
             color[node] = 2;
         }
-        if (cycleFound) return;   // 一期：报告首个环即可
+        if (cycleFound) return;   // 报告首个环即可
     }
 }
 

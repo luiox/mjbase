@@ -112,7 +112,7 @@ struct IndySiteFacts
 /// 读视图时 resolver 必然存活）；动态物化的文本驻留 resolver 自有存储。
 struct ResolvedIndyTarget
 {
-    /// 调用形态：改写目标的 invoke 族轴（v1 三态）。
+    /// 调用形态：改写目标的 invoke 族轴（三态）。
     enum class Form : ca::u8
     {
         Static,    ///< invokestatic（目标 desc 不含接收者）
@@ -122,7 +122,7 @@ struct ResolvedIndyTarget
 
     Form             form = Form::Static;
     std::string_view owner;   ///< 目标声明类内部名
-    std::string_view name;    ///< 目标成员名（`<init>` 不在 v1 面）
+    std::string_view name;    ///< 目标成员名（`<init>` 不在改写面）
     std::string_view desc;    ///< 目标方法描述符（非 static 形不含接收者参数）
     /// 站点尾部元数据实参个数：这些实参只喂 BSM、目标不消费，改写时丢弃。
     /// 改写侧判据见 doc:indy-inline-spec。

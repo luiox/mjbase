@@ -16,13 +16,11 @@ using ca::core::Result;
 /// @file       class_structure_editor.hpp
 /// @brief      类级结构编辑原语：成员重排的双面落盘 + 成员增删 + backingIndex 同步。
 ///
-///             pass-contract §1「类级结构变换的双面落盘义务」的 API 化：类级
-///             结构 pass 做成员重排/增删时必须同时落 unit() 与 backing 两面
+///             doc:pass-contract-scope「类级结构变换的双面落盘义务」的 API 化：
+///             类级结构 pass 做成员重排/增删时必须同时落 unit() 与 backing 两面
 ///             （backing 是 writeClass 的序列化源，只改 unit() 不落盘），且
-///             重排/增删后必须保证 MethodUnit.backingIndex 与物理位一致。此前
-///             重排纪律由每个结构级 pass 手搓（试点 class_member_sorter 的
-///             reorderBy 样板），本原语把样板收敛成正式 API——pass 作者调原语，
-///             不再各自落盘。
+///             重排/增删后必须保证 MethodUnit.backingIndex 与物理位一致。结构级
+///             pass 调本原语完成这两面落盘。
 ///
 ///             职责边界：只做骨架结构变换（成员序列的重排与元数据级增删），
 ///             不触碰既有成员的内容与指令操作数（后者是会话语义面
@@ -49,7 +47,7 @@ const char* to_string(StructureEditError e) noexcept;
 
 /// @brief 字段重排：unit 与 backing 两面同排列落盘。
 ///
-/// @param session 目标会话（backing + unit 同生共死，见 pass-contract §1）
+/// @param session 目标会话（backing + unit 同生共死，见 doc:pass-contract-scope）
 /// @param order   新序到旧序的置换：order[newPos] = oldPos；重排后第 newPos 个
 ///                成员是重排前第 order[newPos] 个成员
 /// @return 非法置换 Err(BadPermutation)（会话保持原样，不落半面）；恒等排列
@@ -60,8 +58,9 @@ Result<void, StructureEditError> reorderClassFields(jbc::ir::ClassSession&      
 
 /// @brief 方法重排：unit 与 backing 两面同排列落盘 + backingIndex 全量同步。
 ///
-/// 与字段重排同契约，另担 §1 的 backingIndex 义务：重排后逻辑位与 backing 槽位
-/// 重新自然一致，全部 MethodUnit.backingIndex 改指新物理位。成员条目整体移动：
+/// 与字段重排同契约，另担 doc:pass-contract-scope 的 backingIndex 义务：重排后
+/// 逻辑位与 backing 槽位重新自然一致，全部 MethodUnit.backingIndex 改指新物理位。
+/// 成员条目整体移动：
 /// MemberInfo 连同属性槽（含 Code 的 lazy span 状态）一起走、内容不被触碰；
 /// MethodUnit 携带稳定 MethodId 与已 promote 的 CodeUnit（unique_ptr 转移所有权，
 /// 堆上 CodeUnit 地址不变）——既有 CodeUnitRef 保持有效，lower 经同步后的
@@ -69,7 +68,7 @@ Result<void, StructureEditError> reorderClassFields(jbc::ir::ClassSession&      
 Result<void, StructureEditError> reorderClassMethods(jbc::ir::ClassSession&            session,
                                                      const std::vector<ca::usize>& order);
 
-// ── 成员增删（libjbc A3/A4 通道的 mjbase 骨架面）──
+// ── 成员增删（libjbc 会话通道的 mjbase 骨架面）──
 //
 // 增删语义由 libjbc ClassSession 的 add/remove 入口承担：名字/描述符 intern 进
 // backing CP（命中既有池不膨胀，CP 只追加）；预检先于写入（CP 容量、u16 域、

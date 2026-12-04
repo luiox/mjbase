@@ -27,9 +27,9 @@ namespace {
 /// @brief LowerError → StructureEditError 收口映射。
 ///
 /// 增删通道的可达错误族按库契约只有三个（InvalidSeed / InvalidHandle /
-/// CpAppendFailed，libjbc design §34.2）；NotModeled 是搬移（adopt）面的
-/// 形态，其余是 lower 指令面的形态——都不在本原语通道上，统一落
-/// Unsupported（fail-closed，出现即库契约破坏）。
+/// CpAppendFailed）；NotModeled 是搬移（adopt）面的形态，其余是 lower 指令面
+/// 的形态——都不在本原语通道上，统一落 Unsupported（fail-closed，出现即库
+/// 契约破坏）。
 StructureEditError mapLower(jbc::ir::LowerError e) noexcept
 {
     switch (e) {
@@ -74,7 +74,7 @@ bool isIdentity(const std::vector<ca::usize>& order)
 /// @brief 按置换重排向量：out[j] = std::move(v[order[j]])，order[newPos] = oldPos。
 ///
 /// 成员条目整体移动（连带属性槽/稳定身份/已 promote 的 CodeUnit），内容不被
-/// 触碰——双面落盘语义的机械部分，原先是结构级 pass 的手搓样板。
+/// 触碰——双面落盘语义的机械部分。
 template<class T>
 void reorderBy(std::vector<T>& values, const std::vector<ca::usize>& order)
 {
@@ -115,7 +115,7 @@ Result<void, StructureEditError> reorderClassMethods(jbc::ir::ClassSession&     
     if (isIdentity(order)) return Ok();
     reorderBy(cf.methods, order);
     reorderBy(unit.methods, order);
-    // §1 backingIndex 义务：重排后逻辑位与 backing 槽位重新自然一致，全量改指
+    // backingIndex 义务：重排后逻辑位与 backing 槽位重新自然一致，全量改指
     // 新物理位——单元位置与 backing 槽位在结构变换后不再自然一致，靠这里修复。
     for (ca::usize i = 0; i < unit.methods.size(); ++i) {
         unit.methods[i].backingIndex = i;
