@@ -107,7 +107,7 @@ void checkClassFlags(const jc::ClassFile& cf, std::vector<Diagnostic>& out)
 
 /// R6-R8（字段面，JVMS 4.5；HotSpot verify_legal_field_modifiers）。
 ///
-/// - R6 接口字段（issue #179 主案例）：必须 ACC_PUBLIC+ACC_STATIC+ACC_FINAL
+/// - R6 接口字段：必须 ACC_PUBLIC+ACC_STATIC+ACC_FINAL
 ///   全置（4.5 "Fields of interfaces must have their ACC_PUBLIC, ACC_STATIC,
 ///   and ACC_FINAL flags set"），且禁 ACC_PRIVATE/ACC_PROTECTED/ACC_VOLATILE/
 ///   ACC_TRANSIENT（major 49 起加禁 ACC_ENUM 位）；ACC_SYNTHETIC/ACC_MANDATED

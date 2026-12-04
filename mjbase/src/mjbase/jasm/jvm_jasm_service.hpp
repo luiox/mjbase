@@ -23,10 +23,10 @@ enum class DiagnosticSeverity : ca::u8
 /// @brief 校验门模式三档。
 ///
 /// - Relaxed（默认）：JVM 赋值兼容语义——引用赋值按子类型判定（层次可解析走
-///   hierarchy 含接口实现；任一侧 java/lang/Object 即合法；数组读方向协变），
+///   hierarchy 含接口实现；目标为 java/lang/Object 即合法；数组读方向协变），
 ///   层次不可解析（外部/JDK 类型无字节码可查）不判非法。准绳：JVM 验证器会
 ///   接受的字节码不得报错。
-/// - Strict：原精确类型匹配行为（jhasm analyze 全量诊断），语义不变。
+/// - Strict：精确类型匹配（jhasm analyze 全量诊断）。
 /// - Off：跳过校验门（validate 直通，无诊断）。
 enum class ValidationMode : ca::u8
 {
@@ -35,7 +35,7 @@ enum class ValidationMode : ca::u8
     Off,
 };
 
-/// @brief StackMapTable 处置档（issue #190）。
+/// @brief StackMapTable 处置档。
 ///
 /// - Regenerate（默认）：汇编时数据流重算帧并生成 StackMapTable（现状语义）。
 ///   帧重算撞上坏帧面（混淆产物 Bottom 槽等）时汇编如实失败。
@@ -138,12 +138,11 @@ struct JvmJasmMethodDisassembly final
 
 /// @brief 面向 mjbase 消费者的完整 JVM class Jasm 门面。
 ///
-/// 首版仅处理完整 class，不提供 member/annotation overlay、Android、snippet、
-/// UI 配置或后台任务。返回值不会暴露 Jasm AST 或 BLW model。
+/// 只处理完整 class，不提供 member/annotation overlay、Android、snippet、
+/// UI 配置或后台任务。返回值不会暴露 Jasm AST。
 ///
-/// 两处底座替换：
-/// - 内部名读取换 jbc::core::readClass；
-/// - 层次查询换 mjbase::hierarchy::ClassHierarchy（原 mbase ClassHierarchy）。
+/// 底座：内部名读取走 jbc::core::readClass；层次查询走
+/// mjbase::hierarchy::ClassHierarchy。
 class JvmJasmService final
 {
 public:

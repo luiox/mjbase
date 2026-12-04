@@ -111,7 +111,7 @@ ArrayShape arrayShape(std::string_view name)
 ///
 /// 同名引用合并为自身；跨类引用经 HierarchyView 求公共父类，同维引用元素
 /// 数组先归并基座再按全维度回包（String[] × CharSequence[] →
-/// CharSequence[]，比旧栈整体降 Object 更精确）；不可解析一律回落
+/// CharSequence[]）；不可解析一律回落
 /// java/lang/Object——合并产物只放宽不收紧。合并产物的名字由本对象自持
 ///（帧域对 resolver 返回的 VType.name 只借用，寿命约定覆盖 compute 与
 /// 扫描期）。
@@ -186,7 +186,7 @@ std::string nameOfTypeDesc(const jt::TypeDesc& type)
 
 /// @brief JVM 引用赋值兼容判定（标量名面）。
 ///
-/// 同名恒真；任一侧 java/lang/Object 恒真；两侧都可在层次图解析 → 子类型
+/// 同名恒真；目标为 java/lang/Object 恒真；两侧都可在层次图解析 → 子类型
 /// 判定（含接口实现）；任一侧不可解析（外部/JDK 类型无字节码可查）→ 不得
 /// 判非法（fail-open）。
 bool assignableNames(const HierarchyView& hierarchy, const std::string& expected,
@@ -427,7 +427,7 @@ void checkInsnKinds(const jc::ClassFile& cf, const MethodSig& sig, const jr::Ins
         expectRefTopAt(2, "array store");            ///< arrayref
         break;
     case jc::Op::AASTORE:
-        // aastore 值只核引用形态不核元素类型（relaxed 收窄，见头文件差异 5）。
+        // aastore 值只核引用形态不核元素类型（relaxed 收窄，见头文件类别扫描语义第 5 条）。
         expectRefTopAt(0, "array store");
         expectTopAt(1, VKind::Int, "array store");
         expectRefTopAt(2, "array store");

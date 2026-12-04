@@ -45,8 +45,8 @@ std::string_view view(ca::str::Utf8StringRef value)
 }
 
 // mjbase::hierarchy::ClassHierarchy → jhasm InheritanceChecker 适配器。
-// 语义照 mbase ClassHierarchy 适配：任一侧未登记时 isSubclassOf 退化为
-// 名字相等，commonSuperclass 退化为 java/lang/Object。
+// 任一侧未登记时 isSubclassOf 退化为名字相等，commonSuperclass 退化为
+// java/lang/Object。
 class HierarchyInheritanceChecker final : public ::jhasm::analysis::InheritanceChecker
 {
 public:
@@ -119,7 +119,7 @@ Result<T> exceptionResult(DiagnosticStage stage, const std::exception& exception
     return result;
 }
 
-// 字节不可解析时的稳定 Error 诊断（mbase 侧由 ClassReader 异常路径产生）。
+// 字节不可解析时的稳定 Error 诊断。
 template<typename T>
 Result<T> unreadableClassResult(DiagnosticStage stage, jbc::core::ReadError error)
 {
@@ -236,13 +236,13 @@ Result<JvmJasmClass> JvmJasmService::validate(const std::vector<ca::u8>& classBy
             return unreadableClassResult<JvmJasmClass>(DiagnosticStage::Validate,
                                                        name.unwrap_err());
         // 三档校验门：Off = 直通零诊断；Relaxed = JVM 赋值兼容语义
-        // （mjbase relaxed verifier）；Strict = 原精确类型匹配路径。
+        // （mjbase relaxed verifier）；Strict = jhasm analyze 精确类型匹配。
         if (context.validationMode == ValidationMode::Off) {
             Result<JvmJasmClass> result;
             result.value = JvmJasmClass{std::move(name).unwrap(), classBytes};
             return result;
         }
-        // JVMS 语义级 flag 门（issue #179）：defineClass 即拒的修饰位组合
+        // JVMS 语义级 flag 门：defineClass 即拒的修饰位组合
         // 在数据流分析前先行拒收（fail-closed）；Relaxed/Strict 两档共用，
         // 命中即返回（错误类不必再算帧）。
         {

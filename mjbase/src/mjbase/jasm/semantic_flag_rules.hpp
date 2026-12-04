@@ -2,7 +2,7 @@
 /// @brief       JVMS 语义级 flag 规则门：defineClass 即拒的修饰位组合，
 ///              结构层先行拒收（fail-closed）。
 ///
-/// 背景（issue #179）：verify 既有面只测字节结构（malformed=0），JVMS 4.x
+/// 背景：verify 既有面只测字节结构（malformed=0），JVMS 4.x
 /// 的语义级 flag 规则不查——接口字段修饰位必须为 ACC_PUBLIC/ACC_STATIC/
 /// ACC_FINAL 组合，非法组合（如 ``0x100A`` private static synthetic）JVM
 /// defineClass 即 ClassFormatError，verify 却全绿，给出虚假安全信号。

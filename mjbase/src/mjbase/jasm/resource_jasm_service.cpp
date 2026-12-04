@@ -45,7 +45,7 @@ Result<T> resourceError(const std::string& message)
 }
 
 // 读取 class internal name（jbc 骨架解析）；字节不可解析返回 Err(ReadError)。
-// 与 jvm_jasm_service.cpp 的同名 helper 保持同一语义（mbase 两 TU 也各自持有）。
+// 与 jvm_jasm_service.cpp 的同名 helper 保持同一语义。
 ca::core::Result<ca::str::Utf8String, jbc::core::ReadError>
 readInternalName(const std::vector<ca::u8>& bytes)
 {
@@ -73,7 +73,7 @@ void appendDiagnostics(std::vector<Diagnostic>& target, std::vector<Diagnostic> 
                   std::make_move_iterator(source.end()));
 }
 
-// ── 保留原帧档（issue #190）──────────────────────────────────────────────
+// ── 保留原帧档──────────────────────────────────────────────────────────
 
 /// @brief 原 class 单方法的帧保留素材。
 struct PreservedMethodFrames final
@@ -248,8 +248,7 @@ model::ResourceContainer candidateContainer(const model::ResourceContainer& cont
 
 // 容器 → 层次图即时重建：只读 Class 资源的 this/super/接口骨架（jbc 骨架解析）。
 // 畸形条目跳过，不进图。帧计算（InheritanceChecker）只依赖类图，成员摘要不参与；
-// 层次错误（DuplicateClass/Cycle）按跳过处理——服务这里只取「可用的类图」，
-// 与 mbase ClassHierarchyAnalysis 对畸形输入的容错口径一致。
+// 层次错误（DuplicateClass/Cycle）按跳过处理——服务这里只取「可用的类图」。
 mjbase::hierarchy::ClassHierarchy buildHierarchy(const model::ResourceContainer& container,
                                                  mjbase::KeyPool&                pool)
 {
@@ -330,7 +329,7 @@ Result<JvmJasmClass> ResourceJasmService::assemble(std::string_view        uri,
             // 生成的唯一闸（engine.compute 数据流不读版本、仍运行——数据流本身
             // 失败的类两档同败，属申报边界）。以 v49 装配跳过帧生成，产物版本
             // 在 applyPreservedFrames 回填原类版本。文本汇编面（JvmJasmService）
-            // 不消费 FrameMode：本 lever 只在持有原字节的本服务落地。
+            // 不消费 FrameMode：这一手段只在持有原字节的本服务使用。
             context.classMajorVersion = 49;
         }
 
