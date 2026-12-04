@@ -4,14 +4,13 @@
 ///              共享 900 深的容器内链式 callee 尾 + static Class 字段 +
 ///              getDeclaredMethod 反射查找面），量全容器 build（含共享
 ///              别名分析全程序固定点）的耗时上界。上界取宽松值只防数量级
-///              劣化（CI 抖动防护），真实数字落 PR 正文。
+///              劣化（CI 抖动防护）。
 ///
 /// 机理：容器内「多调用点共享深 callee 子树」会让别名展开走查在类间重复
-/// 遍历同一下游链——修复前逐调用点现算展开流，本语料随调用点数 × 链深
-/// 二次方增长（实测 >60s）；修复后展开流按 (槽位, 只读快照) 缓存复用，
-/// 恢复线性（实测低秒档）。链深 900 有界：展开走查为 DFS 递归，深度随
-/// 链深增长，超深单链（~3000+）触发 1MB 测试栈溢出是该走查的既有边界
-///（与本批无关），语料深度取安全档。
+/// 遍历同一下游链——逐调用点现算展开流时本语料随调用点数 × 链深二次方
+/// 增长；展开流按 (槽位, 只读快照) 缓存复用后恢复线性。链深 900 有界：
+/// 展开走查为 DFS 递归，深度随链深增长，超深单链（~3000+）触发 1MB 测试栈
+/// 溢出是该走查的既有边界，语料深度取安全档。
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -52,8 +51,8 @@ void expectWithinSoftBound(const char* tag, double actualMs, double boundMs)
 }
 
 /// 共享 callee 链深（展开 DFS 递归深度的安全档）与调用类数（每类 10 个
-/// 调用点绑同一链头）：修复前展开步进 = 8700×10×900/轮，二次方档；
-/// 修复后链只走查一次，调用点全部缓存切片命中。
+/// 调用点绑同一链头）：逐调用点现算时展开步进 = 8700×10×900/轮，二次方档；
+/// 缓存复用后链只走查一次，调用点全部缓存切片命中。
 constexpr ca::usize kChainDepth  = 900;
 constexpr ca::usize kCallerCount = 8700;
 constexpr ca::usize kSitesPerCaller = 10;
@@ -160,7 +159,7 @@ TEST(MjReferenceIndexPerfTest, fullContainerBuildOnFanInCorpusStaysWithinSoftBou
                   kCallerCount * kSitesPerCaller + kChainDepth);
         EXPECT_GE(index.typeReferenceCount(), kCallerCount * kSitesPerCaller);
     });
-    // 修复后本语料 build 走低秒档；上界只防数量级劣化（展开缓存回退到
+    // 本语料 build 走低秒档；上界只防数量级劣化（展开缓存回退到
     // 逐调用点现算即回到二次方档，本门必炸）。
     expectWithinSoftBound("reference index full build (9600-class fan-in corpus)", buildMs,
                           60000.0);
