@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <fstream>
-#include <functional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -21,6 +20,8 @@ namespace {
 using ca::str::Utf8String;
 using ca::str::Utf8StringRef;
 
+constexpr util::JsonSlotReader<AnalysisProjectDiag> kSlotReader{};
+
 Utf8StringRef refOf(const char* text)
 {
     return Utf8StringRef::from_cstr(text);
@@ -37,14 +38,7 @@ Utf8String copyOf(const Utf8StringRef& value)
                                  value.byte_length());
 }
 
-AnalysisProjectError makeError(AnalysisProjectErrorKind kind, const std::string& message)
-{
-    AnalysisProjectError error;
-    error.kind    = kind;
-    error.message = Utf8String::from_data(reinterpret_cast<const ca::u8*>(message.data()),
-                                          message.size());
-    return error;
-}
+constexpr auto makeError = &AnalysisProjectDiag::make;
 
 /// 条目定位前缀："inputs[2]: " / "annotations[5]: "。DOM 无行号；工程文件由
 /// 工具写出、JSON 语法错误本身已带行号，schema 定位到条目序号即可。
@@ -54,56 +48,6 @@ std::string atEntry(const char* array, ca::usize index)
 }
 
 //-- 通用槽位辅助（Shadow-Alias 同款纪律） --------------------------------
-
-ca::Result<const ca::json::JsonValue*, AnalysisProjectError> requiredString(
-    const ca::json::JsonValue* slot, const std::string& context, const char* field)
-{
-    if (slot == nullptr) {
-        return ca::Err(
-            makeError(AnalysisProjectErrorKind::Schema, context + std::string("missing ") + field));
-    }
-    if (!slot->is_string() || slot->as_string().is_empty()) {
-        return ca::Err(makeError(AnalysisProjectErrorKind::Schema,
-                                 context + std::string(field) + " must be a non-empty string"));
-    }
-    return ca::Ok(slot);
-}
-
-/// 可选字符串槽：未出现/空串 → nullptr。
-ca::Result<const ca::json::JsonValue*, AnalysisProjectError> optionalString(
-    const ca::json::JsonValue* slot, const std::string& context, const char* field)
-{
-    if (slot == nullptr) return ca::Ok(static_cast<const ca::json::JsonValue*>(nullptr));
-    if (!slot->is_string()) {
-        return ca::Err(makeError(AnalysisProjectErrorKind::Schema,
-                                 context + "field '" + std::string(field) + "' must be a string"));
-    }
-    if (slot->as_string().is_empty())
-        return ca::Ok(static_cast<const ca::json::JsonValue*>(nullptr));
-    return ca::Ok(slot);
-}
-
-/// 必填 int 槽，附带谓词校验（谓词消息自带口径说明）。
-ca::Result<ca::i64, AnalysisProjectError> requiredInt(
-    const ca::json::JsonValue* slot, const std::string& context, const char* field,
-    const std::function<bool(ca::i64)>& valid, const char* rule)
-{
-    if (slot == nullptr) {
-        return ca::Err(
-            makeError(AnalysisProjectErrorKind::Schema, context + std::string("missing ") + field));
-    }
-    if (!slot->is_int()) {
-        return ca::Err(makeError(AnalysisProjectErrorKind::Schema,
-                                 context + std::string(field) + " must be an integer"));
-    }
-    const ca::i64 value = slot->as_int();
-    if (!valid(value)) {
-        return ca::Err(makeError(AnalysisProjectErrorKind::Schema,
-                                 context + std::string(field) + " " + rule + " (got " +
-                                     std::to_string(value) + ")"));
-    }
-    return ca::Ok(value);
-}
 
 //-- 枚举互转 -------------------------------------------------------------
 
@@ -239,14 +183,14 @@ ca::Result<AnnotationTarget, AnalysisProjectError> parseTarget(
                                      "' (expected class|method|field|instruction)"));
     }
 
-    auto owner = requiredString(slots.owner, context, "target owner");
+    auto owner = kSlotReader.requiredString(slots.owner, context, "target owner");
     if (owner.is_err()) return ca::Err(std::move(owner).unwrap_err());
     target.owner = copyOf(owner.unwrap()->as_string());
 
     // name/desc：member 类必填非空；class 必须缺省/空。
-    auto name = optionalString(slots.name, context, "name");
+    auto name = kSlotReader.optionalString(slots.name, context, "name");
     if (name.is_err()) return ca::Err(std::move(name).unwrap_err());
-    auto desc = optionalString(slots.desc, context, "desc");
+    auto desc = kSlotReader.optionalString(slots.desc, context, "desc");
     if (desc.is_err()) return ca::Err(std::move(desc).unwrap_err());
     const bool isMember = target.kind != AnnotationTargetKind::Class;
     if (isMember) {
@@ -265,8 +209,8 @@ ca::Result<AnnotationTarget, AnalysisProjectError> parseTarget(
 
     // index：instruction 必填 ≥0；其余必须缺省或 -1。
     if (target.kind == AnnotationTargetKind::Instruction) {
-        auto index = requiredInt(slots.index, context, "target index",
-                                 [](ca::i64 v) { return v >= 0; }, "must be >= 0");
+        auto index = kSlotReader.requiredInt(slots.index, context, "target index",
+                                             [](ca::i64 v) { return v >= 0; }, "must be >= 0");
         if (index.is_err()) return ca::Err(std::move(index).unwrap_err());
         target.index = index.unwrap();
     }
@@ -582,11 +526,11 @@ ca::Result<AnalysisProject, AnalysisProjectError> parseAnalysisProjectText(
             }
             *slot = &value;
         }
-        auto pathValue = requiredString(path, context, "path");
+        auto pathValue = kSlotReader.requiredString(path, context, "path");
         if (pathValue.is_err()) return ca::Err(std::move(pathValue).unwrap_err());
-        auto fingerprintValue = requiredString(fingerprint, context, "fingerprint");
+        auto fingerprintValue = kSlotReader.requiredString(fingerprint, context, "fingerprint");
         if (fingerprintValue.is_err()) return ca::Err(std::move(fingerprintValue).unwrap_err());
-        auto roleValue = requiredString(role, context, "role");
+        auto roleValue = kSlotReader.requiredString(role, context, "role");
         if (roleValue.is_err()) return ca::Err(std::move(roleValue).unwrap_err());
 
         AnalysisInput input;
@@ -609,7 +553,7 @@ ca::Result<AnalysisProject, AnalysisProjectError> parseAnalysisProjectText(
                     std::to_string(kAnalysisProjectFileVersion) + " (file declares version " +
                     std::to_string(fileVersion) + ")"));
         }
-        auto parentValue = optionalString(parent, context, "parent");
+        auto parentValue = kSlotReader.optionalString(parent, context, "parent");
         if (parentValue.is_err()) return ca::Err(std::move(parentValue).unwrap_err());
         if (parentValue.unwrap() != nullptr) {
             if (fileVersion == static_cast<ca::i64>(kAnalysisProjectFileVersionBase)) {
@@ -689,9 +633,9 @@ ca::Result<AnalysisProject, AnalysisProjectError> parseAnalysisProjectText(
             }
             *slot = &value;
         }
-        auto pathValue = requiredString(sidecarPath, "", "shadow_sidecar path");
+        auto pathValue = kSlotReader.requiredString(sidecarPath, "", "shadow_sidecar path");
         if (pathValue.is_err()) return ca::Err(std::move(pathValue).unwrap_err());
-        auto fingerprintValue = optionalString(sidecarFingerprint, "", "fingerprint");
+        auto fingerprintValue = kSlotReader.optionalString(sidecarFingerprint, "", "fingerprint");
         if (fingerprintValue.is_err()) return ca::Err(std::move(fingerprintValue).unwrap_err());
 
         ShadowSidecarRef ref;
@@ -747,19 +691,19 @@ ca::Result<AnalysisProject, AnalysisProjectError> parseAnalysisProjectText(
             }
             *slot = &value;
         }
-        auto idValue = requiredInt(id, context, "id", [](ca::i64 v) { return v > 0; },
-                                   "must be > 0");
+        auto idValue = kSlotReader.requiredInt(id, context, "id", [](ca::i64 v) { return v > 0; },
+                                               "must be > 0");
         if (idValue.is_err()) return ca::Err(std::move(idValue).unwrap_err());
         if (target == nullptr) {
             return ca::Err(makeError(AnalysisProjectErrorKind::Schema, context + "missing target"));
         }
         auto parsedTarget = parseTarget(*target, context);
         if (parsedTarget.is_err()) return ca::Err(std::move(parsedTarget).unwrap_err());
-        auto textValue = requiredString(text, context, "text");
+        auto textValue = kSlotReader.requiredString(text, context, "text");
         if (textValue.is_err()) return ca::Err(std::move(textValue).unwrap_err());
-        auto authorValue = requiredString(author, context, "author");
+        auto authorValue = kSlotReader.requiredString(author, context, "author");
         if (authorValue.is_err()) return ca::Err(std::move(authorValue).unwrap_err());
-        auto createdAtValue = requiredString(createdAt, context, "created_at");
+        auto createdAtValue = kSlotReader.requiredString(createdAt, context, "created_at");
         if (createdAtValue.is_err()) return ca::Err(std::move(createdAtValue).unwrap_err());
 
         const ca::u64 annotationId = static_cast<ca::u64>(idValue.unwrap());
@@ -780,8 +724,8 @@ ca::Result<AnalysisProject, AnalysisProjectError> parseAnalysisProjectText(
     }
 
     //-- next_annotation_id（必填，≥ max(id)+1 防 id 复用） --------------------
-    auto nextId = requiredInt(nextAnnotationId, "", "next_annotation_id",
-                              [](ca::i64 v) { return v > 0; }, "must be > 0");
+    auto nextId = kSlotReader.requiredInt(nextAnnotationId, "", "next_annotation_id",
+                                          [](ca::i64 v) { return v > 0; }, "must be > 0");
     if (nextId.is_err()) return ca::Err(std::move(nextId).unwrap_err());
     if (static_cast<ca::u64>(nextId.unwrap()) < maxId + 1) {
         return ca::Err(makeError(

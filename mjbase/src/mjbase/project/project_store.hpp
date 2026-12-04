@@ -7,6 +7,8 @@
 #include "libca/core/result.hpp"
 #include "libca/str/utf8_string.hpp"
 
+#include "mjbase/util/json_slots.hpp"
+
 namespace mjbase::project {
 
 /// @file project_store.hpp
@@ -115,6 +117,9 @@ struct ProjectStoreError
     ca::str::Utf8String   message;
     ca::str::Utf8String   section;  ///< section 域错误时非空，否则空
 };
+
+/// ProjectStoreError 的构造面：`ProjectStoreDiag::make(kind, message)`。
+using ProjectStoreDiag = util::BasicDiag<ProjectStoreError, ProjectStoreErrorKind>;
 
 //-- section 清单条目模型-------------------------------------------------------
 

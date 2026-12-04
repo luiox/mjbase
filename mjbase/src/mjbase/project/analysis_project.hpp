@@ -7,6 +7,8 @@
 #include "libca/core/result.hpp"
 #include "libca/str/utf8_string.hpp"
 
+#include "mjbase/util/json_slots.hpp"
+
 namespace mjbase::project {
 
 /// @brief 分析工程文件 schema 基线版本（v1）：载入版本下界，未用 v2 特性的工程按此版本写出。
@@ -145,6 +147,10 @@ struct AnalysisProjectError
     AnalysisProjectErrorKind kind = AnalysisProjectErrorKind::Schema;
     ca::str::Utf8String      message;
 };
+
+/// AnalysisProjectError 的构造面：`AnalysisProjectDiag::make(kind, message)`。
+using AnalysisProjectDiag =
+    util::BasicDiag<AnalysisProjectError, AnalysisProjectErrorKind>;
 
 /// @brief 分析工程最小库：实体登记 + 严格 JSON v1/v2 读写。
 ///

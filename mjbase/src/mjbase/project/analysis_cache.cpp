@@ -41,13 +41,7 @@ Utf8String copyOf(const Utf8StringRef& value)
                                  value.byte_length());
 }
 
-ProjectStoreError makeError(ProjectStoreErrorKind kind, const std::string& message)
-{
-    ProjectStoreError error;
-    error.kind    = kind;
-    error.message = copyOf(message);
-    return error;
-}
+constexpr auto makeError = &ProjectStoreDiag::make;
 
 /// 短 digest：字节序列 SHA-256 的前 8 位十六进制小写（槽名的空间紧凑化；
 /// 命中判定仍做全值复核，短 digest 只作槽定位）。

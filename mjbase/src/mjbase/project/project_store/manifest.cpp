@@ -33,6 +33,8 @@ using namespace mjbase::project::store_detail;
 
 namespace {
 
+constexpr util::JsonSlotReader<ProjectStoreDiag> kSlotReader{};
+
 /// 条目定位前缀："sections[2]: "。DOM 无行号；清单由工具写出、JSON 语法
 /// 错误本身已带行号，schema 定位到条目序号即可（analysis_project.cpp 同款）。
 std::string atEntry(ca::usize index)
@@ -68,55 +70,6 @@ bool parseFormatTag(const Utf8StringRef& tag, SectionFormat& format)
 }
 
 //-- 通用槽位辅助（analysis_project.cpp 同款纪律） ----------------------------
-ca::Result<const ca::json::JsonValue*, ProjectStoreError> requiredString(
-    const ca::json::JsonValue* slot, const std::string& context, const char* field)
-{
-    if (slot == nullptr) {
-        return ca::Err(makeError(ProjectStoreErrorKind::Schema,
-                                 context + std::string("missing ") + field));
-    }
-    if (!slot->is_string() || slot->as_string().is_empty()) {
-        return ca::Err(makeError(ProjectStoreErrorKind::Schema,
-                                 context + std::string(field) + " must be a non-empty string"));
-    }
-    return ca::Ok(slot);
-}
-
-/// 可选字符串槽：未出现/空串 → nullptr。
-ca::Result<const ca::json::JsonValue*, ProjectStoreError> optionalString(
-    const ca::json::JsonValue* slot, const std::string& context, const char* field)
-{
-    if (slot == nullptr) return ca::Ok(static_cast<const ca::json::JsonValue*>(nullptr));
-    if (!slot->is_string()) {
-        return ca::Err(makeError(ProjectStoreErrorKind::Schema,
-                                 context + "field '" + std::string(field) + "' must be a string"));
-    }
-    if (slot->as_string().is_empty())
-        return ca::Ok(static_cast<const ca::json::JsonValue*>(nullptr));
-    return ca::Ok(slot);
-}
-
-/// 必填 int 槽，附带谓词校验（无捕获 lambda → 函数指针）。
-ca::Result<ca::i64, ProjectStoreError> requiredInt(
-    const ca::json::JsonValue* slot, const std::string& context, const char* field,
-    bool (*valid)(ca::i64), const char* rule)
-{
-    if (slot == nullptr) {
-        return ca::Err(makeError(ProjectStoreErrorKind::Schema,
-                                 context + std::string("missing ") + field));
-    }
-    if (!slot->is_int()) {
-        return ca::Err(makeError(ProjectStoreErrorKind::Schema,
-                                 context + std::string(field) + " must be an integer"));
-    }
-    const ca::i64 value = slot->as_int();
-    if (!valid(value)) {
-        return ca::Err(makeError(ProjectStoreErrorKind::Schema,
-                                 context + std::string(field) + " " + rule + " (got " +
-                                     std::to_string(value) + ")"));
-    }
-    return ca::Ok(value);
-}
 
 //-- content_hash 形状（"sha256:" + 64 hex）---------------------------------
 bool isHexDigit(char c)
@@ -171,9 +124,9 @@ ca::Result<SectionDep, ProjectStoreError> parseDepend(const ca::json::JsonValue&
         }
         *slot = &member;
     }
-    auto pathValue = requiredString(path, context, "path");
+    auto pathValue = kSlotReader.requiredString(path, context, "path");
     if (pathValue.is_err()) return ca::Err(std::move(pathValue).unwrap_err());
-    auto fingerprintValue = requiredString(fingerprint, context, "fingerprint");
+    auto fingerprintValue = kSlotReader.requiredString(fingerprint, context, "fingerprint");
     if (fingerprintValue.is_err()) return ca::Err(std::move(fingerprintValue).unwrap_err());
 
     SectionDep depend;
@@ -263,7 +216,7 @@ ca::Result<StoreSectionEntry, ProjectStoreError> parseSectionEntry(
 
     StoreSectionEntry entry;
 
-    auto nameValue = requiredString(name, context, "name");
+    auto nameValue = kSlotReader.requiredString(name, context, "name");
     if (nameValue.is_err()) return ca::Err(std::move(nameValue).unwrap_err());
     entry.name = copyOf(nameValue.unwrap()->as_string());
     auto nameValidated = validateSectionName(entry.name.ref());
@@ -275,7 +228,7 @@ ca::Result<StoreSectionEntry, ProjectStoreError> parseSectionEntry(
     }
 
     // format：值不识别 → opaque 收容保留，原载串存 formatTag。
-    auto formatValue = requiredString(format, context, "format");
+    auto formatValue = kSlotReader.requiredString(format, context, "format");
     if (formatValue.is_err()) return ca::Err(std::move(formatValue).unwrap_err());
     entry.formatTag = copyOf(formatValue.unwrap()->as_string());
     if (!parseFormatTag(entry.formatTag.ref(), entry.format)) {
@@ -285,27 +238,27 @@ ca::Result<StoreSectionEntry, ProjectStoreError> parseSectionEntry(
 
     // 上界与字段类型 u32 对齐：u32 最大值 4294967295 合法，
     // 超出（含 u64 语义的更大值）按 Schema 拒载，不截断不静默收窄。
-    auto versionValue = requiredInt(
+    auto versionValue = kSlotReader.requiredInt(
         sectionVer, context, "section_version",
         [](ca::i64 v) { return v >= 1 && v <= 0xffffffffLL; },
         "must be a u32 in [1, 4294967295]");
     if (versionValue.is_err()) return ca::Err(std::move(versionValue).unwrap_err());
     entry.sectionVersion = static_cast<ca::u32>(versionValue.unwrap());
 
-    auto hashValue = requiredString(contentHash, context, "content_hash");
+    auto hashValue = kSlotReader.requiredString(contentHash, context, "content_hash");
     if (hashValue.is_err()) return ca::Err(std::move(hashValue).unwrap_err());
     entry.contentHash = copyOf(hashValue.unwrap()->as_string());
     if (!isValidContentHash(toStd(entry.contentHash.ref()))) {
         return ca::Err(badContentHashError(context, toStd(entry.contentHash.ref())));
     }
 
-    auto sizeValue = requiredInt(
+    auto sizeValue = kSlotReader.requiredInt(
         byteSize, context, "byte_size", [](ca::i64 v) { return v >= 0; }, "must be >= 0");
     if (sizeValue.is_err()) return ca::Err(std::move(sizeValue).unwrap_err());
     entry.byteSize       = static_cast<ca::u64>(sizeValue.unwrap());
     entry.hasRecordCount = recordCount != nullptr;
     if (recordCount != nullptr) {
-        auto recordsValue = requiredInt(
+        auto recordsValue = kSlotReader.requiredInt(
             recordCount, context, "record_count", [](ca::i64 v) { return v >= 0; },
             "must be >= 0");
         if (recordsValue.is_err()) return ca::Err(std::move(recordsValue).unwrap_err());
@@ -326,7 +279,7 @@ ca::Result<StoreSectionEntry, ProjectStoreError> parseSectionEntry(
         }
     }
 
-    auto profileValue = optionalString(profile, context, "profile");
+    auto profileValue = kSlotReader.optionalString(profile, context, "profile");
     if (profileValue.is_err()) return ca::Err(std::move(profileValue).unwrap_err());
     if (profileValue.unwrap() != nullptr) {
         entry.profile = copyOf(profileValue.unwrap()->as_string());
@@ -349,15 +302,15 @@ ca::Result<StoreSectionEntry, ProjectStoreError> parseSectionEntry(
         entry.depends.push_back(std::move(parsed));
     }
 
-    auto producerValue = requiredString(producedBy, context, "produced_by");
+    auto producerValue = kSlotReader.requiredString(producedBy, context, "produced_by");
     if (producerValue.is_err()) return ca::Err(std::move(producerValue).unwrap_err());
     entry.producedBy = copyOf(producerValue.unwrap()->as_string());
 
-    auto createdValue = requiredString(createdAt, context, "created_at");
+    auto createdValue = kSlotReader.requiredString(createdAt, context, "created_at");
     if (createdValue.is_err()) return ca::Err(std::move(createdValue).unwrap_err());
     entry.createdAt = copyOf(createdValue.unwrap()->as_string());
 
-    auto updatedValue = requiredString(updatedAt, context, "updated_at");
+    auto updatedValue = kSlotReader.requiredString(updatedAt, context, "updated_at");
     if (updatedValue.is_err()) return ca::Err(std::move(updatedValue).unwrap_err());
     entry.updatedAt = copyOf(updatedValue.unwrap()->as_string());
 
@@ -577,7 +530,7 @@ ca::Result<StoreManifest, ProjectStoreError> parseStoreManifestText(const Utf8St
         return ca::Err(makeError(ProjectStoreErrorKind::Open, "sections must be an array"));
     }
 
-    auto engineValue = optionalString(engine, "", "engine");
+    auto engineValue = kSlotReader.optionalString(engine, "", "engine");
     if (engineValue.is_err()) return ca::Err(std::move(engineValue).unwrap_err());
 
     StoreManifest manifest;

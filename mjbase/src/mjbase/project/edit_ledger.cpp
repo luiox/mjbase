@@ -31,13 +31,7 @@ Utf8String copyOf(const std::string& value)
     return Utf8String::from_data(reinterpret_cast<const ca::u8*>(value.data()), value.size());
 }
 
-ProjectStoreError makeError(ProjectStoreErrorKind kind, const std::string& message)
-{
-    ProjectStoreError error;
-    error.kind    = kind;
-    error.message = copyOf(message);
-    return error;
-}
+constexpr auto makeError = &ProjectStoreDiag::make;
 
 ProjectStoreError makeRowError(ca::usize lineNumber, const std::string& message)
 {

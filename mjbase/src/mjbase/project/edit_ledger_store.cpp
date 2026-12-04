@@ -39,13 +39,7 @@ Utf8String copyOf(const char* value)
     return copyOf(std::string_view(value));
 }
 
-ProjectStoreError makeError(ProjectStoreErrorKind kind, const std::string& message)
-{
-    ProjectStoreError error;
-    error.kind    = kind;
-    error.message = copyOf(message);
-    return error;
-}
+constexpr auto makeError = &ProjectStoreDiag::make;
 
 /// 引擎名族 section 的代际后缀解析（"edit-ledger-12" → 12）。
 std::optional<ca::u32> generationSuffix(const Utf8StringRef& name, const char* prefix)
