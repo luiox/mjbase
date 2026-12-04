@@ -7,9 +7,9 @@ namespace mjbase::project::db_detail {
 
 /// @brief 内部名 → class_id；未登记返回 0。
 ///
-/// 按源反查的两步走第一步：直接以 c.internal_name 过滤 refs 的 JOIN 形状
-/// 会让规划器为免排序选「全索引扫 refs + 逐行回表探 classes」（B6 实测
-/// rt.jar 2.3M 行 565ms）；先解析 id 再下探 refs_source_class 索引。
+/// 引用按源反查分两步：先经本函数按名字解析出 id，再按 id 下探
+/// refs_source_class 索引。不直接以 c.internal_name 过滤 refs 的 JOIN 形状
+/// 查询——那会让规划器为免排序选「全索引扫 refs + 逐行回表探 classes」。
 ca::Result<ca::i64, AnalysisDbError> classIdByName(sqlite3*                     db,
                                                    const ca::str::Utf8StringRef& owner)
 {
@@ -27,9 +27,10 @@ ca::Result<ca::i64, AnalysisDbError> classIdByName(sqlite3*                     
 
 /// @brief (owner, member kind, name, descriptor) → member_id；未登记返回 0。
 ///
-/// 按源反查的两步走第一步（来源成员恒为方法）；目标侧 id 分支解析同用此
-/// 形状（kind 与写入侧 target memo 同源），字段与方法同名同描述符的病态
-/// 输入也解析到与引用 ref_kind 一致的成员行。
+/// 引用按源反查分两步：先经本函数按名字解析出 id，再按 id 下探 refs 索引
+/// （来源成员恒为方法）；目标侧 id 分支解析同用此形状（kind 与写入侧
+/// target memo 同源），字段与方法同名同描述符的病态输入也解析到与引用
+/// ref_kind 一致的成员行。
 ca::Result<ca::i64, AnalysisDbError> memberIdByName(sqlite3*                     db,
                                                     DbMemberKind                 kind,
                                                     const ca::str::Utf8StringRef& owner,

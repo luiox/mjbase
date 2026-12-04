@@ -1,15 +1,13 @@
 /// @file        reachability_closure.hpp
-/// @brief       全程序方法可达闭包（CHA/RTA 双精度档）：计算面 + 批次落库
-///             （schema v9 #159 / v10 #159 后置批）。
+/// @brief       全程序方法可达闭包（CHA/RTA 双精度档）：计算面 + 批次落库。
 ///
 /// 输入图是分析库持久事实（refs 整数对边 + classes/members/interfaces 层次
-/// 基底），不是容器字节码：闭包是派生事实，失效判定吃输入图指纹（v9
-/// closure_batches.graph_fingerprint），指纹必须锚定持久状态。CHA 口径见
+/// 基底），不是容器字节码：闭包是派生事实，失效判定吃输入图指纹
+///（closure_batches.graph_fingerprint），指纹必须锚定持久状态。CHA 口径见
 /// doc:reach-closure-cha：
 ///
-/// - refs 无 opcode 位，方法边一律保守族展开（M5 实测与带 opcode 口径差集
-///   +927 行 / +3.1%，方向恒为超集）；静态/私有/构造器目标族退化为自身，
-///   语义不变；
+/// - refs 无 opcode 位，方法边一律保守族展开（方向恒为超集）；静态/私有/
+///   构造器目标族退化为自身，语义不变；
 /// - clinit 触发边进闭包口径：Type/Field 引用与方法边（refs 无 opcode，
 ///   「可能首触」保守处理）触发目标类 `<clinit>`，沿 super 链传递（JVM
 ///   初始化次序）；
@@ -18,7 +16,7 @@
 /// - 闭包域 = 库内已登记方法（refs 文本分支的未登记目标是外部符号，只吃
 ///   其已登记 owner 类的 clinit 触发，不产成员节点）。
 ///
-/// RTA 精度档（precision = Rta，schema v10）：在 CHA 之上做实例化集合收窄
+/// RTA 精度档（precision = Rta）：在 CHA 之上做实例化集合收窄
 /// ——入口可达方法体（worklist 已出队者）的 Type 引用行（new/checkcast/
 /// instanceof/ldc class 全族，refs 无 opcode 位按「可能 new」保守处理）把
 /// 目标类加入已实例化集合（fixpoint，晚发现的实例化经延迟分派表回灌早先
@@ -27,17 +25,17 @@
 /// 零实例化证据的调用点零出边（相对 CHA 的精度收益来源）。静态与
 /// `<clinit>` 不经分派，不收窄；private/`<init>` 等实例成员按同口径收窄
 ///（无实例化证据即无接收者实例）。种子不为其宿主类供实例化证据（canonical
-/// RTA 口径；外部实例化与反射建实例属已知欠近似面，coverage bit0 与下方
-/// 铁律声明覆盖）。铁律（对齐 reference::ResolvedCallGraph RTA 档）：RTA 档
-/// 结果不直接作删除依据——它是分析精度档，删除判死请用 CHA 档或 keep 根面。
+/// RTA 口径）。外部实例化与反射建实例不产生证据，RTA 档在这些点欠近似。
+/// RTA 档结果不直接作删除依据（对齐 reference::ResolvedCallGraph RTA 档）
+/// ——它是分析精度档，删除判死用 CHA 档或 keep 根面。
 ///
 /// 种子三档（可叠加，seed_mask 位词表）：entry_points（`public static void
 /// main(String[])` 发现，对齐 reference::isJavaMainMethod 谓词）、keep_roots
 /// （KeepTier::PublicProtected 档位投影：public 类 × public/protected 具体
 /// 方法）、显式 member_id 清单（未知 id 拒绝，Invalid）。种子级归属不落库
-/// （「从哪个种子可达」不是本批维度，见设计稿 §4）。
+/// （闭包事实不区分「从哪个种子可达」）。
 ///
-/// indy / MethodHandle 展开边为补充射入（设计稿 §2 混合口径）：调用方把
+/// indy / MethodHandle 展开边为补充射入：调用方把
 /// call_graph indyExpanded 边落解成 member_id 对经 options.indyEdges 传入，
 /// 计算面并入方法邻接（两端都必须是已登记方法，未知 id 拒绝 Invalid）；射
 /// 入后 coverage_mask bit1 置位、indy_edge_count 记去重后的边数。lambda /
@@ -47,8 +45,8 @@
 /// 失效与复用：指纹 = SHA-256(closureFingerprintPayload + 计算输入判别段)，
 /// payload 覆盖 inputs 投影 + classes/interfaces/members/refs 变更敏感聚合
 ///（ref_id 单调不复用，任何整库替换或切片替换必改聚合；聚合是变更敏感定位
-/// 非内容寻址，见设计稿 §5）；判别段（精度档字节 + indy 边清单 canonical
-/// 序列化）只在非缺省档存在——CHA 无射入批的载荷与 v9 逐字节一致。指纹 +
+/// 非内容寻址）；判别段（精度档字节 + indy 边清单 canonical 序列化）只在
+/// 非缺省档存在——CHA 无射入批不追加判别段，载荷就是图载荷。指纹 +
 /// seed_mask + precision 三匹配命中既有已收尾批 → 复用不重算（reused=true）；
 /// 不匹配 → 整体重算落新批，不增量修补。
 ///
@@ -72,8 +70,8 @@ namespace mjbase::project {
 /// @brief 闭包批次覆盖度位（closure_batches.coverage_mask 词表）。
 enum class ClosureCoverageMask : ca::u32
 {
-    RefsDirectOnly = 0x1u, ///< refs direct-only（v9 固有覆盖度，恒置位）
-    IndyEdges      = 0x2u, ///< indy 补充边已射入（v10 起由 options.indyEdges 驱动）
+    RefsDirectOnly = 0x1u, ///< refs direct-only（固有覆盖度，恒置位）
+    IndyEdges      = 0x2u, ///< indy 补充边已射入（由 options.indyEdges 驱动）
 };
 
 /// @brief 种子档位位（closure_batches.seed_mask 词表；可叠加）。
@@ -84,10 +82,10 @@ enum class ClosureSeedMask : ca::u32
     Explicit    = 0x4u, ///< 显式 member_id 清单（options.explicitSeeds）
 };
 
-/// @brief 闭包精度档（closure_batches.precision 词表，schema v10）。
+/// @brief 闭包精度档（closure_batches.precision 词表）。
 enum class ClosurePrecisionTier : ca::u32
 {
-    Cha = 0, ///< CHA：虚分派全族保守展开（v9 既有口径，缺省档）
+    Cha = 0, ///< CHA：虚分派全族保守展开（缺省档）
     Rta = 1, ///< RTA：实例化集合收窄虚分派族（Type 引用行证据，fixpoint）
 };
 
@@ -139,17 +137,17 @@ ca::Result<ReachabilityClosureStats, AnalysisDbError> computeAndStoreReachabilit
 ///        射入）。
 ///
 /// 载荷 = AnalysisDb::closureFingerprintPayload()（canonical 序列化：fp_version
-/// 字节 + inputs 投影 + 四表变更敏感聚合，设计稿 §5）。独立暴露给测试钉
+/// 字节 + inputs 投影 + 四表变更敏感聚合）。独立暴露给测试钉
 /// 失效往返（载荷逐字节对不上即指纹必不同）。
 ca::Result<std::vector<ca::u8>, AnalysisDbError> reachabilityClosureFingerprint(
     const AnalysisDb& db);
 
-/// @brief 同上，指纹覆盖全部计算输入（schema v10）。
+/// @brief 同上，指纹覆盖全部计算输入。
 ///
 /// 载荷 = 图指纹载荷 + 计算输入判别段（精度档字节；indy 边清单 sort+unique
-/// 后的 canonical 序列化）。判别段只在非缺省档存在——CHA 无射入批的载荷与
-/// v9 逐字节一致（回归门）。同图不同精度档 / 不同 indy 射入集必得不同指纹，
-/// 复用判定据此互斥。
+/// 后的 canonical 序列化）。判别段只在非缺省档存在——CHA 无射入批不追加
+/// 判别段，载荷就是图指纹载荷。同图不同精度档 / 不同 indy 射入集必得不同
+/// 指纹，复用判定据此互斥。
 ca::Result<std::vector<ca::u8>, AnalysisDbError> reachabilityClosureFingerprint(
     const AnalysisDb& db, const ReachabilityClosureOptions& options);
 

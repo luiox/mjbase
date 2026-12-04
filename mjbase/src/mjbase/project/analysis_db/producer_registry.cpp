@@ -16,10 +16,10 @@ using namespace db_detail;
 
 namespace {
 
-/// @brief 归属解析的单前缀探取（#143 3.2）：(scope_kind, scope_id) 前缀下
+/// @brief 归属解析的单前缀探取：(scope_kind, scope_id) 前缀下
 ///        batch_id 最大的批次 + 生产者身份。走 batch_scopes_owner 覆盖索引
-///        前缀下探，ORDER BY batch_id DESC LIMIT 1 无排序；单条 OR 形态实测
-///        慢 2.8 倍，勿合并。
+///        前缀下探，ORDER BY batch_id DESC LIMIT 1 无排序；单条 OR 形态
+///        更慢，勿合并。
 constexpr const char* kScopeOwnershipProbeSql =
     "SELECT s.batch_id, b.producer_id, p.key, b.kind "
     "FROM batch_scopes s "
@@ -111,7 +111,7 @@ ca::Result<ca::i64, AnalysisDbError> ProducerRegistry::registerProducer(const Db
         }
         // nowIso8601() 的临时串在本语句末销毁：视图必须挂在具名串上，
         // 挂临时串是悬空读（Windows 上凑巧读到未覆盖栈字节，Linux 上读到
-        // 乱码，CI 实证）。
+        // 乱码）。
         const std::string nowStamp = nowIso8601();
         const auto       now       = ca::str::Utf8StringRef::from_string_view(nowStamp);
         if (auto result = bindText(handle(), statement.raw, 5, now); result.is_err()) {
@@ -408,7 +408,7 @@ ca::Result<std::vector<DbProducerStats>, AnalysisDbError> ProducerRegistry::prod
 namespace mjbase::project::db_detail {
 
 const char* const kProducerRegistrySql[] = {
-    // producer 注册表（v6，#143）：登记向本库写事实的身份与逻辑写入运行。
+    // producer 注册表：登记向本库写事实的身份与逻辑写入运行。
     // producers 注册幂等（key 唯一）、id 单调只增不删；trust_level 两档，
     // 词表对齐 MaskTrustLevel 但语义独立（事实来源可信级别 vs 项目出口默认
     // 动作），不复用同一 C++ 枚举。tool_fingerprint 由注册方自报，mjbase
@@ -426,7 +426,7 @@ const char* const kProducerRegistrySql[] = {
     // 事务内写事实与作用域行，closeBatch 收尾。finished_at 空串 = 未收尾的
     // 残批（失败/中断），是合法审计状态，可读可见。kind 词表与 DbBatchKind
     // 同源；renames_write / rules_write 为覆盖层与规则面消费方预留，
-    // closure_write 为可达闭包派生事实写入（v9 #159）。
+    // closure_write 为可达闭包派生事实写入。
     "CREATE TABLE IF NOT EXISTS batches("
     "  batch_id     INTEGER PRIMARY KEY AUTOINCREMENT,"
     "  producer_id  INTEGER NOT NULL REFERENCES producers(producer_id),"
@@ -440,7 +440,7 @@ const char* const kProducerRegistrySql[] = {
     "  ref_count    INTEGER NOT NULL DEFAULT 0,"
     "  note         TEXT NOT NULL DEFAULT ''"
     ")",
-    // 作用域锚（v6 #143 3.2）：归属单位是写入运行，作用域锚记录这次运行
+    // 作用域锚：归属单位是写入运行，作用域锚记录这次运行
     // 覆盖的事实区间；逐行归属经作用域解析回答，事实表不加归属列。
     // scope_kind：0=refs_all（scope_id 恒 0）、1=input、2=class、3=member；
     // 成员登记的归属并入其所在类（ingestClasses 的 class 作用域行）。
@@ -451,7 +451,7 @@ const char* const kProducerRegistrySql[] = {
     "  PRIMARY KEY(batch_id, scope_kind, scope_id)"
     ") WITHOUT ROWID",
     // 归属解析的反向探取索引：按 (scope_kind, scope_id) 前缀取最大 batch_id
-    // （两次索引前缀探 + 取大，无全表扫；单条 OR 形态实测慢 2.8 倍）。
+    // （两次索引前缀探 + 取大，无全表扫；单条 OR 形态更慢）。
     "CREATE INDEX IF NOT EXISTS batch_scopes_owner ON batch_scopes(scope_kind, scope_id, batch_id)",
 };
 

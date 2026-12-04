@@ -154,7 +154,7 @@ ca::Result<DbEntryIngestStats, AnalysisDbError> EntryIdentity::ingestEntries(
     }
 
     if (batchId != 0) {
-        // 批次挂靠（#143 批 3）：门校验 + input 作用域行，与事实同事务。
+        // 批次挂靠：门校验 + input 作用域行，与事实同事务。
         if (auto result = validateOpenBatchForWrite(handle(), batchId); result.is_err()) {
             return errorOf(std::move(result));
         }
@@ -413,7 +413,7 @@ ca::Result<std::vector<DbEntryInfo>, AnalysisDbError> EntryIdentity::listEntries
 namespace mjbase::project::db_detail {
 
 const char* const kEntryIdentitySql[] = {
-    // 条目身份层（v3）：inputs 以 path 为身份键；entries 以 entry_id 单调
+    // 条目身份层：inputs 以 path 为身份键；entries 以 entry_id 单调
     // 分配、只增不删。同 (input_id, path) 同时至多一行活跃（partial unique
     // index），历史行靠墓碑保留。
     "CREATE TABLE IF NOT EXISTS inputs("

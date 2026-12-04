@@ -17,7 +17,7 @@ namespace mjbase::project {
 
 /// @brief 普查投影：库上的只读 SELECT 投影（类/成员/容器三面），不反向定义存储。
 
-/// @brief 类普查投影行（`censusClasses` 输出；#39 class_census 的库侧事实面）。
+/// @brief 类普查投影行（`censusClasses` 输出）。
 ///
 /// 除 `kind` 外全是库内编码事实；`kind` 是投影层派生（classifyClassKind，
 /// access + super 现算，不存储）。行序 = internal_name 升序（SQL BINARY
@@ -40,8 +40,7 @@ struct DbClassCensusRow
                                                    ///< 登记方通常取 isRegularEntryPath）
 };
 
-/// @brief 成员普查投影行（`censusMembers` 输出；#148 member_census 的库侧
-///        事实面）。
+/// @brief 成员普查投影行（`censusMembers` 输出）。
 ///
 /// 除 `native` / `origin` 外全是库内编码事实：`native` 是投影层派生（方法
 /// ACC_NATIVE 按位测试，字段恒 0）；`origin` 继承所属类分类（对 owner 内部
@@ -69,8 +68,8 @@ struct DbCensusFacetCount
 /// @brief 容器普查投影（`censusContainer` 输出；条目形态分布 + 分析事实计数）。
 ///
 /// 条目面统计活跃行（墓碑行只计总数）；路径形态 facet 由 entry_shape 判定
-/// 器在投影层现算（#121 B4 钩子：entries.kind 登记语义不变，细化切面走
-/// 投影层）。类/成员/引用计数只统计关联本输入活跃条目的类。
+/// 器在投影层现算（不改 entries.kind 的登记语义，细化切面走投影层）。
+/// 类/成员/引用计数只统计关联本输入活跃条目的类。
 struct DbContainerCensus
 {
     ca::i64             inputId = 0;
@@ -99,7 +98,7 @@ class CensusProjection : public virtual db_detail::Facet
 {
 public:
 
-    /// @brief 类普查投影：一行一类（#39 class_census 事实面）。
+    /// @brief 类普查投影：一行一类。
     ///
     /// 纯 SELECT 投影：类事实 JOIN 所属条目（byte_size / 形态旗标）+ 接口
     /// 与成员计数聚合，`ORDER BY internal_name`（BINARY 字节序，确定性）。
@@ -109,8 +108,7 @@ public:
     ca::Result<std::vector<DbClassCensusRow>, AnalysisDbError> censusClasses(
         ca::i64 inputId) const;
 
-    /// @brief 成员普查投影：一行一成员（#148 member_census 事实面；v1 范围
-    ///        = 全部成员，字段与方法都出）。
+    /// @brief 成员普查投影：一行一成员（范围 = 全部成员，字段与方法都出）。
     ///
     /// 纯 SELECT 投影：members JOIN 所属类 JOIN 所属条目，行序复合键 BINARY
     /// 升序（owner 内部名 → kind 编码序 → 名字 → 描述符，键序定死投影层）。
@@ -123,9 +121,9 @@ public:
 
     /// @brief 容器普查投影：条目形态分布 + 类/成员/引用计数（汇总面）。
     ///
-    /// 路径形态 facet 由 entry_shape 判定器现算（#121 B4 钩子：不改
-    /// entries.kind 登记语义）；facet 分布只含计数非零项。输入不存在、
-    /// 连接未打开 → `Invalid`；只读连接可用。
+    /// 路径形态 facet 由 entry_shape 判定器现算（不改 entries.kind 登记语义）；
+    /// facet 分布只含计数非零项。输入不存在、连接未打开 → `Invalid`；只读连接
+    /// 可用。
     ca::Result<DbContainerCensus, AnalysisDbError> censusContainer(ca::i64 inputId) const;
 
 protected:

@@ -43,7 +43,7 @@ ca::u32 decodeCodePoint(std::string_view text, ca::usize offset, ca::usize& cons
         if ((next & 0xC0u) != 0x80u) return 0;
         codePoint = (codePoint << 6) | (next & 0x3Fu);
     }
-    // 过长编码（ surrogates U+D800..U+DFFF 与 > U+10FFFF 由引导字节上界
+    // 过长编码（surrogates U+D800..U+DFFF 与 > U+10FFFF 由引导字节上界
     // 保证；E0 A0 段与 F0 90 段的下界在此显式复核）。
     if ((continuation == 2 && codePoint < 0x800u) ||
         (continuation == 3 && codePoint < 0x10000u)) {
@@ -96,7 +96,7 @@ const std::vector<MaskRegex>& builtinInjectionPatterns()
         std::vector<MaskRegex> compiled;
         compiled.reserve(sizeof(kBuiltinInjectionPatterns) / sizeof(kBuiltinInjectionPatterns[0]));
         for (const char* pattern : kBuiltinInjectionPatterns) {
-            auto built = MaskRegex::compile(std::string_view(pattern), /*icase=*/true);
+            auto built = MaskRegex::compile(std::string_view(pattern), true);  // icase
             if (built.is_ok()) compiled.push_back(std::move(built).unwrap());
         }
         return compiled;

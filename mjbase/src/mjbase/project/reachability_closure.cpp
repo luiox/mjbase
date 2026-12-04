@@ -14,9 +14,10 @@ namespace mjbase::project {
 /// @brief 闭包指纹算法版本字节（closure_batches.fp_version；算法变更即 bump，
 ///        旧行自证版本位——仿 method_versions 的 fp_version 模式）。
 ///
-/// v10 起指纹载荷在图载荷之外追加计算输入判别段（精度档 + indy 射入清单），
-/// 但判别段只在非缺省档存在：CHA 无射入批的载荷与 v9 逐字节一致，fp_version
-/// 字节本身不动（图聚合算法未变，见 appendComputationInputDiscriminator）。
+/// 指纹载荷在图载荷之外追加计算输入判别段（精度档 + indy 射入清单），但
+/// 判别段只在非缺省档存在：CHA 无射入批不追加判别段，既有库中已落库的
+/// CHA 批指纹保持命中，fp_version 字节不因此 bump。判别段编码见
+/// appendComputationInputDiscriminator。
 inline constexpr ca::u32 kReachabilityClosureFpVersion = 1;
 
 namespace {
@@ -133,7 +134,7 @@ struct ClosureGraph
             for (ca::usize i : members) {
                 const MethodNode& m = methods[i];
                 // 族内过滤：非 abstract、非 static、非 private、非 <init>/<clinit>
-                //（构造器与初始化器不经虚分派命中；<clinit> 只走触发边，设计稿 §3）。
+                //（构造器与初始化器不经虚分派命中；<clinit> 只走触发边）。
                 const std::string& name = nameBySlot[m.nameSlot];
                 if (name == "<init>" || name == "<clinit>") continue;
                 if (isVirtualAccess(m.access) && isConcreteAccess(m.access)) {
@@ -357,7 +358,7 @@ ca::Result<std::vector<ca::i64>, AnalysisDbError> discoverSeeds(
 //-- 指纹载荷：图载荷 + 计算输入判别段 -------------------------------------------
 
 /// @brief 载荷定宽编码：u32/i64 小端逐字节追加（canonical 序列化只需进程内
-///        确定性——载荷不持久化，库里只存哈希；与 analysis_db 同构助手）。
+///        确定性——载荷不持久化，库里只存哈希；与 closure_store 同构助手）。
 void appendU32Le(std::vector<ca::u8>& out, ca::u32 value)
 {
     for (int i = 0; i < 4; ++i) {
@@ -378,7 +379,7 @@ void appendI64Le(std::vector<ca::u8>& out, ca::i64 value)
 /// 种子档位与精度档都是计算输入的一部分，同图不同档的闭包集不同——精度档
 /// 经 closure_batches.precision 列参与复用判定，indy 射入清单则折进指纹载荷
 ///（清单逐边影响闭包集，仅靠 indy_edge_count 撑不起互斥）。判别段只在非
-/// 缺省档存在：CHA 无射入批的载荷与 v9 逐字节一致（回归门）。indy 边清单
+/// 缺省档存在：CHA 无射入批不追加判别段，载荷就是图载荷本身。indy 边清单
 /// sort+unique 后定宽编码，调用方传入顺序与重复不影响指纹。
 void appendComputationInputDiscriminator(std::vector<ca::u8>&             payload,
                                          const ReachabilityClosureOptions& options)
@@ -487,8 +488,8 @@ ca::Result<ReachabilityClosureStats, AnalysisDbError> computeAndStoreReachabilit
     }
     // default 方法冲突（sibling 接口同签名声明）：共同实现者的直接接口组内
     // 全部并集，不做 most-specific 裁决（JVM IncompatibleClassChangeError
-    // 场景宁过近似不丢真实执行边，设计稿 §3）。并集对合并顺序不敏感，最终
-    // 分割确定（族成员表再排序去重），无确定性暴露。
+    // 场景宁过近似不丢真实执行边）。并集对合并顺序不敏感，最终分割确定
+    // （族成员表再排序去重），无确定性暴露。
     for (const auto& [classId, ifaces] : g.ifacesOfClass) {
         std::unordered_map<ca::u64, ca::usize> firstDeclBySig;
         for (ca::i64 iface : ifaces) {
@@ -532,7 +533,7 @@ ca::Result<ReachabilityClosureStats, AnalysisDbError> computeAndStoreReachabilit
     sortDedupeAdj(g.classTriggers);
     sortDedupeAdj(g.typeTriggers);
 
-    //-- indy 补充边射入（设计稿 §2：refs 主图 + indy 补充边，元数据自报覆盖度）
+    //-- indy 补充边射入（refs 主图 + indy 补充边，元数据自报覆盖度）
     if (!options.indyEdges.empty()) {
         // 两端都必须是已登记方法（闭包域 = 库内成员）；未知 id → Invalid，
         // 不落批（与显式种子校验同口径）。
@@ -552,8 +553,8 @@ ca::Result<ReachabilityClosureStats, AnalysisDbError> computeAndStoreReachabilit
 
     //-- worklist 闭包（FIFO；种子升序、邻接升序、族展开升序 → 确定性）----------
     //
-    // CHA 档：方法边一律保守族展开（v9 口径逐字保留）。RTA 档：实例化集合
-    // 收窄——入口可达方法体的 Type 引用把目标类加入已实例化集合（fixpoint）；
+    // CHA 档：方法边一律保守族展开。RTA 档：实例化集合收窄——入口可达方法体
+    // 的 Type 引用把目标类加入已实例化集合（fixpoint）；
     // 实例成员目标（虚/接口/private/<init>）仅当其声明类落在某已实例化类型
     // 的祖先闭包（super 链 + 接口闭包，自含）内才可达，晚发现的实例化经
     // pendingDispatch（挂起直连目标）与已探族回灌（declsOfOwner 扫描）补可达；
@@ -645,7 +646,7 @@ ca::Result<ReachabilityClosureStats, AnalysisDbError> computeAndStoreReachabilit
         if (mit != g.adjMethod.end()) {
             for (ca::i64 target : mit->second) {
                 if (!rta) {
-                    // —— CHA 原口径（v9 逐字保留）——
+                    // —— CHA 档：保守族展开 ——
                     enqueue(target);
                     triggerClass(g.classOfMember(target));
                     // refs 无 opcode：方法边一律保守族展开（静态/私有族=自身，语义不变）

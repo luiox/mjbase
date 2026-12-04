@@ -15,25 +15,25 @@
 namespace mjbase::project {
 
 /// @file edit_ledger.hpp
-/// @brief 编辑台账的行级数据模型：三种行（事务/锚/书签）的严格解析与确定性
-///        写出、条目 digest 与容器 canonical digest 口径、活动链校验。
+/// @brief 编辑台账的行级数据模型：四种行（事务/锚/书签/头指针）的严格解析与
+///        确定性写出、条目 digest 与容器 canonical digest 口径、活动链校验。
 ///
-/// 设计定稿见 doc:schema-v2-ledger（上游 RFC 0001 §6.2/
-/// §6.4）。行模型是纯数据层：不知道容器对象，只认 uri + digest + overlay 引用；
-/// 重放与状态物料化由消费方（workspace）在其容器载体上执行。本模块与
+/// 行模型是纯数据层：不知道容器对象，只认 uri + digest + overlay 引用；重放
+/// 与状态物料化由消费方（workspace）在其容器载体上执行。本模块与
 /// project_store 同为 libca 叶子，不依赖 model。
 
-/// @brief 台账行版本（行级自描述；行级演进不触清单版本，RFC 风险 1 缓解）。
+/// @brief 台账行版本（行级自描述；行级演进不触清单版本）。
 inline constexpr ca::u32 kLedgerRowVersion = 1;
 
 /// @brief 台账引擎自述串（section 的 produced_by；仅诊断用）。
 inline constexpr const char* kLedgerEngineName = "mjbase-edit-ledger/1";
 
-/// @brief 台账 section 名前缀与代际命名（设计文档 §3.1）。
+/// @brief 台账 section 名前缀与代际命名。
 ///
-/// 活动代 = 清单中 `edit-ledger-<n>` 的最大 n；`edit-baseline-<n>` 与同号 ledger
-/// 配对（缺配对基线 = 基线取原始容器）。每次重写台账都换新代号，永不覆写
-/// 已登记 section 的字节。
+/// 活动代 = 清单中 `edit-ledger-<n>` 的最大 n。压缩时新基线以 `edit-baseline-<n>`
+/// 与新代台账同号落盘，此后 flush 只换代台账、基线沿用原名（锚行按名引用）；
+/// 无锚行 = 基线取原始容器。每次重写台账都换新代号，永不覆写已登记 section
+/// 的字节。
 inline constexpr const char* kLedgerSectionPrefix   = "edit-ledger-";
 inline constexpr const char* kBaselineSectionPrefix = "edit-baseline-";
 inline constexpr const char* kOverlaySectionPrefix = "overlay-";
@@ -46,7 +46,7 @@ enum class LedgerEntryOp : ca::u8
     Remove,   ///< uri 存在，整条删除（after 恒空串，无 payload）
 };
 
-/// @brief 事务内单条目的前后 digest 链记录（RFC §6.2 entries[]）。
+/// @brief 事务内单条目的前后 digest 链记录。
 struct LedgerEntry
 {
     ca::str::Utf8String uri;       ///< 条目 URI（非空）
@@ -74,7 +74,7 @@ struct LedgerEntry
 /// 台账本体工作在 uri + digest + 字节面，不知道"改名"；本注记是 append 方
 /// （workspace 层）在同事务内携带的语义：该事务对类/成员真名做了哪些旧值→
 /// 新值改写。字节重放不读它；undo/redo/restore 消费方读它反推分析库身份
-/// 迁移的反向/前向规格。字段语义与 AnalysisDb::DbIdentityRename 对齐
+/// 迁移的反向/前向规格。字段语义与 DbIdentityRename 对齐
 /// （member 的 owner 是类规格先行后的新内部名；newDesc 空 = 描述符保持）。
 struct LedgerIdentityRename
 {
@@ -132,7 +132,7 @@ struct LedgerTransaction
     }
 };
 
-/// @brief 压缩锚行（row=anchor）：基线推进记录与补链（设计文档 §5.5）。
+/// @brief 压缩锚行（row=anchor）：基线推进记录与补链。
 struct LedgerAnchor
 {
     ca::u64             txn = 0;             ///< 基线对应的事务号（state(txn) = 基线）
@@ -181,9 +181,9 @@ struct LedgerBookmark
 ///
 /// 台账行集只能表达「有哪些事务」，undo 态头位（落后于链尾）若无独立
 /// 行承载，装载只能取链尾——undo 作为末动作落盘后重开即被静默复活。写出层
-/// 仅在头位 ≠ 隐含头（链尾/空段基线）时落本行：常态台账字节不变，旧版读者
-/// 零感知；携带本行的台账对旧版读者 fail-closed（未知行型拒载，优于静默
-/// 复活 undo 的语义裂化）。
+/// 仅在头位 ≠ 隐含头（链尾/空段基线）时落本行：常态台账不含本行，不认识
+/// 本行型的读者零感知；携带本行的台账对其按未知行型拒载（fail-closed，优于
+/// 静默复活 undo 的语义裂化）。
 struct LedgerHead
 {
     ca::u64 txn = 0;   ///< 头事务号（0 = 基线态）
@@ -251,7 +251,7 @@ inline ca::str::Utf8String ledgerDigestOfBytes(const ca::u8* data, ca::usize siz
     return sectionContentHash(data, size);
 }
 
-/// @brief 容器 canonical 序列化器（设计文档 §1.6）。
+/// @brief 容器 canonical 序列化器。
 ///
 /// 口径：条目按 uri 字典序逐项拼接 len(uri, u64 小端) + uri 字节 +
 /// len(payload, u64 小端) + payload 字节。容器 digest = 对累计字节求
@@ -282,7 +282,7 @@ private:
 std::vector<ca::u8> serializeContainerEntries(
     const std::vector<std::pair<ca::str::Utf8String, std::vector<ca::u8>>>& sortedEntries);
 
-/// @brief 遍历 canonical 容器字节（§1.6 口径；visitor 返回 false 提前终止）。
+/// @brief 遍历 canonical 容器字节（visitor 返回 false 提前终止）。
 ///        截断/长度越界 = Section 错（基线字节已过 content_hash 校验，违约即
 ///        写方 bug 或存储损坏，fail-closed）。
 ca::Result<void, ProjectStoreError> forEachContainerEntry(

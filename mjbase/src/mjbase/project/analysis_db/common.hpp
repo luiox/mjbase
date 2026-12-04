@@ -16,8 +16,8 @@ namespace mjbase::project {
 
 /// @brief 当前 schema 版本（`PRAGMA user_version`）。不识别的版本拒绝打开。
 ///
-/// 例外：紧邻上一版的旧库以 ReadWrite 打开时原地迁移——只做零损失追加
-/// （末位追加列或纯新增表），既有数据不动；更老的版本与 ReadOnly 旧库
+/// 例外：紧邻上一版的旧库以 ReadWrite 打开时原地迁移——只重放新增分面的
+/// DDL（纯新增表或索引），既有数据不动；更老的版本与 ReadOnly 旧库
 /// fail-loud（库可重导入）。迁移步登记在 `db_detail::kSchemaMigrations`。
 inline constexpr ca::u32 kAnalysisDbSchemaVersion = 13;
 

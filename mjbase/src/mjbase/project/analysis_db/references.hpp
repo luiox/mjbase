@@ -112,7 +112,7 @@ public:
     /// - @p limit 为 0 返回空页，超出剩余行数只返回剩余行；负值 → `Invalid`；
     /// - @p offset 超过命中行数返回空页；负值 → `Invalid`；
     /// - 窗口在排序后截取：匹配与排序每次查询仍全量执行，分页省的是行对象
-    ///   构造与返回内存；游标分页不在本层预设；
+    ///   构造与返回内存；
     /// - 相邻两次分页查询之间 refs 被整体替换（如 `replaceReferences`）会使
     ///   行序重排，跨页窗口以「同一事实状态」为前提。
     ca::Result<std::vector<DbReferenceRecord>, AnalysisDbError> referencesToClassPaged(

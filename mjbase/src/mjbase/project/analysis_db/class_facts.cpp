@@ -314,7 +314,7 @@ ca::Result<ca::usize, AnalysisDbError> ClassFacts::ingestClasses(
     }
 
     if (batchId != 0) {
-        // 逐类作用域行（#143 3.6）：full_import 的 classOwnership 可答必需项。
+        // 逐类作用域行：classOwnership 的逐类归属查询依赖这些行。
         // 成员登记的归属并入其所在类（成员不落独立作用域行）。
         auto scopeInsert = prepare(handle(), kScopeRowInsertSql);
         if (scopeInsert.is_err()) return errorOf(std::move(scopeInsert));

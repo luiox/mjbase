@@ -19,10 +19,9 @@ namespace mjbase::project {
 ///        ProjectStore bundle 上的代际化落盘（flush）、压缩（手动/自动阈值）
 ///        与崩溃安全（manifest last、只删非活动代）。
 ///
-/// 设计定稿见 doc:schema-v2-ledger（上游 RFC 0001 §6.2/
-/// §6.4）。引擎工作在 uri + digest + 字节面：不知道容器对象，重放与状态物料化
-/// 由消费方在其载体上执行；引擎负责链完整性、载荷寻址、落盘协议与压缩不变量。
-/// 未绑定 bundle 时引擎是纯内存台账（flush 为 no-op），供无工程会话使用。
+/// 引擎工作在 uri + digest + 字节面：不知道容器对象，重放与状态物料化由消费方
+/// 在其载体上执行；引擎负责链完整性、载荷寻址、落盘协议与压缩不变量。未绑定
+/// bundle 时引擎是纯内存台账（flush 为 no-op），供无工程会话使用。
 
 /// @brief 事务载荷字节（pending overlay 的一道交付；ref 由 append 分配）。
 struct LedgerOverlayPayload
@@ -33,8 +32,8 @@ struct LedgerOverlayPayload
 
 /// @brief 追加事务的输入面（digest 链由调用方从工作副本实际字节算出；引擎做
 ///        链上可判部分的校验，见 append）。字符串字段 owning：调用方常以临时
-///        量传入（如 rfc3339UtcNow() 的返回值），view 会在分号处悬垂，linux
-///        实证为栈复用后的 invalid UTF-8。
+///        量传入（如 rfc3339UtcNow() 的返回值），view 会在分号处悬垂（栈复用
+///        后读到的是 invalid UTF-8）。
 struct LedgerAppendInput
 {
     std::vector<LedgerEntry>          entries;    ///< 按 uri 字典序
@@ -59,7 +58,7 @@ struct LedgerFlushReport
     std::vector<ca::str::Utf8String> released;    ///< 本次随清理事务删除的 section 名
 };
 
-/// @brief 手动压缩参数（设计文档 §5.2）。
+/// @brief 手动压缩参数。
 struct LedgerCompactRequest
 {
     /// 保留最近 N 个书签（按创建序）；上限值 = 全保留。被裁书签列名进报告。
@@ -107,7 +106,7 @@ public:
     /// 新清单）。无台账 section = 全新会话（活动链为空、基线取 baseContainer
     ///Digest 所指的原始容器）。配置取 manifest.ledgerConfig（工程配置持久面），
     /// 缺省回落 @p config。基线 section 存在时核对其 content_hash 与锚行
-    /// container（一口径两处验证，§1.6）。
+    /// container（一口径两处验证）。
     static ca::Result<EditLedgerStore, ProjectStoreError> openBundle(
         const ca::str::Utf8StringRef& bundleDir, const ca::str::Utf8StringRef& baseContainerDigest,
         const LedgerEngineConfig& config = {});
@@ -155,15 +154,15 @@ public:
     /// 活动链行的序列化字节数（阈值指标）。
     ca::u64 ledgerBytes() const;
 
-    /// @brief 载荷字节：内存 pending 优先，已落盘走清单校验读（§5.2 先 size 后
-    ///        hash）。未绑定且非 pending = NotFound。
+    /// @brief 载荷字节：内存 pending 优先，已落盘走清单校验读（先 size 后
+    ///        hash）。未绑定且非 pending、ref 未登记 = Section 错。
     ca::Result<std::vector<ca::u8>, ProjectStoreError> payloadBytes(
         const ca::str::Utf8StringRef& ref) const;
 
     /// 是否存在基线 section（压缩过）。
     bool hasBaselineSection() const { return anchor_.has_value(); }
 
-    /// 基线 section 字节（canonical 序列化；未压缩 = NotFound——基线取原始容器，
+    /// 基线 section 字节（canonical 序列化；未压缩 = Section 错——基线取原始容器，
     /// 由消费方回落）。
     ca::Result<std::vector<ca::u8>, ProjectStoreError> baselineBytes() const;
 
@@ -174,13 +173,14 @@ public:
 
     //-- 变更 -----------------------------------------------------------------
 
-    /// @brief 追加事务（parent = 当前头，放弃头之后的尾分支及其书签——对齐
-    ///        旧实现 commit 清 redo 栈；事务号单调不复用）。
+    /// @brief 追加事务（parent = 当前头；放弃头之后的尾分支及其书签，即清
+    ///        redo 栈；事务号单调不复用）。
     ///
-    /// 引擎校验（Section 错当场拒绝）：entries 按 uri 字典序且不重复；digest
-    /// 形状与 op 相容（行级纪律）；链上可判部分——条目 before 必须等于该 uri
-    /// 上一次 touch 的 after（无 touch 的基线侧由消费方重放时以实际字节核对）；
-    /// payloads 覆盖全部引用的 ref。
+    /// 引擎校验（当场拒绝；除 digest 链断裂为 Section 错外，其余均为 Schema
+    /// 错）：entries 按 uri 字典序且不重复；digest 形状与 op 相容（行级纪律）；
+    /// 链上可判部分——条目 before 必须等于该 uri 上一次 touch 的 after（无
+    /// touch 的基线侧由消费方重放时以实际字节核对）；payloads 覆盖全部引用
+    /// 的 ref。
     ca::Result<LedgerTransaction, ProjectStoreError> append(const LedgerAppendInput& input);
 
     /// @brief 头指针回退/前进（undo/redo 用；不记新事务）。
@@ -214,29 +214,29 @@ public:
     /// 当前活动代（0 = 尚无落盘台账）。
     ca::u32 generation() const { return generation_; }
 
-    /// @brief flush（设计文档 §3.2，manifest last）：落 overlay sections → 新代
-    ///        台账 section → manifest 事务 upsert → 清理事务删除待释放（只删
-    ///        非活动代）→ 释放内存 pending。未绑定 / 无 pending 且头位与落盘
-    ///        态一致 = no-op。崩溃任一点旧代完整（§3.2/§3.4）；重试同字节幂等。
+    /// @brief flush（manifest last）：落 overlay sections → 新代台账 section →
+    ///        manifest 事务 upsert → 清理事务删除待释放（只删非活动代）→ 释放
+    ///        内存 pending。未绑定，或无 pending、无待释放且头位与落盘态一致时
+    ///        为 no-op。崩溃任一点旧代完整；重试同字节幂等。
     ca::Result<LedgerFlushReport, ProjectStoreError> flush(const std::string& createdAt);
 
     //-- 压缩 -----------------------------------------------------------------
 
-    /// 自动压缩阈值判定（flush/savepoint 时机查视；§5.3）。
+    /// 自动压缩阈值判定（flush/savepoint 时机查视）。
     bool shouldAutoCompact() const;
 
-    /// @brief 保留点计算（§5.1）：clamp(head − keepUndoDepth, 基点,
+    /// @brief 保留点计算：clamp(head − keepUndoDepth, 基点,
     ///        最老存活书签事务号)；自动路径 keepUndoDepth 取配置 min_undo_depth、
     ///        书签全保留。返回值 ≤ 基点 = 不可推进（自动路径跳过）。
     ca::u64 retentionPoint(const LedgerCompactRequest& request, bool automatic,
                            std::vector<ca::str::Utf8String>* droppedBookmarks) const;
 
-    /// @brief 压缩（§5.4）：物化基线由消费方按 retentionPoint 预先完成并以
+    /// @brief 压缩：物化基线由消费方按 retentionPoint 预先完成并以
     ///        canonical 字节交入；引擎原子写新基线 + 新代台账 → manifest 换代
     ///        → 旧代/失引 overlay 入待释放并随即清理。
     ///
     /// 自动路径书签零失效（保留点不越过最老存活书签）；手动路径可显式丢弃更
-    /// 早书签（列名进报告）。undo 深度承诺按 §5.1 形式化。
+    /// 早书签（列名进报告）。
     ca::Result<LedgerCompactReport, ProjectStoreError> compact(
         const LedgerCompactRequest& request, const std::vector<ca::u8>& baselineCanonicalBytes,
         std::string_view createdAt, bool automatic);

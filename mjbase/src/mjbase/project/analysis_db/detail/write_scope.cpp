@@ -32,9 +32,9 @@ ca::Result<void, AnalysisDbError> validateRegisteredProducer(sqlite3* db, ca::i6
     return ca::Ok();
 }
 
-/// @brief 写入口的批次挂靠门（#143 批 3 fail-loud 拒绝面）：batchId 必须
-///        已注册且未收尾；调用方保证 batchId != 0（0 = 无批写入，不调本门）。
-///        在调用方事务内执行：BEGIN IMMEDIATE 持写锁后校验与写入原子。
+/// @brief 写入口的批次挂靠门：batchId 必须已注册且未收尾，否则 `Invalid`；
+///        调用方保证 batchId != 0（0 = 无批写入，不调本门）。在调用方事务
+///        内执行：BEGIN IMMEDIATE 持写锁后校验与写入原子。
 ca::Result<void, AnalysisDbError> validateOpenBatchForWrite(sqlite3* db, ca::i64 batchId)
 {
     auto selected = prepare(db, "SELECT finished_at FROM batches WHERE batch_id=?1");
