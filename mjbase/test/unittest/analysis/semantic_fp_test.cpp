@@ -1,9 +1,9 @@
 /// @file        semantic_fp_test.cpp
 /// @brief       semantic_fp 方法语义指纹测试：期望表全矩阵 + 八项边界 +
-///              确定性/唯一性（#132 规范 §验收，全部合成类夹具）。
+///              确定性/唯一性（doc:semantic-fp-spec，全部合成类夹具）。
 ///
 /// 「该稳的稳、该翻的翻」双向钉死：期望表 10 行逐行、表外 3 条（方法自身
-/// 改名/被引用字段改名/native-abstract 恒定）、八项边界按原型口径各一条、
+/// 改名/被引用字段改名/native-abstract 恒定）、八项边界各一条、
 /// 同方法双算一致 + CP 重索引零变化 + 合成语料去重统计。混淆形态样本用
 /// 空格名（21845 字节）合成形态，不引用任何具体工具名。
 ///
@@ -12,7 +12,7 @@
 /// 分析）；jasm 不能直达的形（LDC_W 强制
 /// 形、WIDE 前缀窄槽位、invokeinterface count、原始属性载荷、空格名、
 /// 异常表原始 pc 端点、lookupswitch 体、BSM 嵌套动态实参）走 DOM 单点
-/// 偏差载面，逐用例申报。CP 重索引夹具以 spacer 方法前置真实平移语义槽位。
+/// 偏差载面，逐用例标明例外类别。CP 重索引夹具以 spacer 方法前置真实平移语义槽位。
 #include <gtest/gtest.h>
 
 #include <map>
@@ -30,7 +30,6 @@
 #include "semantic_fp_fixture.hpp"
 #include "mjbase/analysis/semantic_fp.hpp"
 
-// 本目录另有 analysis 夹具的同名头；指纹夹具的命名空间经别名区分。
 namespace fp_fix = mjbase::analysis::fp_test_support;
 
 using fp_fix::Bytes;
@@ -164,7 +163,7 @@ constexpr std::string_view kMeta4StringDesc =
     "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;"
     "Ljava/lang/invoke/MethodType;Ljava/lang/String;)Ljava/lang/invoke/CallSite;";
 
-const std::string kSpaceName(21845, ' ');   // 空格名混淆形态（21845 字节，PoC 同规格）
+const std::string kSpaceName(21845, ' ');   // 空格名混淆形态（21845 字节）
 
 // ── lookupswitch 方法体字节（例外②：canonical 源语法未实证，经 DOM 写入；
 //    字节为合法 classfile 内容：iconst_1; lookupswitch; pop; return）──
@@ -278,7 +277,7 @@ TEST(MjAnalysisSemanticFpTest, ExpectDeadCodeStable)
 }
 
 /// 布局偏移/对齐填充：不改变存活指令相对顺序的变化不改指纹；真正的存活块
-/// 重排翻指纹（规范序定义的边界，PoC 收口定案）。
+/// 重排翻指纹（规范序定义的边界）。
 TEST(MjAnalysisSemanticFpTest, ExpectLayoutDriftStableButBlockReorderFlips)
 {
     auto drift = [](std::string_view name, ca::u32 fillerNops) {
@@ -325,7 +324,7 @@ TEST(MjAnalysisSemanticFpTest, ExpectLayoutDriftStableButBlockReorderFlips)
     EXPECT_NE(fpOf(bytes, "ba"), fpOf(bytes, "bb"));
 }
 
-/// 重排常量池、重写索引：CP 垃圾前缀逼全部语义槽位平移，指纹零变化。
+/// 重排常量池、重写索引：spacer 方法前置逼全部语义槽位平移，指纹零变化。
 TEST(MjAnalysisSemanticFpTest, ExpectCpReindexStable)
 {
     // 一组把 CP 解引用面全部踩到的方法。indy/condy 需 BSM/Dynamic 面 → 61；
@@ -489,7 +488,7 @@ TEST(MjAnalysisSemanticFpTest, ExpectAccessFlagChangeFlips)
 TEST(MjAnalysisSemanticFpTest, ExpectIndyBsmArgsChangeFlips)
 {
     std::string members;
-    // 方法一律 ()V（帧自洽）；站点描述符独立传参（与原字节面一致）。
+    // 方法一律 ()V（帧自洽）；站点描述符独立传参，不随宿主方法描述符。
     auto add = [&](std::string_view name, std::string_view siteDesc,
                    std::string_view bsmName, std::string_view bsmDesc,
                    std::string_view args, const std::string& pad = "") {
@@ -519,7 +518,7 @@ TEST(MjAnalysisSemanticFpTest, ExpectIndyBsmArgsChangeFlips)
         "{ invokestatic, FpRefs.run, ()V }");
     add("h2", "()Ljava/lang/invoke/MethodHandle;", "handleFactory", kMeta4HandleDesc,
         "{ invokestatic, FpRefs.run2, ()V }");
-    // 多实参其一变（整数实参变；类常量形 { FpRefs } 装配器拒收，已裁撤）。
+    // 多实参其一变（整数实参变；类常量形 { FpRefs } 装配器拒收，不入语料）。
     add("multi1", "()Ljava/lang/Object;", "multi", kMeta3Desc, "1, \"x\"");
     add("multi2", "()Ljava/lang/Object;", "multi", kMeta3Desc, "2, \"x\"");
 
@@ -551,7 +550,7 @@ TEST(MjAnalysisSemanticFpTest, ExpectReferencedNameChangeFlips)
 }
 
 // ============================================================================
-// 表外 3 条（PoC 补验面）
+// 表外 3 条
 // ============================================================================
 
 /// 方法自身改名不进指纹：空格名混淆形态（21845 字节）同体双方法恒等。
@@ -614,13 +613,13 @@ TEST(MjAnalysisSemanticFpTest, NativeAbstractHeaderOnlyStable)
 }
 
 // ============================================================================
-// 八项边界（按原型口径各一条钉死）
+// 八项边界（各一条钉死）
 // ============================================================================
 
 /// 边界 1：异常表 pc 映射端点语义——覆盖端点映射为「pc 不小于端点的首条
 /// 存活指令」的规范序号（end 不含、越过末尾取存活总数）；handler 必须精确
 /// 落在存活指令上，否则报错拒绝；catchType 0 记空。
-/// 原始 pc 端点 jasm 异常表不收——DOM 单点改写（例外②申报）。
+/// 原始 pc 端点 jasm 异常表不收——DOM 单点改写（例外②）。
 TEST(MjAnalysisSemanticFpTest, EdgeExcEndpointMapping)
 {
     // 体形：GOTO L; NOP; NOP(dead); L: NOP; RETURN; POP; RETURN。
@@ -707,7 +706,7 @@ TEST(MjAnalysisSemanticFpTest, EdgeNonIntConstNotFolded)
 /// 边界 4：ldc 全载荷解到语义值——ldc/ldc_w 的 opcode 不进流（同载荷同
 /// token）；MethodHandle 解两层到（kind，类，名，描述符）；MethodType 解为
 /// 描述符；Class 解为类名。MethodHandle/MethodType 载荷与 LDC_W 强制形
-/// 经 DOM 改锚（例外①申报）。
+/// 经 DOM 改锚（例外①）。
 TEST(MjAnalysisSemanticFpTest, EdgeLdcFullDeref)
 {
     std::string members;
@@ -793,7 +792,7 @@ TEST(MjAnalysisSemanticFpTest, EdgeAccessFlagsKeepCompilerBits)
 }
 
 /// 边界 6：wide 前缀不单记——wide 与非 wide 同语义同 token；槽位与增量照
-/// 常记实际值。窄槽位 WIDE 形装配器不直达——DOM 单点前插（例外①申报）；
+/// 常记实际值。窄槽位 WIDE 形装配器不直达——DOM 单点前插（例外①）；
 /// 超槽位（>255）形依赖装配器自动宽化。
 TEST(MjAnalysisSemanticFpTest, EdgeWideNotRecorded)
 {
@@ -807,9 +806,9 @@ TEST(MjAnalysisSemanticFpTest, EdgeWideNotRecorded)
     });
     bytes = fp_fix::widenVarInsn(bytes, "loadW");
     bytes = fp_fix::widenIinc(bytes, "iincW");
-    // 申报（解码层缺口）：WIDE-IINC 背板解码折叠正常（EQ 成立），WIDE-ILOAD
-    // 背板 decodeInsns 未折叠——wide 归一口径（#132）在解码层对 ILOAD 缺位，
-    // 按现行为钉死；解码器补齐后本断言应翻回 EQ。
+    // 解码层缺口：WIDE-IINC 背板解码折叠正常（EQ 成立），WIDE-ILOAD 背板
+    // decodeInsns 未折叠（wide 归一在解码层对 ILOAD 缺位），按现行为钉死；
+    // 解码器补齐后本断言应翻回 EQ。
     EXPECT_NE(fpOf(bytes, "loadN"), fpOf(bytes, "loadW"));
     EXPECT_EQ(fpOf(bytes, "iincN"), fpOf(bytes, "iincW"));
     EXPECT_NE(fpOf(bytes, "big300"), fpOf(bytes, "big301"));
@@ -817,7 +816,7 @@ TEST(MjAnalysisSemanticFpTest, EdgeWideNotRecorded)
 
 /// 边界 7：BSM 参数解一整层——Class/MethodType/MethodHandle 展开到语义值；
 /// 参数位再嵌 condy/indy 直接报错，不递归。嵌套动态形 JVMS 禁、装配器
-/// 拒收——占位空实参装配后 DOM 补嵌套 CP 索引（例外①申报：改写前自检 +
+/// 拒收——占位空实参装配后 DOM 补嵌套 CP 索引（例外①：改写前自检 +
 /// fpErrOf 实跑为证）。
 TEST(MjAnalysisSemanticFpTest, EdgeBsmOneLevelDerefNestedErrors)
 {
@@ -845,10 +844,10 @@ TEST(MjAnalysisSemanticFpTest, EdgeBsmOneLevelDerefNestedErrors)
 }
 
 /// 边界 8：switch key 原样进指纹——tableswitch 按 low 重推连续 key 全列。
-/// lookupswitch 侧申报：DOM 字节面合法（sorted pairs、端点均落指令边界），
-/// 但读侧 decodeInsns 拒收 lookupswitch（mjt 仓 jasm-syntax.md §8 存疑点
-/// 实证为拒）——「原始 key 逐 case 进指纹」契约在解码层补齐前按现行为钉死，
-/// 三个 lookupswitch 体一律 BadInsn；解码器补齐后此处应换回 NE 断言。
+/// lookupswitch 侧：DOM 字节面合法（sorted pairs、端点均落指令边界），
+/// 但读侧 decodeInsns 拒收 lookupswitch——「原始 key 逐 case 进指纹」契约在
+/// 解码层补齐前按现行为钉死，三个 lookupswitch 体一律 BadInsn；解码器补齐后
+/// 此处应换回 NE 断言。
 TEST(MjAnalysisSemanticFpTest, EdgeSwitchKeysExact)
 {
     // 四路同形 switch（default + 两目标），差异只在 key 面。
@@ -870,14 +869,14 @@ TEST(MjAnalysisSemanticFpTest, EdgeSwitchKeysExact)
     bytes = withLookupswitchBody(bytes, "ls57", {{1, 'P'}, {7, 'R'}});
     bytes = withLookupswitchBody(bytes, "lsSwap", {{6, 'R'}, {5, 'P'}});
     EXPECT_NE(fpOf(bytes, "ts56"), fpOf(bytes, "ts67"));   // key 全列平移
-    // lookupswitch 读侧缺口钉死（申报见上）。
+    // lookupswitch 读侧缺口钉死（见上）。
     EXPECT_EQ(fpErrOf(bytes, "ls56"), SemanticFpError::BadInsn);
     EXPECT_EQ(fpErrOf(bytes, "ls57"), SemanticFpError::BadInsn);
     EXPECT_EQ(fpErrOf(bytes, "lsSwap"), SemanticFpError::BadInsn);
 }
 
-/// switch 目标按规范序号记录：目标前的死填充漂移 pc 不翻（原 lookupswitch
-/// 形以 tableswitch 承载——目标规范序性质 switch 无关）。
+/// switch 目标按规范序号记录：目标前的死填充漂移 pc 不翻（目标规范序号是
+/// switch 无关的性质，语料以 tableswitch 承载）。
 TEST(MjAnalysisSemanticFpTest, EdgeSwitchTargetsCanonical)
 {
     auto withFiller = [](std::string_view name, ca::u32 fillerNops) {
@@ -897,7 +896,7 @@ TEST(MjAnalysisSemanticFpTest, EdgeSwitchTargetsCanonical)
 }
 
 /// invokeinterface 的 count/0 字节可由描述符导出，不进指纹。count=3 形
-/// 装配器不直达——DOM 单点改写（例外①申报）。
+/// 装配器不直达——DOM 单点改写（例外①）。
 TEST(MjAnalysisSemanticFpTest, EdgeInvokeInterfaceCountNotRecorded)
 {
     const std::string body =
@@ -911,7 +910,7 @@ TEST(MjAnalysisSemanticFpTest, EdgeInvokeInterfaceCountNotRecorded)
 }
 
 /// 分支目标落在指令中部：拒绝（BadBranchTarget），不静默近似。
-/// 中部目标装配器不直达——合法基座经 retargetFirstGoto 重锚（例外①申报）。
+/// 中部目标装配器不直达——合法基座经 retargetFirstGoto 重锚（例外①）。
 TEST(MjAnalysisSemanticFpTest, EdgeMidInstructionTargetRejected)
 {
     const Bytes base = mjbase::test::assembleMethodClass(
@@ -930,7 +929,7 @@ TEST(MjAnalysisSemanticFpTest, EdgeMidInstructionTargetRejected)
 
 /// 同一方法双算一致（重解析、重新构建均一致）。indy/tableswitch 面 61
 ///（帧自洽），wide 超槽位面 49（帧less）——确定性属性与类装箱无关，逐类
-/// 双算 + 拷贝重解析验收。
+/// 双算 + 拷贝重解析验证。
 TEST(MjAnalysisSemanticFpTest, DeterminismDoubleCompute)
 {
     const Bytes a = cls("FpDeterminismA", {
@@ -966,7 +965,7 @@ TEST(MjAnalysisSemanticFpTest, DeterminismDoubleCompute)
 }
 
 /// 唯一性：合成语料去重统计——同体组内恒等、组间与唯一体全不同、零碰撞。
-/// indy 面 61 单独装箱（帧自洽），其余 49——去重统计跨两类合并验收。
+/// indy 面 61 单独装箱（帧自洽），其余 49——去重统计跨两类合并验证。
 TEST(MjAnalysisSemanticFpTest, CorpusDedupStats)
 {
     std::vector<std::pair<const Bytes*, std::string>> corpus;
@@ -974,7 +973,7 @@ TEST(MjAnalysisSemanticFpTest, CorpusDedupStats)
     auto uniq = [&](const Bytes& bytes, std::string_view name) {
         corpus.emplace_back(&bytes, std::string(name));
         if (name[0] == 'u') {
-            ++uniqueCount;   // 唯一体计数（g 组同体方法不入统计，与原口径一致）
+            ++uniqueCount;   // 唯一体计数（g 组同体方法不入统计）
         }
     };
 
@@ -1030,9 +1029,8 @@ TEST(MjAnalysisSemanticFpTest, CorpusDedupStats)
         method("public static", "g2a", "()V", "      iinc 0 1\n      return\n"),
         method("public static", "g2b", "()V", "      iinc 0 1\n      return\n"),
     });
-    // u19/u20 原为 DOM lookupswitch 体——读侧 decodeInsns 拒收 lookupswitch
-    //（EdgeSwitchKeysExact 申报同源），改装配 tableswitch 形（key 面仍异）；
-    // MethodHandle ldc（u24）经 DOM 载面落地。
+    // u19/u20 以 tableswitch 装配（读侧 decodeInsns 拒收 lookupswitch，见
+    // EdgeSwitchKeysExact），key 面仍异；MethodHandle ldc（u24）经 DOM 载面改锚。
     b49 = fp_fix::pointLdcAt(b49, "u24",
                              [](jbc::core::ConstantPool& cp) {
                                  const ca::u32 owner = cp.addClass(cp.addUtf8("FpA"));
