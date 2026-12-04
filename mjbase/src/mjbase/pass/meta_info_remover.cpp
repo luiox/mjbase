@@ -12,6 +12,7 @@
 #include "jbc/type/signature.hpp"
 #include "libca/core/tag_cast.hpp"
 #include "mjbase/util/access_flags.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 namespace mjbase::pass {
 
@@ -54,15 +55,6 @@ constexpr std::string_view kRecord                    = "Record";
 bool slotNameIs(const ClassFile& cf, const AttrSlot& slot, std::string_view name)
 {
     return cf.cp.utf8Equals(slot.nameCp, name);
-}
-
-/// 按名查找属性槽；未命中返回 nullptr。
-AttrSlot* findSlot(ClassFile& cf, std::vector<AttrSlot>& attrs, std::string_view name)
-{
-    for (AttrSlot& slot : attrs) {
-        if (slotNameIs(cf, slot, name)) return &slot;
-    }
-    return nullptr;
 }
 
 /// 摘除属性表中所有命中名单的槽；返回是否发生摘除。
@@ -254,7 +246,7 @@ bool filterTypeAnnotationSlots(ClassFile&             cf,
 /// 变化。
 bool filterCodeNestedTypeAnnotationSlots(ClassFile& cf, MemberInfo& m, const AnnoFilter filter)
 {
-    AttrSlot* codeSlot = findSlot(cf, m.attrs, kCode);
+    AttrSlot* codeSlot = util::findAttrByName(cf.cp, m.attrs, kCode);
     if (codeSlot == nullptr) return false;
     auto decoded = cf.decodeCode(m);
     if (decoded.is_err()) return false;
@@ -273,7 +265,7 @@ bool filterCodeNestedTypeAnnotationSlots(ClassFile& cf, MemberInfo& m, const Ann
 /// 失败/无可摘槽时保持原样。
 bool removeCodeNestedDebugInfo(ClassFile& cf, MemberInfo& m)
 {
-    AttrSlot* codeSlot = findSlot(cf, m.attrs, kCode);
+    AttrSlot* codeSlot = util::findAttrByName(cf.cp, m.attrs, kCode);
     if (codeSlot == nullptr) return false;
     auto decoded = cf.decodeCode(m);
     if (decoded.is_err()) return false;
@@ -306,7 +298,7 @@ bool removeCodeNestedDebugInfo(ClassFile& cf, MemberInfo& m)
 /// 无 Record 槽/解码失败/类型不符保守保持原样。返回是否发生任何变化。
 bool clearRecordComponentAnnotationSlots(ClassFile& cf)
 {
-    AttrSlot* recordSlot = findSlot(cf, cf.attrs, kRecord);
+    AttrSlot* recordSlot = util::findAttrByName(cf.cp, cf.attrs, kRecord);
     if (recordSlot == nullptr) return false;
     auto d = decodeRecordBody(cf, *recordSlot);
     if (d.is_err()) return false;
@@ -387,7 +379,7 @@ bool signatureSlotIsValid(ClassFile& cf, AttrSlot& slot, jbc::type::SignatureFor
 bool removeIllegalSignatureSlot(ClassFile& cf, std::vector<AttrSlot>& attrs,
                                 jbc::type::SignatureForm form)
 {
-    AttrSlot* slot = findSlot(cf, attrs, kSignature);
+    AttrSlot* slot = util::findAttrByName(cf.cp, attrs, kSignature);
     if (slot == nullptr) return false;
     if (signatureSlotIsValid(cf, *slot, form)) return false;
     for (std::size_t i = attrs.size(); i-- > 0;) {
@@ -494,7 +486,7 @@ void methodParamLayoutOf(const std::vector<ca::u8>& bytes, ca::u32& count, std::
 /// u2 非标形都接，其余保守跳过）。返回是否发生改写。
 bool clearIllegalParameterAccess(ClassFile& cf, std::vector<AttrSlot>& attrs)
 {
-    AttrSlot* slot = findSlot(cf, attrs, kMethodParameters);
+    AttrSlot* slot = util::findAttrByName(cf.cp, attrs, kMethodParameters);
     if (slot == nullptr) return false;
     // 非法参数访问位的 u16 并集（SUPER/VOLATILE/VARARGS 三常量
     // 承载 module 语境别名位 OPEN/TRANSITIVE/STATIC_PHASE 与 SYNCHRONIZED/

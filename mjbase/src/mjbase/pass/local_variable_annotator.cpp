@@ -26,6 +26,7 @@
 #include "mjbase/spi/common_super_resolver.hpp"
 #include "mjbase/spi/strict_type_resolver.hpp"
 #include "mjbase/util/access_flags.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 namespace mjbase::pass {
 
@@ -45,15 +46,6 @@ constexpr std::string_view kCode                     = "Code";
 constexpr std::string_view kLocalVariableTable       = "LocalVariableTable";
 constexpr std::string_view kLocalVariableTypeTable   = "LocalVariableTypeTable";
 constexpr ca::usize        kNoSegment                = static_cast<ca::usize>(-1);
-
-/// 属性槽按名定位（逐字节比较；CP 只追加，索引等值不可靠）。
-AttrSlot* findSlot(ClassFile& cf, std::vector<AttrSlot>& attrs, std::string_view name)
-{
-    for (AttrSlot& slot : attrs) {
-        if (cf.cp.utf8Equals(slot.nameCp, name)) return &slot;
-    }
-    return nullptr;
-}
 
 /// 扫描式 Utf8 intern：命中返回原索引，避免重复写调试表时膨胀常量池。
 ca::u32 internUtf8(ClassFile& cf, std::string_view text)
@@ -217,7 +209,7 @@ std::optional<MethodResult> annotateMethod(jbc::ir::ClassSession& session, ca::u
     jbc::ir::CodeUnit& code = *std::move(promoted).unwrap();
 
     ClassFile& cf = session.backing();
-    AttrSlot*  codeSlot = findSlot(cf, cf.methods[method.backingIndex].attrs, kCode);
+    AttrSlot*  codeSlot = util::findAttrByName(cf.cp, cf.methods[method.backingIndex].attrs, kCode);
     if (codeSlot == nullptr) return std::nullopt;
     auto decodedCode = cf.decodeAttr(*codeSlot);
     if (decodedCode.is_err()) return std::nullopt;

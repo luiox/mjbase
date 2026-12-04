@@ -17,6 +17,7 @@
 #include "mjbase/analysis/cp_refs.hpp"
 #include "mjbase/hierarchy/summary.hpp"
 #include "mjbase/asm/analyzer/reflection_interpreter.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 namespace mjbase::reference {
 
@@ -170,15 +171,6 @@ struct RawCursor
         return true;
     }
 };
-
-const AttrSlot* findAttrByName(const std::vector<AttrSlot>&    attrs,
-                               const jbc::core::ConstantPool& cp, std::string_view name)
-{
-    for (const AttrSlot& slot : attrs) {
-        if (cp.utf8Of(slot.nameCp) == name) return &slot;
-    }
-    return nullptr;
-}
 
 /// 解码属性槽为 jbc 建模体（AnnotationsAttr / RawAttr 等）；失败返回 nullptr。
 const jbc::core::AttrBody* decodeAttrBody(jbc::core::ClassFile& cf, const AttrSlot& slot)
@@ -424,7 +416,7 @@ void ReferenceIndex::indexClassHeader(jbc::ir::ClassSession& session,
     // ── 类级元数据（Signature/注解族走 jbc 建模体；其余从 RawAttr 字节按 JVMS 布局解析）──
     {
         // Signature（typed SignatureAttr）
-        if (const AttrSlot* slot = findAttrByName(cf.attrs, cp, "Signature")) {
+        if (const AttrSlot* slot = util::findAttrByName(cp, cf.attrs, "Signature")) {
             if (const auto* attr = decodeSignatureAttr(cf, *slot)) {
                 types.clear();
                 appendSignatureTypes(cp.utf8Of(attr->signatureCp), types);
@@ -437,7 +429,7 @@ void ReferenceIndex::indexClassHeader(jbc::ir::ClassSession& session,
         for (const std::string_view attrName :
              {std::string_view{"RuntimeVisibleAnnotations"},
               std::string_view{"RuntimeInvisibleAnnotations"}}) {
-            if (const AttrSlot* slot = findAttrByName(cf.attrs, cp, attrName)) {
+            if (const AttrSlot* slot = util::findAttrByName(cp, cf.attrs, attrName)) {
                 if (const auto* anno = decodeAnnotationsAttr(cf, *slot)) {
                     types.clear();
                     appendAnnotationAttrTypes(*anno, cp, types);
@@ -449,7 +441,7 @@ void ReferenceIndex::indexClassHeader(jbc::ir::ClassSession& session,
         }
         // EnclosingMethod：typed 体公开入口解码
         //（不触碰槽状态）。
-        if (const AttrSlot* slot = findAttrByName(cf.attrs, cp, "EnclosingMethod")) {
+        if (const AttrSlot* slot = util::findAttrByName(cp, cf.attrs, "EnclosingMethod")) {
             auto d = decodeEnclosingMethodBody(cf, *slot);
             if (d.is_ok()) {
                 const auto body = std::move(d).unwrap();
@@ -460,7 +452,7 @@ void ReferenceIndex::indexClassHeader(jbc::ir::ClassSession& session,
         }
         // NestHost / NestMembers / PermittedSubclasses：typed 体公开入口解码
         //（不触碰槽状态）。
-        if (const AttrSlot* slot = findAttrByName(cf.attrs, cp, "NestHost")) {
+        if (const AttrSlot* slot = util::findAttrByName(cp, cf.attrs, "NestHost")) {
             auto d = decodeNestHostBody(cf, *slot);
             if (d.is_ok()) {
                 const auto body = std::move(d).unwrap();
@@ -474,7 +466,7 @@ void ReferenceIndex::indexClassHeader(jbc::ir::ClassSession& session,
              {std::string_view{"NestMembers"}, std::string_view{"PermittedSubclasses"}}) {
             // 体同构但 typed 面各归各：两名字各走各的公开解码入口。
             if (attrName == "NestMembers") {
-                if (const AttrSlot* slot = findAttrByName(cf.attrs, cp, attrName)) {
+                if (const AttrSlot* slot = util::findAttrByName(cp, cf.attrs, attrName)) {
                     auto d = decodeNestMembersBody(cf, *slot);
                     if (d.is_ok()) {
                         const auto body = std::move(d).unwrap();
@@ -488,7 +480,7 @@ void ReferenceIndex::indexClassHeader(jbc::ir::ClassSession& session,
                 }
             }
             else {
-                if (const AttrSlot* slot = findAttrByName(cf.attrs, cp, attrName)) {
+                if (const AttrSlot* slot = util::findAttrByName(cp, cf.attrs, attrName)) {
                     auto d = decodePermittedSubclassesBody(cf, *slot);
                     if (d.is_ok()) {
                         const auto body = std::move(d).unwrap();
@@ -505,7 +497,7 @@ void ReferenceIndex::indexClassHeader(jbc::ir::ClassSession& session,
         // InnerClasses：inner + outer 两个类名；
         // typed 体公开入口解码（同上），outer==0 匿名形态原样收集空名由
         // appendClassTypeRef 丢弃。
-        if (const AttrSlot* slot = findAttrByName(cf.attrs, cp, "InnerClasses")) {
+        if (const AttrSlot* slot = util::findAttrByName(cp, cf.attrs, "InnerClasses")) {
             auto d = decodeInnerClassesBody(cf, *slot);
             if (d.is_ok()) {
                 const auto body = std::move(d).unwrap();
@@ -521,7 +513,7 @@ void ReferenceIndex::indexClassHeader(jbc::ir::ClassSession& session,
         // Record：组件描述符（StructuralMetadata）+ 组件内嵌注解（Annotation）。
         // typed 体公开入口解码（不触碰槽状态）；组件嵌套 Signature/注解槽走
         // 各自 typed 解码面。
-        if (const AttrSlot* slot = findAttrByName(cf.attrs, cp, "Record")) {
+        if (const AttrSlot* slot = util::findAttrByName(cp, cf.attrs, "Record")) {
             auto d = decodeRecordBody(cf, *slot);
             if (d.is_ok()) {
                 const auto body = std::move(d).unwrap();
@@ -562,7 +554,7 @@ void ReferenceIndex::indexClassHeader(jbc::ir::ClassSession& session,
         // Module + ModuleMainClass。
         // typed 体公开入口解码（不触碰槽状态）；requires/
         // exports/opens 不产生类引用，结构跳过。
-        if (const AttrSlot* slot = findAttrByName(cf.attrs, cp, "ModuleMainClass")) {
+        if (const AttrSlot* slot = util::findAttrByName(cp, cf.attrs, "ModuleMainClass")) {
             auto d = decodeModuleMainClassBody(cf, *slot);
             if (d.is_ok()) {
                 auto body = std::move(d).unwrap();
@@ -571,7 +563,7 @@ void ReferenceIndex::indexClassHeader(jbc::ir::ClassSession& session,
                                    TypeReferenceKind::StructuralMetadata);
             }
         }
-        if (const AttrSlot* slot = findAttrByName(cf.attrs, cp, "Module")) {
+        if (const AttrSlot* slot = util::findAttrByName(cp, cf.attrs, "Module")) {
             auto d = decodeModuleBody(cf, *slot);
             if (d.is_ok()) {
                 const auto body = std::move(d).unwrap();
@@ -640,7 +632,7 @@ void ReferenceIndex::indexFieldUnit(jbc::ir::ClassSession& session,
             appendFieldScopedTypeRef(type, TypeReferenceKind::FieldDeclarationDescriptor);
         }
         if (const AttrSlot* slot =
-                findAttrByName(backing.attrs, cp, "Signature")) {
+                util::findAttrByName(cp, backing.attrs, "Signature")) {
             if (const auto* attr = decodeSignatureAttr(cf, *slot)) {
                 types.clear();
                 appendSignatureTypes(cp.utf8Of(attr->signatureCp), types);
@@ -652,7 +644,7 @@ void ReferenceIndex::indexFieldUnit(jbc::ir::ClassSession& session,
         for (const std::string_view attrName :
              {std::string_view{"RuntimeVisibleAnnotations"},
               std::string_view{"RuntimeInvisibleAnnotations"}}) {
-            if (const AttrSlot* slot = findAttrByName(backing.attrs, cp, attrName)) {
+            if (const AttrSlot* slot = util::findAttrByName(cp, backing.attrs, attrName)) {
                 if (const auto* anno = decodeAnnotationsAttr(cf, *slot)) {
                     types.clear();
                     appendAnnotationAttrTypes(*anno, cp, types);
@@ -743,7 +735,7 @@ void ReferenceIndex::indexMethodMetadata(jbc::ir::ClassSession&     session,
     for (const std::string_view type : types) {
         appendMethodScopedTypeRef(type, TypeReferenceKind::MethodDescriptor);
     }
-    if (const AttrSlot* slot = findAttrByName(backing.attrs, cp, "Signature")) {
+    if (const AttrSlot* slot = util::findAttrByName(cp, backing.attrs, "Signature")) {
         if (const auto* attr = decodeSignatureAttr(cf, *slot)) {
             types.clear();
             appendSignatureTypes(cp.utf8Of(attr->signatureCp), types);
@@ -757,7 +749,7 @@ void ReferenceIndex::indexMethodMetadata(jbc::ir::ClassSession&     session,
     for (const std::string_view attrName :
          {std::string_view{"RuntimeVisibleAnnotations"},
           std::string_view{"RuntimeInvisibleAnnotations"}}) {
-        if (const AttrSlot* slot = findAttrByName(backing.attrs, cp, attrName)) {
+        if (const AttrSlot* slot = util::findAttrByName(cp, backing.attrs, attrName)) {
             if (const auto* anno = decodeAnnotationsAttr(cf, *slot)) {
                 types.clear();
                 appendAnnotationAttrTypes(*anno, cp, types);
@@ -770,7 +762,7 @@ void ReferenceIndex::indexMethodMetadata(jbc::ir::ClassSession&     session,
     for (const std::string_view attrName :
          {std::string_view{"RuntimeVisibleParameterAnnotations"},
           std::string_view{"RuntimeInvisibleParameterAnnotations"}}) {
-        if (const AttrSlot* slot = findAttrByName(backing.attrs, cp, attrName)) {
+        if (const AttrSlot* slot = util::findAttrByName(cp, backing.attrs, attrName)) {
             if (const auto* raw = decodeRawAttr(cf, *slot)) {
                 RawCursor cur{raw->bytes().data(), raw->bytes().size(), 0};
                 ca::u8    paramCount = 0;
@@ -786,7 +778,7 @@ void ReferenceIndex::indexMethodMetadata(jbc::ir::ClassSession&     session,
             }
         }
     }
-    if (const AttrSlot* slot = findAttrByName(backing.attrs, cp, "AnnotationDefault")) {
+    if (const AttrSlot* slot = util::findAttrByName(cp, backing.attrs, "AnnotationDefault")) {
         if (const auto* raw = decodeRawAttr(cf, *slot)) {
             RawCursor cur{raw->bytes().data(), raw->bytes().size(), 0};
             types.clear();
@@ -1046,7 +1038,7 @@ void ReferenceIndex::indexMethodBody(jbc::ir::ClassSession&                sessi
             const ReferenceSite site = makeSite(pos);
             // indy 的 bsm 不在指令上：CP InvokeDynamic.a → BootstrapMethods 表项。
             const jbc::core::AttrSlot* bsmSlot =
-                findAttrByName(session.backing().attrs, cp, "BootstrapMethods");
+                util::findAttrByName(cp, session.backing().attrs, "BootstrapMethods");
             // BootstrapMethods 是 jbc 建模属性；Raw 兜底（畸形）时无表可查，
             // 按无 bsm 处理（保守：只丢 indy 事实，不影响其他事实）。
             const jbc::core::AttrBody* bsmBody =

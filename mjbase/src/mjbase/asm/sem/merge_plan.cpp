@@ -22,6 +22,7 @@
 #include "mjbase/asm/insn/insn_op.hpp"
 #include "mjbase/asm/sem/frame_view.hpp"
 #include "mjbase/asm/sem/insert_prim.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 namespace mjbase::asm_sem {
 
@@ -32,30 +33,6 @@ using ca::core::Result;
 namespace {
 
 using jbc::core::Op;
-
-const jbc::core::AttrSlot* findAttr(const jbc::core::ClassFile& cf,
-                                    const std::vector<jbc::core::AttrSlot>& attrs,
-                                    std::string_view name)
-{
-    for (const jbc::core::AttrSlot& slot : attrs) {
-        if (cf.cp.utf8Equals(slot.nameCp, name)) {
-            return &slot;
-        }
-    }
-    return nullptr;
-}
-
-jbc::core::AttrSlot* findAttr(jbc::core::ClassFile&              cf,
-                              std::vector<jbc::core::AttrSlot>& attrs,
-                              std::string_view                  name)
-{
-    for (jbc::core::AttrSlot& slot : attrs) {
-        if (cf.cp.utf8Equals(slot.nameCp, name)) {
-            return &slot;
-        }
-    }
-    return nullptr;
-}
 
 /// 代码锚定嵌套属性归类：LNT / LVT / LVTT / SMT / 盖章可识别，
 /// 其余 fail-closed。
@@ -323,7 +300,7 @@ Result<MergePlan, OutlineError> planInline(const InlineRequest& req)
 
     jbc::core::ClassFile& cf = req.session.backing();
     jbc::core::AttrSlot*  nCodeSlot =
-        findAttr(cf, cf.methods[cm->backingIndex].attrs, "Code");
+        util::findAttrByName(cf.cp, cf.methods[cm->backingIndex].attrs, "Code");
     if (nCodeSlot == nullptr) {
         return Err(OutlineError::UnsupportedAttr);
     }
@@ -830,7 +807,7 @@ Result<InlineOutcome, OutlineError> MergePlan::apply(jbc::ir::ClassSession& sess
     jbc::core::ClassFile& cf = session.backing();
     {
         jbc::core::AttrSlot* codeSlot =
-            findAttr(cf, cf.methods[mu->backingIndex].attrs, "Code");
+            util::findAttrByName(cf.cp, cf.methods[mu->backingIndex].attrs, "Code");
         if (codeSlot == nullptr) {
             return Err(OutlineError::LowerFailed);
         }
@@ -884,7 +861,7 @@ Result<InlineOutcome, OutlineError> MergePlan::apply(jbc::ir::ClassSession& sess
         auto result = std::move(smt).unwrap();
         if (result.needed) {
             jbc::core::AttrSlot* fresh =
-                findAttr(cf, cf.methods[mu->backingIndex].attrs, "Code");
+                util::findAttrByName(cf.cp, cf.methods[mu->backingIndex].attrs, "Code");
             if (fresh == nullptr) {
                 return Err(OutlineError::LowerFailed);
             }
@@ -932,7 +909,7 @@ Result<InlineOutcome, OutlineError> MergePlan::apply(jbc::ir::ClassSession& sess
         }
 
         jbc::core::AttrSlot* codeSlot =
-            findAttr(cf, cf.methods[mu->backingIndex].attrs, "Code");
+            util::findAttrByName(cf.cp, cf.methods[mu->backingIndex].attrs, "Code");
         if (codeSlot == nullptr) {
             return Err(OutlineError::LowerFailed);
         }

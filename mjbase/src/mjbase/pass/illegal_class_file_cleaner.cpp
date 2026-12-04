@@ -17,6 +17,7 @@
 #include "mjbase/model/resource_model.hpp"
 #include "mjbase/spi/class_resource_pending_commit.hpp"
 #include "mjbase/spi/preserved_analyses.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 namespace mjbase::pass {
 
@@ -52,18 +53,6 @@ bool runFrontStage(const std::vector<ca::u8>& input, std::vector<ca::u8>& output
     return output != input;
 }
 
-/// @brief 在成员属性表中按名字定位属性槽（逐槽比较名字字节）。
-///
-/// 常量池 addUtf8 只追加不去重，属性名的 CP 索引与解析期同名条目可能不同，
-/// 索引等值不可靠——按名字字节比较是 classfile_support 同款纪律。
-AttrSlot* findMemberAttr(ClassFile& cf, std::vector<AttrSlot>& attrs, const char* name)
-{
-    for (AttrSlot& slot : attrs) {
-        if (cf.cp.utf8Equals(slot.nameCp, name)) return &slot;
-    }
-    return nullptr;
-}
-
 /// @brief libjbc 级规则 2：剪除 Code 异常表中的结构性垃圾条目。
 ///
 /// 判据（边界换成 code_length——指令级上界需要指令级解码，
@@ -76,7 +65,7 @@ AttrSlot* findMemberAttr(ClassFile& cf, std::vector<AttrSlot>& attrs, const char
 /// 单独生效。
 void pruneJunkExceptionTable(ClassFile& cf, MemberInfo& member)
 {
-    AttrSlot* slot = findMemberAttr(cf, member.attrs, "Code");
+    AttrSlot* slot = util::findAttrByName(cf.cp, member.attrs, "Code");
     if (slot == nullptr) return;
     if (!slot->decoded()) {
         if (cf.decodeAttr(*slot).is_err()) return;

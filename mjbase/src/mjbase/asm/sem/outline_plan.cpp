@@ -25,6 +25,7 @@
 #include "mjbase/asm/sem/insert_prim.hpp"
 #include "mjbase/asm/sem/liveness_view.hpp"
 #include "mjbase/asm/sem/slot_provenance.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 namespace mjbase::asm_sem {
 
@@ -85,30 +86,6 @@ std::string simpleMethodName(std::string_view name) noexcept
         return "ctor";
     }
     return std::string(name);
-}
-
-const jbc::core::AttrSlot* findAttr(const jbc::core::ClassFile& cf,
-                                    const std::vector<jbc::core::AttrSlot>& attrs,
-                                    std::string_view name)
-{
-    for (const jbc::core::AttrSlot& slot : attrs) {
-        if (cf.cp.utf8Equals(slot.nameCp, name)) {
-            return &slot;
-        }
-    }
-    return nullptr;
-}
-
-jbc::core::AttrSlot* findAttr(jbc::core::ClassFile&              cf,
-                              std::vector<jbc::core::AttrSlot>& attrs,
-                              std::string_view                  name)
-{
-    for (jbc::core::AttrSlot& slot : attrs) {
-        if (cf.cp.utf8Equals(slot.nameCp, name)) {
-            return &slot;
-        }
-    }
-    return nullptr;
 }
 
 /// 代码锚定嵌套属性归类：LNT / LVT / LVTT / SMT 可识别，其余 fail-closed。
@@ -658,7 +635,7 @@ Result<OutlinePlan, OutlineError> planOutline(const OutlineRequest& req)
     // ---- LNT/LVT/LVTT 行归属拆分（先于描述符：行分类可能 fail-closed）----
     jbc::core::ClassFile& cf = req.session.backing();
     jbc::core::AttrSlot*  codeSlot =
-        findAttr(cf, cf.methods[mu->backingIndex].attrs, "Code");
+        util::findAttrByName(cf.cp, cf.methods[mu->backingIndex].attrs, "Code");
     if (codeSlot == nullptr) {
         return Err(OutlineError::ParentNoCode);
     }
@@ -1032,7 +1009,8 @@ Result<OutlineOutcome, OutlineError> OutlinePlan::apply(jbc::ir::ClassSession& s
 
     // ---- 步骤 3：父方法嵌套属性手术（SMT 摘除待再生；迁移行自父表移除）----
     jbc::core::ClassFile& cf  = session.backing();
-    jbc::core::AttrSlot*  codeSlot = findAttr(cf, cf.methods[mu->backingIndex].attrs, "Code");
+    jbc::core::AttrSlot*  codeSlot =
+        util::findAttrByName(cf.cp, cf.methods[mu->backingIndex].attrs, "Code");
     if (codeSlot == nullptr) {
         return Err(OutlineError::LowerFailed);
     }
@@ -1146,7 +1124,8 @@ Result<OutlineOutcome, OutlineError> OutlinePlan::apply(jbc::ir::ClassSession& s
         }
         auto result = std::move(smt).unwrap();
         if (result.needed) {
-            jbc::core::AttrSlot* fresh = findAttr(cf, cf.methods[mu->backingIndex].attrs, "Code");
+            jbc::core::AttrSlot* fresh =
+                util::findAttrByName(cf.cp, cf.methods[mu->backingIndex].attrs, "Code");
             if (fresh == nullptr) {
                 return Err(OutlineError::LowerFailed);
             }
@@ -1193,7 +1172,7 @@ Result<OutlineOutcome, OutlineError> OutlinePlan::apply(jbc::ir::ClassSession& s
                 return Err(OutlineError::LowerFailed);
             }
             jbc::core::AttrSlot* nCode =
-                findAttr(cf, cf.methods[nMu->backingIndex].attrs, "Code");
+                util::findAttrByName(cf.cp, cf.methods[nMu->backingIndex].attrs, "Code");
             if (nCode == nullptr) {
                 return Err(OutlineError::LowerFailed);
             }
@@ -1220,7 +1199,8 @@ Result<OutlineOutcome, OutlineError> OutlinePlan::apply(jbc::ir::ClassSession& s
         if (nMu == nullptr) {
             return Err(OutlineError::LowerFailed);
         }
-        jbc::core::AttrSlot* nCode = findAttr(cf, cf.methods[nMu->backingIndex].attrs, "Code");
+        jbc::core::AttrSlot* nCode =
+            util::findAttrByName(cf.cp, cf.methods[nMu->backingIndex].attrs, "Code");
         if (nCode == nullptr) {
             return Err(OutlineError::LowerFailed);
         }
@@ -1281,7 +1261,8 @@ Result<OutlineOutcome, OutlineError> OutlinePlan::apply(jbc::ir::ClassSession& s
         if (nMu == nullptr) {
             return Err(OutlineError::LowerFailed);
         }
-        jbc::core::AttrSlot* nCode = findAttr(cf, cf.methods[nMu->backingIndex].attrs, "Code");
+        jbc::core::AttrSlot* nCode =
+            util::findAttrByName(cf.cp, cf.methods[nMu->backingIndex].attrs, "Code");
         if (nCode == nullptr) {
             return Err(OutlineError::LowerFailed);
         }

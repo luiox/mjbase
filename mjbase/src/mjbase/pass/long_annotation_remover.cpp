@@ -1,4 +1,5 @@
 #include "mjbase/pass/long_annotation_remover.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 #include <algorithm>
 #include <string_view>
@@ -36,15 +37,6 @@ constexpr std::string_view kRipa = "RuntimeInvisibleParameterAnnotations";
 bool slotNameIs(const ClassFile& cf, const AttrSlot& slot, std::string_view name)
 {
     return cf.cp.utf8Equals(slot.nameCp, name);
-}
-
-/// 按名查找属性槽；未命中返回 nullptr。
-AttrSlot* findSlot(ClassFile& cf, std::vector<AttrSlot>& attrs, std::string_view name)
-{
-    for (AttrSlot& slot : attrs) {
-        if (slotNameIs(cf, slot, name)) return &slot;
-    }
-    return nullptr;
 }
 
 /// Utf8 字节视图的码点数（延续字节不计；家族既有口径——Recaf 按 Java
@@ -282,7 +274,7 @@ bool filterLongTypeAnnotationSlots(ClassFile&             cf,
 /// （meta 家族同款显式有界破例）。返回是否发生变化。
 bool filterCodeNestedLongTypeAnnotations(ClassFile& cf, MemberInfo& m, const ca::i32 maxLen)
 {
-    AttrSlot* codeSlot = findSlot(cf, m.attrs, kCode);
+    AttrSlot* codeSlot = util::findAttrByName(cf.cp, m.attrs, kCode);
     if (codeSlot == nullptr) return false;
     auto decoded = cf.decodeCode(m);
     if (decoded.is_err()) return false;

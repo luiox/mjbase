@@ -20,6 +20,7 @@
 #include "mjbase/reference/reference_index_analysis.hpp"
 #include "mjbase/spi/class_resource_pending_commit.hpp"
 #include "mjbase/util/access_flags.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 namespace mjbase::pass {
 
@@ -65,21 +66,10 @@ bool allClassResourcesReadable(mjbase::model::ResourceContainer& container)
     return true;
 }
 
-/// 属性表按名查找（CP 只追加，索引比较不可靠，逐槽比名字字节）。
-const jbc::core::AttrSlot* findAttrByName(const jbc::core::ClassFile&             cf,
-                                          const std::vector<jbc::core::AttrSlot>& attrs,
-                                          std::string_view                        name)
-{
-    for (const jbc::core::AttrSlot& slot : attrs) {
-        if (cf.cp.utf8Equals(slot.nameCp, name)) return &slot;
-    }
-    return nullptr;
-}
-
 /// 类是否携带 Module 描述符（module-info keep 根）。
 bool isModuleDescriptor(const jbc::core::ClassFile& cf)
 {
-    return findAttrByName(cf, cf.attrs, "Module") != nullptr;
+    return util::findAttrByName(cf.cp, cf.attrs, "Module") != nullptr;
 }
 
 /// 字段 keep metadata：Signature 或任一注解族属性在场。
@@ -93,7 +83,7 @@ bool hasFieldKeepMetadata(const jbc::core::ClassFile& cf, const jbc::core::Membe
         "RuntimeInvisibleTypeAnnotations",
     };
     for (const std::string_view attrName : kKeepAttrs) {
-        if (findAttrByName(cf, field.attrs, attrName) != nullptr) return true;
+        if (util::findAttrByName(cf.cp, field.attrs, attrName) != nullptr) return true;
     }
     return false;
 }
@@ -113,7 +103,7 @@ bool hasMethodKeepMetadata(const jbc::core::ClassFile& cf, const jbc::core::Memb
         "AnnotationDefault",
     };
     for (const std::string_view attrName : kKeepAttrs) {
-        if (findAttrByName(cf, method.attrs, attrName) != nullptr) return true;
+        if (util::findAttrByName(cf.cp, method.attrs, attrName) != nullptr) return true;
     }
     return false;
 }
