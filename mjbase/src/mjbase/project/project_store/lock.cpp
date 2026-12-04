@@ -475,27 +475,25 @@ ca::Result<StoreLock, ProjectStoreError> acquireStoreLock(const Utf8StringRef& b
         // 指去 stealLock"的死循环指引。
         return ca::Err(lockError(
             "store.lock '" + lockPath +
-            "' is present but unreadable (treated as a LIVE lock, fail-closed per R45/P5: "
-            "a crash between exclusive-create and content-write leaves empty/half-written "
-            "lock files; auto-takeover refused, message: unparseable); use "
-            "OpenOptions::stealLock to preempt explicitly"));
+            "' is present but unreadable (treated as a live lock: a crash between "
+            "exclusive-create and content-write leaves empty or half-written lock files; "
+            "auto-takeover refused); use OpenOptions::stealLock to preempt explicitly"));
     }
     if (!record.valid && !options.stealLock) {
         // 不可解析 = 按活锁 fail-closed：注明 unparseable + 指路 stealLock，
         // 禁止自动接管。
         return ca::Err(lockError(
             "store.lock '" + lockPath +
-            "' is unparseable (treated as a LIVE lock, fail-closed per R45/P5; auto-takeover "
-            "refused); use OpenOptions::stealLock to preempt explicitly; raw prefix: \"" +
+            "' is unparseable (treated as a live lock; auto-takeover refused); use "
+            "OpenOptions::stealLock to preempt explicitly; raw prefix: \"" +
             rawPrefixForDiagnostic(*existingBytes) + "\""));
     }
     if (!options.stealLock && storeLockPidAlive(record.pid)) {
         // 活 = Lock 错（消息含 pid/created_at/owner）。
         return ca::Err(lockError("bundle is locked by another process: '" + lockPath +
                                  "'; " + ownerSuffix(record) +
-                                 " (single-writer lock, design section 7.1; takeover refused "
-                                 "because the owner process is alive per the fail-closed PID "
-                                 "probe, section 7.2)"));
+                                 " (single-writer lock; takeover refused because the owner "
+                                 "process is alive)"));
     }
 
     //-- 接管（死锁接管 / stealLock 抢占）：删旧 → 重试独占创建恰好一次 ---------
@@ -532,14 +530,14 @@ ca::Result<StoreLock, ProjectStoreError> acquireStoreLock(const Utf8StringRef& b
             lock.diagnostics_.push_back(copyOf(
                 "store.lock preempted via stealLock at '" + lockPath + "': previous owner " +
                 previousOwnerText +
-                "; skip-pid-probe preemption by user decision (design section 7.1)"));
+                "; preempted by user decision, owner liveness not probed"));
         }
         else {
             lock.diagnostics_.push_back(copyOf(
                 "store.lock taken over at '" + lockPath + "': previous owner " +
                 previousOwnerText +
-                " proven dead by the fail-closed PID probe (design section 7.2); old lock "
-                "removed, exclusive re-create succeeded (exactly-once)"));
+                " proven dead by the PID probe; old lock removed, exclusive re-create "
+                "succeeded (exactly-once)"));
         }
         return ca::Ok(std::move(lock));
     }
@@ -548,7 +546,7 @@ ca::Result<StoreLock, ProjectStoreError> acquireStoreLock(const Utf8StringRef& b
         return ca::Err(lockError(
             "lost the takeover race for store.lock '" + lockPath + "' after removing the " +
             (options.stealLock ? "previous" : "proven-dead") + " owner's lock (" +
-            previousOwnerText + "); exactly-one retry per design section 7.1; " +
+            previousOwnerText + "); takeover is retried exactly once, not looped; " +
             currentWinnerSuffix(lockPath)));
     }
     return ca::Err(makeError(ProjectStoreErrorKind::Io,
