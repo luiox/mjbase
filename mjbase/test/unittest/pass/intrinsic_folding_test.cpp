@@ -356,6 +356,21 @@ TEST(IntrinsicFoldingTest, parseInvalidKept)
     EXPECT_EQ(opsOf(inspect(r.out)).size(), 3u);
 }
 
+// ── "+-1" 这类符号后再带符号的串：Integer.parseInt 抛异常，调用保留 ──
+TEST(IntrinsicFoldingTest, parseSignGarbageKept)
+{
+    for (const char* text : {"+-1", "-+1", "++1"}) {
+        const MethodPassRun r = runMethodPass(
+            asmM("()I",
+                 std::string("      ldc \"") + text + "\"\n"
+                 "      invokestatic java/lang/Integer.parseInt (Ljava/lang/String;)I\n"
+                 "      ireturn\n"),
+            mjbase::pass::IntrinsicFolding{});
+        EXPECT_TRUE(r.pa.areAllPreserved()) << text;
+        EXPECT_EQ(opsOf(inspect(r.out)).size(), 3u) << text;
+    }
+}
+
 // ── Integer.bitCount / toHexString ──
 TEST(IntrinsicFoldingTest, bitOpsFolds)
 {
