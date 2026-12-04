@@ -1,6 +1,6 @@
 //pipeline_config：声明式管线配置装载面单元测试。
 //
-//验收口径：合法管线装载正例（含经 installPack 真实装配面的 plugin 命名空间
+//覆盖：合法管线装载正例（含经 installPack 真实装配面的 plugin 命名空间
 //引用、内建管线前缀引用、重复装载幂等）+ 拒绝面逐桶（未知 pass / 坏参数 /
 //非幂等件重复 / 空序列 / 禁用减空 / 坏 JSON / 版本门 / 字段严格 / Cf 域）+
 //applyConfigTo 装配面（段位分派 / 禁用跳过 / 内建引用拒 / 注册表错配防御）。
@@ -403,7 +403,7 @@ TEST(PipelineConfigTest, RejectsDuplicateParamKey)
         PipelineConfigErrorKind::InvalidField, "duplicate param key");
 }
 
-//-- 声明表扩面：LocalVariableTableRebuilder（#180 注册接线批） ------------
+//-- 声明表扩面：LocalVariableTableRebuilder --------------------------------
 
 TEST(PipelineConfigTest, LoadsLocalVariableTableRebuilderPrefixParam)
 {
@@ -425,7 +425,7 @@ TEST(PipelineConfigTest, LoadsLocalVariableTableRebuilderPrefixParam)
 TEST(PipelineConfigTest, RejectsLocalVariableTableRebuilderUndeclaredAndMismatchedParams)
 {
     // mode 是枚举面（Rebuild/Drop），不在 v1 标量家族：键按 UnknownParamKey
-    // 拒，声明随 phase 2 注入接线落（doc:pipeline-config-spec 分阶段口径）。
+    // 拒，声明暂缺（doc:pipeline-config-spec）。
     expectRejected(
         R"json({"version":1,"passes":[{"pass":"LocalVariableTableRebuilder","params":{"mode":"drop"}}]})json",
         PipelineConfigErrorKind::UnknownParamKey, "mode");

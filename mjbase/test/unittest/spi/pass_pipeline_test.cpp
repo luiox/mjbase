@@ -1,6 +1,5 @@
-// 断言强度原样保留，
-// IR 单元按新契约重定型：MethodNode/ClassNode → MethodScope/ClassSession；
-// CurrentClassContext 断言改写为 MethodScope 自带 owner 身份的等价验收）。
+// PassManager / ClassPassManager 管线单测：IR 单元为 MethodScope/ClassSession，
+// 方法级单元自带 owner 身份（MethodScope 直达会话骨架）。
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -97,7 +96,7 @@ public:
     }
 };
 
-/// 方法级 pass：经 AM 按当前 scope 读分析并记录（scope 地址键缓存验收）。
+/// 方法级 pass：经 AM 按当前 scope 读分析并记录（scope 地址键缓存验证）。
 class ProbeByScopePass : public MethodPass
 {
 public:
@@ -290,7 +289,7 @@ TEST(PassPipelineTest, classToMethodAdaptorRejectsMissingProxy)
     EXPECT_THROW(adaptor.run(*session, cam), std::logic_error);
 }
 
-// ── 类级 pass 声明改动 → pinned 方法级 AM 缓存被清（S3 跨层失效联动）──
+// ── 类级 pass 声明改动 → pinned 方法级 AM 缓存被清（跨层失效联动）──
 TEST(PassPipelineTest, classInvalidationClearsPinnedMethodAnalysisCache)
 {
     ScopeFixture          fx(buildNopClassBytes("T"));
@@ -371,7 +370,7 @@ TEST(PassPipelineTest, methodPassSeesOwnerIdentity)
     // 两个方法都取到所属类名（MethodScope.session 直达会话骨架）
     EXPECT_EQ(captured[0], "com/example/Foo");
     EXPECT_EQ(captured[1], "com/example/Foo");
-    // adaptor 未注入任何 pinned 上下文（旧 CurrentClassContext 协议已折叠），
+    // adaptor 未注入任何 pinned 上下文，
     // cam 的 pinned 只剩管线 bootstrap 的 proxy 本身。
     ASSERT_TRUE(cam.hasPinned<MethodAnalysisManagerProxy>());
 }
@@ -508,7 +507,7 @@ TEST(PassPipelineTest, globalAdaptorLeavesUntouchedClassesByteIdentical)
     EXPECT_EQ(aRaw->get(), aBytes);   // 逐字节一致（copy-through 语义）
 }
 
-// ── #作业级原子性（两阶段提交）──
+// ── 作业级原子性（两阶段提交）──
 
 // 成功路径：两个 class 都被改写并统一提交。
 TEST(PassPipelineTest, globalAdaptorCommitsAllClassesOnSuccess)
@@ -555,7 +554,7 @@ TEST(PassPipelineTest, globalAdaptorRollsBackWholeJobOnLateFailure)
     EXPECT_EQ(bRaw->get(), malformed);
 }
 
-// ── 进度回调序（issue #332 语义）：Pipeline 阶段逐类 1..N/total 刷新 ──
+// ── 进度回调序：Pipeline 阶段逐类 1..N/total 刷新 ───────────────
 TEST(PassPipelineTest, globalAdaptorReportsProgressInClassOrder)
 {
     mjbase::KeyPool pool;
