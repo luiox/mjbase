@@ -1,5 +1,5 @@
-// 角色化容器栈（RFC 0001 §5 容器抽象 / §10-P5）：解析序 primary > library
-// （挂载序）> runtime 的 first-wins、重复条目记录（resource_container.hpp
+// 角色化容器栈：解析序 primary > library（挂载序）> runtime 的 first-wins、
+// 重复条目记录（resource_container.hpp
 // 现状语义的栈级对应物）、角色过滤遍历、卸载后引用一致性（被遮蔽副本浮现）
 // 与复合寻址扩展位（单容器形态可解析；嵌套 bang 链显式拒绝 = 本期只落接口）。
 #include <gtest/gtest.h>
@@ -78,7 +78,7 @@ TEST(MjModelContainerStackTest, libraryResolutionFollowsMountOrderWithinRole)
     MountedContainerSet stack;
     ASSERT_FALSE(stack.mount("lib-1", ContainerRole::Library, &first).is_err());
     ASSERT_FALSE(stack.mount("lib-2", ContainerRole::Library, &second).is_err());
-    // 同角色按挂载序 first-wins（RFC §5.2 解析序的 role 内细则）。
+    // 同角色按挂载序 first-wins。
     EXPECT_EQ(classOf(stack.resolve("com/x/A.class"))->get().back(), kPrimaryMark);
 }
 
@@ -103,7 +103,7 @@ TEST(MjModelContainerStackTest, mountRejectsDuplicateIdAndBadArguments)
 
 TEST(MjModelContainerStackTest, mountRejectsSameContainerUnderSecondIdOrRole)
 {
-    // 一容器一记录（P20）：同一容器对象换 id/换角色重复注册在模型层拒绝——
+    // 一容器一记录：同一容器对象换 id/换角色重复注册在模型层拒绝——
     // 双注册是 project_info 双条目与 detach 半边泄漏的模型层根源。
     auto container = containerWith({{"a.class", kPrimaryMark}});
     MountedContainerSet stack;
@@ -202,7 +202,7 @@ TEST(MjModelContainerStackTest, mergedViewClonesFirstWinsShadowRecordedAtStack)
     auto view = std::move(merged).unwrap();
     EXPECT_EQ(view->size(), 2u);
     // first-wins：A 取 primary 字节（类路径口径，与 resolve() 一致）。容器
-    // addResource 已改 JVM 类加载末现口径（单 jar 命名空间维度），合并视图在
+    // addResource 是 JVM 类加载末现口径（单 jar 命名空间维度），合并视图在
     // 折叠面显式钉住解析序首位，跨容器遮蔽记录归栈侧 shadowedEntries。
     ASSERT_NE(view->getResource("com/x/A.class"), nullptr);
     EXPECT_EQ(classOf(view->getResource("com/x/A.class"))->get().back(), kPrimaryMark);
@@ -215,7 +215,7 @@ TEST(MjModelContainerStackTest, mergedViewClonesFirstWinsShadowRecordedAtStack)
     view->getResource("com/x/A.class");
 }
 
-//-- 复合寻址扩展位（本期只落接口）----------------------------------------------
+//-- 复合寻址扩展位 ------------------------------------------------------------
 
 TEST(MjModelContainerStackTest, mountAddressAndSingleSegmentResolve)
 {
@@ -248,7 +248,7 @@ TEST(MjModelContainerStackTest, resolveAddressRejectsMalformedAndNestedForms)
     // 未知容器 id = NotFound。
     EXPECT_EQ(stack.resolveAddress("other.jar!/com/x/A.class").unwrap_err(),
               ModelError::NotFound);
-    // 嵌套 bang 链（WAR 内 JAR / fat jar）= 复合寻址扩展位，本期显式拒绝。
+    // 嵌套 bang 链（WAR 内 JAR / fat jar）= 复合寻址扩展位，显式拒绝。
     EXPECT_EQ(stack.resolveAddress("app.jar!/WEB-INF/lib/b.jar!/com/x/A.class").unwrap_err(),
               ModelError::BadArgument);
 }
