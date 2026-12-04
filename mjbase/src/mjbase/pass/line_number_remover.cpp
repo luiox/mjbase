@@ -1,4 +1,5 @@
 #include "mjbase/pass/line_number_remover.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 #include <cstddef>
 #include <string_view>
@@ -23,13 +24,7 @@ mjbase::spi::PreservedAnalyses LineNumberRemover::run(
     bool                  changed = false;
 
     for (jbc::core::MemberInfo& m : cf.methods) {
-        jbc::core::AttrSlot* codeSlot = nullptr;
-        for (jbc::core::AttrSlot& slot : m.attrs) {
-            if (cf.cp.utf8Equals(slot.nameCp, kCode)) {
-                codeSlot = &slot;
-                break;
-            }
-        }
+        jbc::core::AttrSlot* codeSlot = util::findAttrByName(cf.cp, m.attrs, kCode);
         if (codeSlot == nullptr) continue;
 
         auto decoded = cf.decodeCode(m);

@@ -13,6 +13,7 @@
 
 #include "mjbase/pass/method_rewrite_util.hpp"
 #include "mjbase/util/access_flags.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 namespace mjbase::pass {
 namespace {
@@ -148,13 +149,8 @@ bool constLoadMatches(const jbc::ir::ClassSession& session, const jbc::ir::Insn&
 /// 他类访问，本类扫描不闭包——整 pass 放弃）。
 bool classHasNestAttr(const jbc::core::ClassFile& cf)
 {
-    for (const jbc::core::AttrSlot& slot : cf.attrs) {
-        if (cf.cp.utf8Equals(slot.nameCp, "NestHost") ||
-            cf.cp.utf8Equals(slot.nameCp, "NestMembers")) {
-            return true;
-        }
-    }
-    return false;
+    return util::findAttrByName(cf.cp, cf.attrs, "NestHost") != nullptr
+        || util::findAttrByName(cf.cp, cf.attrs, "NestMembers") != nullptr;
 }
 
 /// 接收者 aload 识别（泛形 + 紧凑形）。

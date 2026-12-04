@@ -16,6 +16,7 @@
 
 #include "mjbase/util/cp_utf8.hpp"
 #include "mjbase/util/access_flags.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 namespace mjbase::pass {
 namespace {
@@ -33,10 +34,7 @@ std::string keyOf(std::string_view name, std::string_view desc)
 /// 字段已带 ConstantValue 属性（Raw 槽名判断，与写入面同口径）。
 bool hasConstantValue(const jbc::core::ClassFile& cf, const jbc::core::MemberInfo& f)
 {
-    for (const jbc::core::AttrSlot& slot : f.attrs) {
-        if (cf.cp.utf8Equals(slot.nameCp, "ConstantValue")) return true;
-    }
-    return false;
+    return util::findAttrByName(cf.cp, f.attrs, "ConstantValue") != nullptr;
 }
 
 /// 识别到的常量值：cat2（long/double）与 cat1（int/float）分槽，

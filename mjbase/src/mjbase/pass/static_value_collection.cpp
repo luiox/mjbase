@@ -21,6 +21,7 @@
 #include "mjbase/pass/constant_folder.hpp"
 #include "mjbase/pass/method_rewrite_util.hpp"
 #include "mjbase/util/access_flags.hpp"
+#include "mjbase/util/attr_slot.hpp"
 
 namespace mjbase::pass {
 namespace {
@@ -226,10 +227,7 @@ bool superChainPure(const std::string&                                   name,
 /// 写入面同口径）。
 bool hasConstantValueAttr(const jbc::core::ClassFile& cf, const jbc::core::MemberInfo& f)
 {
-    for (const jbc::core::AttrSlot& slot : f.attrs) {
-        if (cf.cp.utf8Equals(slot.nameCp, "ConstantValue")) return true;
-    }
-    return false;
+    return util::findAttrByName(cf.cp, f.attrs, "ConstantValue") != nullptr;
 }
 
 /// ConstantValue 属性值解析（const 只读面，不触发 lazy 解码——decodeAttr 是
