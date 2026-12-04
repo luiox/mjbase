@@ -5,7 +5,7 @@
 /// 执行编排消费产出的 LoadedPipelineConfig——直引 pass 条目可经
 /// applyConfigTo 逐条投入 PipelineBuilder（复用 applyTo 段位分派），内建
 /// 管线引用的展开与禁用名单的减除接线 phase 2（builder 无合并 API，见
-/// 规格 §分阶段）。不注册 pass、不改注册表：三张注册表面（PassNameRegistry
+/// doc:pipeline-config-spec-phases）。不注册 pass、不改注册表：三张注册表面（PassNameRegistry
 /// 全集 / PassRegistry 内建管线集 / per-pass 参数 schema 声明表）在装载期
 /// 只读。规格与 schema 全文：doc:pipeline-config-spec。
 ///
@@ -43,7 +43,7 @@ using ca::core::Err;
 using ca::core::Ok;
 using ca::core::Result;
 
-/// per-pass 参数的声明 kind（v1 标量族；复合值 phase 2，见规格）。
+/// per-pass 参数的声明 kind（标量族；复合值 phase 2，见规格）。
 enum class PipelineConfigParamKind : ca::u8
 {
     Bool = 0,   ///< JSON bool
@@ -159,8 +159,8 @@ Result<LoadedPipelineConfig, PipelineConfigError>
 
 /// @brief 声明结构 → PipelineBuilder 装配（复用 applyTo 逐条段位分派）。
 ///
-/// v1 口径：直引 pass 条目逐条 applyTo；disable 命中的直引条目跳过（名字
-/// 精确匹配，一次命中移除全部同名条目）；内建管线引用 v1 不展开（builder
+/// 口径：直引 pass 条目逐条 applyTo；disable 命中的直引条目跳过（名字
+/// 精确匹配，一次命中移除全部同名条目）；内建管线引用不展开（builder
 /// 无合并 API）→ Err(BuiltinRefNotExpandable)。与 loadPipelineConfig 用
 /// 同一注册表；不一致走 RegistryMismatch 防御桶（load 后注册表变更）。
 Result<void, PipelineConfigError> applyConfigTo(const PassNameRegistry&     registry,

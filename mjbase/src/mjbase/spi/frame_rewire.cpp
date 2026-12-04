@@ -111,7 +111,7 @@ struct ChainEntry
 /// 属性模型帧链 → 等效全帧条目列（升序）。@p initLocals 是链基（隐式初始
 /// 帧，与引擎播种同源）：same/same1/sameExt/chop 形的隐式 locals 是「前一帧
 /// 的 locals」，链上首帧的前一帧 = 初始帧——基座空表会把首目标帧展成空
-/// locals，再编码落成 chop 参数（cff 条件尾语料 CffCondTailJvm 实证：
+/// locals，再编码落成 chop 参数（cff 条件尾语料 CffCondTailJvm：
 /// 首目标 same 形 + 死块栅栏位触发增强路径，首帧 locals [int,int] 被 chop
 /// 成空，JVM VerifyError Bad local variable type）。非法形态标签（保留域
 /// 128..246）返回空——只可能来自越权字节，调用方跳过增强保持现状。
@@ -430,7 +430,7 @@ void rewireFramesAfterLower(jbc::ir::ClassSession& session, const MethodScope& s
     sig.thisClass = unit.symbols().str(unit.thisClass);
 
     // Strict 帧重算：lower 已把 srcPc 刷新为新布局，帧的 Uninitialized 载荷
-    // 与目标 pc 天然与新 Code 对齐（§10.4 布局一致性由接线方保证——即此处）。
+    // 与目标 pc 天然与新 Code 对齐（布局一致性由接线方保证——即此处）。
     ja::FrameEngine            engine(session.backing().cp, resolver, ja::FramePolicy::Strict);
     std::vector<ja::FrameAt>   frames;
     const ja::FrameSummary     summary = engine.compute(cu, sig, frames);
@@ -502,7 +502,7 @@ void rewireFramesAfterLower(jbc::ir::ClassSession& session, const MethodScope& s
         fenceNeed = need;
     }
 
-    // maxes 显式采用（A2 裁决：Strict 重算 = 覆盖）→ 第二次 lower 落 maxes
+    // maxes 显式采用（Strict 重算 = 覆盖）→ 第二次 lower 落 maxes
     // （布局未变，写回只触 maxStack/maxLocals 两字段）。栅栏抬升在采用后
     // 叠加（采用会覆盖重算面，先抬必被冲掉），lower 落盘前生效。
     if (!ja::applyComputedMaxes(cu, summary, sig)) {

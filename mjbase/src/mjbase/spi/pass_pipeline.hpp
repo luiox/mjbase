@@ -82,10 +82,9 @@ struct InnerAMProxyResult
 /// 方法级 AM Proxy：注册在 ClassAnalysisManager 上（pinned），由管线 bootstrap
 /// 注入，ClassToMethodPassAdaptor 经 getPinned 取用。
 ///
-/// 与 mbase 版的差异：旧 CurrentClassContext（pinned 注入「当前类」ClassNode*）
-/// 被并入 MethodScope——方法级单元自带 owner 身份（key.cls）与会话引用，
-/// 方法 pass 直接从作用域单元取所属类，不再需要二级 pinned 上下文及其
-/// save/restore 协议。跨层失效联动（S3）仍经本 proxy 传递。
+/// 方法级单元自带 owner 身份（key.cls）与会话引用，方法 pass 直接从作用域单元
+/// 取所属类，不需要 pinned 的「当前类」上下文及其 save/restore 协议。跨层失效
+/// 联动仍经本 proxy 传递。
 struct MethodAnalysisManagerProxy
 {
     using Result = InnerAMProxyResult<MethodAnalysisManager>;
@@ -115,8 +114,7 @@ public:
 };
 
 // ── 三个具体作用域 Pass 基类 ──
-//    旧名 AsmMethodPass/AsmClassPass/AsmGlobalPass 骑在 ASM tree 上；新名去
-//    "Asm" 前缀：单元是 libjbc 的 CodeUnit/ClassSession，不是 ASM 树。
+//    命名不带 "Asm" 前缀：单元是 libjbc 的 CodeUnit/ClassSession，不是 ASM 树。
 using MethodPass = PassModel<MethodScope, MethodAnalysisManager>;
 using ClassPass  = PassModel<jbc::ir::ClassSession, ClassAnalysisManager>;
 using GlobalPass = PassModel<mjbase::model::ResourceContainer, GlobalAnalysisManager>;
@@ -292,7 +290,7 @@ struct PassFaultReport
 
 /// @brief pass 管线可选容错档位。
 ///
-/// 默认全关：管线语义与历史版本完全一致——任一方法/类失败即抛出，作业级
+/// 默认全关：任一方法/类失败即抛出，作业级
 /// 原子提交。两个档位相互独立、分别由对应 adaptor 消费：
 ///   - perMethodFaultIsolation：ClassToMethodPassAdaptor 方法循环 per-method
 ///     try/catch，失败方法跳过并记录诊断，类内其余方法继续；
@@ -309,9 +307,9 @@ struct PassPipelineOptions
     /// 可选诊断收集；容错档位下每跳过一个单元追加一条。调用方拥有并负责清理。
     PassFaultReport* faultReport = nullptr;
 
-    /// @brief A1 帧链接线点：Strict 帧重算 + maxes 采用 + SMT 再生的 resolver
-    ///        注入（design §10.1：实现体在 mjbase——通常传
-    ///        StrictTypeResolverAdapter；nullptr = 不接线，写回保持 relocation-only）。
+    /// @brief 帧链接线点：Strict 帧重算 + maxes 采用 + SMT 再生的 resolver
+    ///        注入（实现体在 mjbase——通常传 StrictTypeResolverAdapter；nullptr =
+    ///        不接线，写回保持 relocation-only）。
     ///
     /// 注入后本管线对每个改动方法的语义：lower 前嵌套属性布局适配
     /// （frame_rewire::prepareNestedAttrsForLayout）→ lower → Strict 帧重算
@@ -321,7 +319,7 @@ struct PassPipelineOptions
     /// SMT 帧目标悬垂，管线显式失败（不产出缺 SMT 的 V50+ class）。
     jbc::analysis::ITypeResolver* typeResolver = nullptr;
 
-    /// @brief E2 ChangeSet 观察点（design.md libjbc §35）：GlobalToClassPassAdaptor
+    /// @brief ChangeSet 观察点：GlobalToClassPassAdaptor
     ///        在一个类的管线成功且变更台账非空时回调——会话仍存活，台账内的
     ///        身份视图存活期 = 会话，消费者须在回调内完成折叠与 intern。
     ///
@@ -365,7 +363,7 @@ PreservedAnalyses runMethodPipelineOverSession(jbc::ir::ClassSession& session,
 /// @brief 把方法级 pipeline 适配成一个类级 pass：对会话内每个方法跑一遍。
 ///
 /// method 级 AnalysisManager 经 cam 上的 MethodAnalysisManagerProxy（pinned）
-/// 获取（S3 Proxy 跨层失效联动，Adaptor 不直接持引用）。
+/// 获取（Proxy 承担跨层失效联动，Adaptor 不直接持引用）。
 /// 缺失或为空的 proxy 属于 pipeline 配置错误，`run()` 抛出 `std::logic_error`，
 /// 不得空指针崩溃。
 ///
@@ -373,7 +371,7 @@ PreservedAnalyses runMethodPipelineOverSession(jbc::ir::ClassSession& session,
 /// try/catch（仅 `std::exception`，非 std 异常照常传播），失败方法跳过、
 /// 其余方法继续；失败按 `PreservedAnalyses::none()` 参与聚合（异常 pass 可能
 /// 已改 IR，保守驱动外层重序列化），诊断经 options.faultReport 记录。默认
-/// 关闭，语义不变。
+/// 关闭。
 class ClassToMethodPassAdaptor : public PassModel<jbc::ir::ClassSession, ClassAnalysisManager>
 {
 public:
@@ -381,7 +379,7 @@ public:
     /// @param identityPool 作业身份池：MemberKey 的 cls/name/desc 驻留地
     ///                    （通常传 PassJobContext::identityPool()）
     /// @param predicate    可选方法过滤（-m 目标）；nullptr 表示不过滤。
-    /// @param options      可选容错档位与诊断收集；默认全关，语义不变。
+    /// @param options      可选容错档位与诊断收集；默认全关。
     explicit ClassToMethodPassAdaptor(MethodPassManager mpm, mjbase::KeyPool& identityPool,
                                       MethodPredicate predicate = nullptr,
                                       PassPipelineOptions options = {})
@@ -418,18 +416,17 @@ private:
 /// `std::exception`（非 std 异常照常传播终止作业），失败类记录诊断后跳过（不进
 /// pending，原 bytes 保持原样），其余类继续；作业结束照常统一提交全部成功类，
 /// 汇总（跳过数/失败类清单）经 options.faultReport 带出。诊断 reason 按失败阶段
-/// 区分：reader_error / pass_error / writer_error。默认关闭，语义不变。
+/// 区分：reader_error / pass_error / writer_error。默认关闭。
 ///
-/// 与 mbase 版的差异：classWriterFlags/typeResolver 参数移除——libjbc 写回面
-/// （lowerMethod relocation 契约 + writeClass copy-through）没有 COMPUTE_MAXS/
-/// COMPUTE_FRAMES 旗标，栈帧重算职责在方法级 lower，公共父类求解由
-/// CommonSuperClassResolver 独立供给（接frame 重算 pass 时再入管线）。
+/// 写回面：libjbc（lowerMethod relocation 契约 + writeClass copy-through）没有
+/// COMPUTE_MAXS/COMPUTE_FRAMES 旗标；栈帧重算职责在方法级 lower，公共父类求解由
+/// CommonSuperClassResolver 独立供给。
 class GlobalToClassPassAdaptor : public PassModel<mjbase::model::ResourceContainer,
                                                   GlobalAnalysisManager>
 {
 public:
     /// @param progress 可选进度 sink；nullptr 表示无进度反馈（默认，单测路径）。
-    /// @param options  可选容错档位与诊断收集；默认全关，语义不变。
+    /// @param options  可选容错档位与诊断收集；默认全关。
     explicit GlobalToClassPassAdaptor(ClassPassManager cpm, ProgressSink* progress = nullptr,
                                       PassPipelineOptions options = {})
         : cpm_(std::move(cpm))
