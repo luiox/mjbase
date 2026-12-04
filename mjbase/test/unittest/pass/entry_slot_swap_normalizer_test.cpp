@@ -29,8 +29,8 @@ using jbc::core::Op;
 namespace {
 
 /// 单方法夹具（t/S.m；isStatic 决定 public static / public 实例形态；
-/// maxStack/maxLocals 由装配器按代码面计算，与原夹具声明值一致；major
-/// 默认 49 帧less 口径，例外①基类要帧面 validate 时显式给 52）。
+/// maxStack/maxLocals 由装配器按代码面计算；major 默认 49 帧less 口径，
+/// 例外①基类要帧面 validate 时显式给 52）。
 Bytes assembled(std::string_view desc, bool isStatic, std::string_view codeBody,
                 ca::i32 major = 49)
 {
@@ -223,7 +223,7 @@ TEST(EntrySlotSwapNormalizerTest, SkipsThisAliasWhenWideValueOverlaps)
     Bytes input = legal;
     input[static_cast<ca::usize>(at - legal.begin()) + 1] = 0x4d;   // astore_3 → astore_2
     // 偏差后 validate relaxed 档放行（半槽 ref 覆写不在其拒收面）——该
-    // 形态的门在装配器 frame 槽型覆写检查侧，如实申报。
+    // 形态的门在装配器 frame 槽型覆写检查侧。
     expectValidateOk(input);
 
     const MethodPassRun r =
@@ -277,8 +277,7 @@ TEST(EntrySlotSwapNormalizerTest, SkipsBranchIntoPrologue)
     // []）——该形态由装配器 frame 门拒收（validate 的 relaxed 档不做
     // 汇合点栈形裁决）——纪律例外①：从装配合法类出发单点最小偏差（回
     // 边 offset 两字节改写：落方法末边界 → 落序言），52 帧面装配，改动
-    // 前后各做一次 relaxed validate 自检（前后均放行——门在装配器侧，
-    // 如实申报）。
+    // 前后各做一次 relaxed validate 自检（前后均放行——门在装配器侧）。
     const Bytes legal = assembled("(Ljava/lang/String;)V", false,
                                   R"JASM(      aload_0
       aload_1
@@ -297,7 +296,7 @@ TEST(EntrySlotSwapNormalizerTest, SkipsBranchIntoPrologue)
     Bytes input = legal;
     input[static_cast<ca::usize>(at - legal.begin()) + 5] = 0xff;
     input[static_cast<ca::usize>(at - legal.begin()) + 6] = 0xfe;   // offset -2 → pc2
-    expectValidateOk(input);   // 偏差后 validate 仍放行（见上申报）
+    expectValidateOk(input);   // 偏差后 validate 仍放行（见上）
 
     const MethodPassRun r =
         runMethodPass(input, mjbase::pass::EntrySlotSwapNormalizer{});

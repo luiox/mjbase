@@ -2,14 +2,13 @@
 // 纯函数常量折叠（Math/String/Integer/Long）、toCharArray+valueOf 恒等对、
 // 窗内边界锚标签拒收、不动点链折、非白名单形态保留。
 //
-// 夹具纪律：方法体一律 jasm 文本装配（JvmJasmService），原 FixtureBuilder
-// 手拼载体退役；窄整数（bipush/sipush）装配器规范化为 ldc——折叠残留的
-// 常量生产者期望值随之改记 LDC；long 形态走 `ldc <n>L`（装配器发
+// 夹具纪律：方法体一律 jasm 文本装配（JvmJasmService）；窄整数（bipush/sipush）
+// 装配器规范化为 ldc——折叠残留的常量生产者期望值记 LDC；long 形态走
+// `ldc <n>L`（装配器发
 // LDC2_W，折 Long.parseLong 期望同面）。三处「窗内边界锚标签」守卫载体
 // 以异常区间边界锚合法重表达——守卫面 labelsAnchorAt 对分支目标与异常
 // 边界同源在 DOM 留锚，锚位（intValue 前置 / 种子装载 / invoke 自身）同
-// 位触发；handler 收口为裸 athrow（吃掉异常栈，帧自洽），原字节级 goto
-// 中腹进窗的栈形断裂形不再出现。
+// 位触发；handler 收口为裸 athrow（吃掉异常栈，帧自洽）。
 #include <gtest/gtest.h>
 
 #include <string>
@@ -109,8 +108,8 @@ TEST(IntrinsicFoldingTest, boxUnboxMismatchKept)
 }
 
 // ── 拆箱前置边界锚标签（异常区间起点锚 intValue）→ 整对拒收 ──
-// 合法重表达：原字节形 goto 中腹进窗（栈形断裂不可装配）；守卫面
-// labelsAnchorAt 对异常边界与分支目标同源留锚，起点锚 intValue 同位触发。
+// 守卫面 labelsAnchorAt 对异常边界与分支目标同源留锚，起点锚 intValue
+// 同位触发。
 TEST(IntrinsicFoldingTest, boxUnboxInteriorLabelKept)
 {
     const MethodPassRun r = runMethodPass(

@@ -1,4 +1,4 @@
-/// EnumNameRestorer 在 javac 真产物上的硬验收：javac 编译枚举样本 →
+/// EnumNameRestorer 在 javac 真产物上的校验：javac 编译枚举样本 →
 /// mjbase remapper 面按映射把常量字段/数组字段/合成方法改成非法名（等价
 /// 混淆器行为：ldc 真名不动、指令序不变）→ 本 pass 产出的映射必须恰好
 /// 反演该混淆 → 恢复态经 remapper 应用后字段名与原样本一致且真 JVM 可
@@ -106,7 +106,7 @@ std::string mappedMethod(const mjbase::mapping::IntermediateMapping& m, std::str
     return std::string{static_cast<std::string_view>(mapped)};
 }
 
-/// 把映射批构造成 remapper 计划（old→new 方向，消费方式实证）。
+/// 把映射批构造成 remapper 计划（old→new 方向）。
 mjbase::asm_remapper::MemberRemapPlan planFromMapping(
     const mjbase::mapping::IntermediateMapping& mapping, const std::string& owner)
 {

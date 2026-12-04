@@ -63,7 +63,7 @@ std::set<std::string> codeAttrNames(jbc::core::ClassFile& cf, jbc::core::MemberI
 
 TEST(MjPassLineNumberRemoverTest, StripsLineNumbersKeepsLocalVariables)
 {
-    // .line 42 产原生 LNT（1 行：pc0 → 42，与原夹具 LNT 字节同形）。
+    // .line 42 产原生 LNT（1 行：pc0 → 42）。
     const Bytes assembled = assembleJasm(R"JASM(.super java/lang/Object
 .class public super T {
   .method public static m ()V {

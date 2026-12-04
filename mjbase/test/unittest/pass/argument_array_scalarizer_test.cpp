@@ -1,14 +1,13 @@
-// ArgumentArrayScalarizer（#37 切片 1）：装箱签名 [Ljava/lang/Object; 参数
+// ArgumentArrayScalarizer：装箱签名 [Ljava/lang/Object; 参数
 // 标量化——被调方取参窗改直接参数槽 + 局部平移、调用方装箱窗拆直接传参、
 // 描述符全局同步；守卫面（实参类型失配/数组逃逸/下标缺口/非窗调用位点/
 // null 实参/重复取参）+ 注册面。断言经会话 promote 后的指令序与符号池
 // 描述符完成。
 //
-// 夹具纪律：类与方法一律 jasm 文本装配（JvmJasmService），原
-// structural_pass_util 手拼载体退役。调用方实参生产者指令在改写中保留
-// 原样——原 ldc_w 形装配器发 1 字节 LDC（小池无 2 字节形态），期望值改记
-// Op::LDC；「实参槽类型不可见」拒绝面以 int 实参表达（原字节形 iload_1
-// 挂 ()V 无定义槽，帧不可装配——caller 带 (I)V 形参使 1 槽有定义）。
+// 夹具纪律：类与方法一律 jasm 文本装配（JvmJasmService）。调用方实参生产者指令在
+// 改写中保留原样——ldc 文本经装配器发 1 字节 LDC（小池无 2 字节形态），期望值记
+// Op::LDC；实参类型失配拒绝面以 int 实参表达（caller 带 (I)V 形参使 1 槽有定义，
+// 帧可装配）。
 #include <gtest/gtest.h>
 
 #include <string>
@@ -61,7 +60,7 @@ Bytes buildCallee()
                         + "      return\n    }\n  }\n");
 }
 
-// ── 切片 2 件：被调方单取参窗（元素 0 checkcast Ti）──
+// ── 被调方单取参窗（元素 0 checkcast Ti）──
 Bytes buildCalleeTi(const std::string& tiInternal)
 {
     return asmClass("Svc",
@@ -194,7 +193,7 @@ mjbase::spi::PreservedAnalyses runPass(mjbase::model::ResourceContainer& contain
 
 }   // namespace
 
-// ── 切片 2 正面：ldc Class 常量按常量类对齐 ──
+// ── 正面：ldc Class 常量按常量类对齐 ──
 TEST(ArgumentArrayScalarizerTest, classConstArgScalarized)
 {
     mjbase::model::ResourceContainer container;
@@ -214,7 +213,7 @@ TEST(ArgumentArrayScalarizerTest, classConstArgScalarized)
     EXPECT_EQ(cops[0], jbc::core::Op::LDC);   // 小池发 1 字节 LDC，生产者保留
 }
 
-// ── 切片 2 拒绝：Class 常量与 Ti 失配 ──
+// ── 拒绝：Class 常量与 Ti 失配 ──
 TEST(ArgumentArrayScalarizerTest, classConstMismatchRejected)
 {
     mjbase::model::ResourceContainer container;
@@ -230,7 +229,7 @@ TEST(ArgumentArrayScalarizerTest, classConstMismatchRejected)
     EXPECT_EQ(methodDesc(callee->get(), "go"), "([Ljava/lang/Object;)V");
 }
 
-// ── 切片 2 正面：调用方入参槽类型提升（static 入参直传）──
+// ── 正面：调用方入参槽类型提升（static 入参直传）──
 TEST(ArgumentArrayScalarizerTest, callerParamPassthroughScalarized)
 {
     mjbase::model::ResourceContainer container;
@@ -252,7 +251,7 @@ TEST(ArgumentArrayScalarizerTest, callerParamPassthroughScalarized)
     EXPECT_EQ(cops[0], jbc::core::Op::ALOAD_0);
 }
 
-// ── 切片 2 拒绝：槽被重存储，入参定值证据失效 ──
+// ── 拒绝：槽被重存储，入参定值证据失效 ──
 TEST(ArgumentArrayScalarizerTest, callerParamRestoredRejected)
 {
     mjbase::model::ResourceContainer container;
@@ -268,7 +267,7 @@ TEST(ArgumentArrayScalarizerTest, callerParamRestoredRejected)
     EXPECT_FALSE(runPass(container).changed());
 }
 
-// ── 切片 2 正面：实例调用方 this 直传（槽 0 = 调用方类）──
+// ── 正面：实例调用方 this 直传（槽 0 = 调用方类）──
 TEST(ArgumentArrayScalarizerTest, thisAliasPassthroughScalarized)
 {
     mjbase::model::ResourceContainer container;
@@ -284,7 +283,7 @@ TEST(ArgumentArrayScalarizerTest, thisAliasPassthroughScalarized)
     EXPECT_EQ(methodDesc(callee->get(), "go"), "(LCaller;)V");
 }
 
-// ── 切片 3 正面：双指令装箱链实参（iconst_5; Integer.valueOf）──
+// ── 正面：双指令装箱链实参（iconst_5; Integer.valueOf）──
 TEST(ArgumentArrayScalarizerTest, boxValueOfArgScalarized)
 {
     mjbase::model::ResourceContainer container;
@@ -306,7 +305,7 @@ TEST(ArgumentArrayScalarizerTest, boxValueOfArgScalarized)
     EXPECT_EQ(cops[1], jbc::core::Op::INVOKESTATIC);
 }
 
-// ── 切片 3 拒绝：装箱链产出型与 Ti 失配 ──
+// ── 拒绝：装箱链产出型与 Ti 失配 ──
 TEST(ArgumentArrayScalarizerTest, boxValueOfMismatchRejected)
 {
     mjbase::model::ResourceContainer container;
@@ -320,7 +319,7 @@ TEST(ArgumentArrayScalarizerTest, boxValueOfMismatchRejected)
     EXPECT_FALSE(runPass(container).changed());
 }
 
-// ── 切片 3 正面：实例形态（槽 1 取参 + invokevirtual 位点）──
+// ── 正面：实例形态（槽 1 取参 + invokevirtual 位点）──
 TEST(ArgumentArrayScalarizerTest, instanceCalleeScalarized)
 {
     mjbase::model::ResourceContainer container;
@@ -380,7 +379,7 @@ TEST(ArgumentArrayScalarizerTest, fullRoundTripScalarized)
     ASSERT_NE(caller, nullptr);
     const std::vector<jbc::core::Op> cops = methodOps(caller->get(), "main");
     ASSERT_EQ(cops.size(), 4u);
-    EXPECT_EQ(cops[0], jbc::core::Op::LDC);   // ldc_w 原形经装配器发 1 字节 LDC
+    EXPECT_EQ(cops[0], jbc::core::Op::LDC);   // ldc 文本经装配器发 1 字节 LDC
     EXPECT_EQ(cops[1], jbc::core::Op::LDC);
     EXPECT_EQ(cops[2], jbc::core::Op::INVOKESTATIC);
     EXPECT_EQ(cops[3], jbc::core::Op::RETURN);

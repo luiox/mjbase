@@ -277,8 +277,7 @@ TEST(GotoRearrangerTest, excBoundaryOnGotoRejected)
     // 同上布局，try [NOP, GOTO) 的 end 锚 GOTO 前置边界（end 标签 G 绑
     // GOTO 指令自身，end_pc = pc(GOTO)，区间覆盖 NOP 单指令）。H 体为
     // ATHROW 单指令（入口栈异常值直接重抛）：try 覆盖面含可达指令，
-    // handler 入口被帧分析实达——原夹具 POP+ATHROW 尾对入口 [exc] 弹后
-    // 空栈 athrow 下溢，装配器拒收；门判定只看 end 锚位，H 体内容不参与。
+    // handler 入口被帧分析实达；门判定只看 end 锚位，H 体内容不参与。
     const Bytes in = oneMethodEx(
         "()I",
         R"JASM(      S:

@@ -1,13 +1,12 @@
-// WriteOnlyArrayCleaner（#37 第三件）：只写数组分配连存储窗整体删除——
+// WriteOnlyArrayCleaner：只写数组分配连存储窗整体删除——
 // S1 直通形/S2 暂存形窗匹配、纯常量元素/下标、守卫面（读取逃逸/非常量
 // 生产者/异常域相交/窗内锚标/size 生产者非纯）、注册面、与
 // ArgumentArrayScalarizer 的管线串联裁决（调用窗无残段 + 哑数组串联清理）。
 //
-// 夹具纪律：方法体一律 jasm 文本装配（JvmJasmService），原 FixtureBuilder
-// 手拼载体退役；窄整数（bipush）装配器规范化为 ldc——size 生产者常量面
-// 同实。「窗内锚标」守卫的原字节形（goto 直指窗尾 pop，栈形断裂不可装配）
-// 以死段 goto 锚同一位合法重表达（死段不进帧分析、标签锚照计）——例外①
-// 申报：被测决策面（锚点落窗内 → 整窗放弃）与原形同实。
+// 夹具纪律：方法体一律 jasm 文本装配（JvmJasmService）；窄整数（bipush）装配器
+// 规范化为 ldc——size 生产者常量面同实。「窗内锚标」守卫载体：goto 直指窗尾 pop
+// 栈形断裂不可装配，改以死段 goto 锚同一位表达（死段不进帧分析、标签锚照计）
+// ——例外①：被测决策面（锚点落窗内 → 整窗放弃）同实。
 #include <gtest/gtest.h>
 
 #include <string>
@@ -219,8 +218,8 @@ TEST(WriteOnlyArrayCleanerTest, excOverlapKeepsArray)
 }
 
 // ── 窗内锚标签（锚直指窗尾 pop，回边重执行分配语义改变）：整窗放弃 ──
-// 例外①申报：原形为可达 goto 直指窗尾 pop（栈形断裂不可装配），以死段
-// goto 锚同一位合法重表达——锚点落窗内的守卫决策面同实。
+// 例外①：可达 goto 直指窗尾 pop 栈形断裂不可装配，以死段 goto 锚同一位
+// 表达——锚点落窗内的守卫决策面同实。
 TEST(WriteOnlyArrayCleanerTest, labelAnchorInsideWindowKeepsArray)
 {
     const Bytes in = asmM("t/U", "m", "()V",

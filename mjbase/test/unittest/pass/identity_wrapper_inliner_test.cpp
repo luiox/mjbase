@@ -4,8 +4,7 @@
 ///
 /// 夹具纪律：类骨架与方法体一律 jasm 文本装配（JvmJasmService）；语义断言
 /// 走「改写 → writeClass → 重读会话 → 指令序列事实」roundtrip 口径。
-/// 装配器申报面：Caller.m()V 壳读未播种槽 0（原字节夹具同形）为装配器
-/// 放行面（与 static_field_default_inliner 批内申报同源）。
+/// 装配器放行面：Caller.m()V 壳读未播种槽 0。
 
 #include <gtest/gtest.h>
 

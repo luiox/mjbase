@@ -441,7 +441,7 @@ TEST(MjPassGoldenCompare, IllegalClassFileCleaner)
 //    方法级管线（promote → pass → 管线统一 lower）→ 与 golden 对拍。──
 //
 // 对拍口径按 pass 的 CP 触碰面分两档（均由 manifest 驱动）：
-//   - 未命中 manifest：逐字节（CP 不变的删除族；NopRemover 实测逐字节成立）；
+//   - 未命中 manifest：逐字节（CP 不变的删除族；NopRemover 逐字节成立）；
 //   - 命中 CLASSFILE_REENCODE：指令语义指纹对拍。pass 删除/替换携带 CP
 //     引用的指令后，旧 writer 对改树全量重序列化——常量池按新 encounter 序重
 //     编号（未引用条目连带剪除），字节与 mjbase copy-through（保留原池）必然
@@ -701,14 +701,11 @@ TEST(MjPassGoldenCompare, ClassRenamer)
     }
 
     // ── 声明类目（manifest）：remapper 面对携带 Code 嵌套 Runtime*Type-
-    //    Annotations 的类做操作数改写。libjbc relocation contract 封闭集落地
-    //    （TA 补建模 + 重定位）之前，lower 预检 fail-closed（RelocationNot-
-    //    Modeled），本 pass 原子放弃——测试曾在此钉死「全语料运行抛出 + 容器
-    //    逐字节原样」。契约落地后 pass 正常完成，本节改钉新契约：全语料运行
-    //    不抛、声明类按全语料编号契约改名、Code 嵌套 TA 存活（typed 判型 +
-    //    条数不丢）、输出全解码重读恒等。该类仍不入 golden 逐字节对拍：
+    //    Annotations 的类做操作数改写（TA 补建模 + 重定位）。本节钉死的契约：
+    //    全语料运行不抛、声明类按全语料编号契约改名、Code 嵌套 TA 存活（typed
+    //    判型 + 条数不丢）、输出全解码重读恒等。该类不入 golden 逐字节对拍：
     //    golden 对它的重序列化未重定位 TA（错的），不可当仲裁。缩减语料对拍
-    //    照旧在声明类目之外做（下方）。──
+    //    在声明类目之外做（下方）。──
 
 
     // ── 缩减语料对拍：剔除声明类目语料 → 剩余类 golden 语义对拍（骨架矩阵 +
@@ -763,8 +760,8 @@ TEST(MjPassGoldenCompare, ClassRenamer)
     // 对拍驱动约束：缩减集必须剔除「排序在首个声明类目之后」的全部语料
     // （声明类 + 其后所有类），否则全局递增编号位移使 golden 新名与输出新名
     // 错位——golden 基线冻结自全语料，缩减集保持为全排序的**前缀**，保留类
-    // 编号才与 golden 一致。被剔除的殿后类（tech/E 与 B 批 meta 语料 zz/* 对）
-    // 的覆盖由单测与 JVM 门补足（报告挂账，非语义差异声明）。
+    // 编号才与 golden 一致。被剔除的殿后类（tech/E 与 zz/ 下的 meta 语料对）
+    // 的覆盖由单测与 JVM 门补足。
     {
         std::size_t cut = corpusEntries.size();
         for (std::size_t i = 0; i < corpusEntries.size(); ++i) {
@@ -1439,12 +1436,12 @@ TEST(MjPassGoldenCompare, ToolClassCombiner)
     EXPECT_TRUE(anyOutputSmt) << "分支体并入宿主后必须再生 StackMapTable";
 }
 
-// ── B 批 JunkCodeInserter 自基线（防漂移）──
+// ── JunkCodeInserter 自基线（防漂移）──
 //
-// golden 纪律「基线在切换前从提取」对本 pass 不适用：B 批无对应件
-// （垃圾代码面在 mjt-obf，且建类属 A5 域，不在本批范围）。替代基线：
+// golden 纪律「基线在切换前从提取」对本 pass 不适用：仓内没有对应的生成 pass
+// （垃圾代码面在 mjt-obf，建类另有归属域，不属本 pass）。替代基线：
 // 确定性 pass 的输出按字节冻结为自基线（MJBASE_PASS_GOLDEN_REGEN=1 时再生成），
-// 常规运行逐字节对拍——行为漂移即失败。硬验收面（真 JVM 执行）另在 JVM 用例。
+// 常规运行逐字节对拍——行为漂移即失败。真 JVM 执行面另在 JVM 用例。
 // 基线语料取 hb_char_arr（15 指令方法，kStride 命中一次插入）与 hb_nop_seq
 // （无插入点，copy-through 不动面）。
 

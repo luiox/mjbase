@@ -1,4 +1,4 @@
-/// meta 元数据清理家族（批 B 13 件）在真 JVM 上的硬验收：javac -g -parameters
+/// meta 元数据清理家族（13 件）在真 JVM 上的校验：javac -g -parameters
 /// 编译样本（注解两态 / @Deprecated / 泛型继承桥方法 / final 常量 / 参数名）→
 /// 家族 13 件经 registry 按名构造顺序全跑 → 产物目录真 java 执行，stdout 与
 /// 原样本一致（行为面零变化）；另跑反射检查器钉死「剥离后」语义（注解清零 /
@@ -208,12 +208,12 @@ TEST(MetaInfoRemoverJvm, CleanedClassesRunOnRealJvmWithStrippedReflection)
         writeClassBytes(outDir / "hb/jvm/metaclean" / (name + ".class"), bytes);
     }
 
-    // ── 5. 硬验收 A：清理产物真 java 执行，行为与原样本一致 ──
+    // ── 5. 清理产物真 java 执行，行为与原样本一致 ──
     const auto cleanedRun = test::jdk::runJavaMain(tc, outDir, "hb.jvm.metaclean.Main");
     EXPECT_EQ(cleanedRun.exitCode, 0) << "cleaned Main rejected/failed:\n" << cleanedRun.out;
     EXPECT_EQ(test::jdk::normalizeOutput(cleanedRun.out), origOut);
 
-    // ── 6. 硬验收 B：反射面按剥离后口径钉死（不再与原类一致）──
+    // ── 6. 反射面按剥离后口径钉死（不再与原类一致）──
     const auto reflect = test::jdk::runJavaMain(tc, outDir, "hb.jvm.metaclean.ReflectCheck");
     ASSERT_EQ(reflect.exitCode, 0) << reflect.out;
     EXPECT_EQ(test::jdk::normalizeOutput(reflect.out), kReflectExpected);

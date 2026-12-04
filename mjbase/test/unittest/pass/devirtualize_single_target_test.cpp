@@ -2,21 +2,19 @@
 // 继承唯一目标 / 同类私有目标）与放弃面全清单（多目标、外部 owner、接口
 // 目标、非 ALOAD_0 接收者、锚定窗、bridge 目标、跨 nest 私有、调用者
 // major<52、目标不在调用者 super 链），另含幂等与分析未注册契约。真 JVM
-// verifier/行为等价硬验收在同名 *_jvm_test.cpp。
+// verifier/行为等价校验在同名 *_jvm_test.cpp。
 //
-// 夹具纪律：类与方法一律 jasm 文本装配（JvmJasmService），原
-// structural_pass_util 手拼载体退役；Code 字节/CP 条目断言仍经 libjbc
-// 读回完成。四处按语义合法重表达：
-// - 接口目标面：jasm 原生 invokeinterface（发 InterfaceMethodref + count
-//   操作数）替代原 Methodref 交叉形态，站点门语义同实（原形态注记失效）；
-// - 非 ALOAD_0 接收者面：aload 1 取 1 槽需有定义——caller 带一个
-//   Object 实参（1 槽即实参，帧自洽），接收者非 this 的门面同实；
-// - 锚定窗面：原 ExcSpec 手填 handler 指向调用点 pc，以 jasm 原生
-//   exceptions: 段同位表达（{ L0, Lb, Lb, * }：区间止于调用点前缘、
-//   handler 锚调用点自身，labelsAt 同源留锚）；
-// - bridge 目标面：jasm 修饰集未证 bridge 记号——例外①申报：装配合法
-//   基类后单点 access-flag 翻转（0x0040 ACC_BRIDGE），翻转前后各做一次
-//   relaxed validate 自检（pass 读 flags 不读文本，面同实）。
+// 夹具纪律：类与方法一律 jasm 文本装配（JvmJasmService）；Code 字节/CP 条目断言
+// 经 libjbc 读回完成。四类夹具的构造要点：
+// - 接口目标面：jasm 原生 invokeinterface（发 InterfaceMethodref + count 操作数）；
+// - 非 ALOAD_0 接收者面：aload 1 取 1 槽需有定义——caller 带一个 Object 实参
+//   （1 槽即实参，帧自洽），接收者非 this 的门面同实；
+// - 锚定窗面：以 jasm 原生 exceptions: 段表达（{ Ls, Le, H, * }：start 标签锚在
+//   调用点前缘、handler 独立成块，锚定面由 start 标签触发 labelsAnchorAt 前置
+//   边界守卫）；
+// - bridge 目标面：jasm 修饰集未证 bridge 记号——例外①：装配合法基类后单点
+//   access-flag 翻转（0x0040 ACC_BRIDGE），翻转前后各做一次 relaxed validate
+//   自检（pass 读 flags 不读文本，面同实）。
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -338,13 +336,12 @@ TEST(MjPassDevirtualizeSingleTargetTest, KeepsNonThisReceiverSites)
     EXPECT_EQ(classBytesOf(container, "Rcv.class"), before);
 }
 
-// 锚定窗：异常表 handler 落在调用点前缘（Boundary 标签锚定）→ 放弃。
+// 锚定窗：异常表 start 标签落在调用点前缘（Boundary 标签锚定）→ 放弃。
 TEST(MjPassDevirtualizeSingleTargetTest, KeepsAnchoredSites)
 {
     mjbase::model::ResourceContainer container;
-    // 异常表 start 标签锚在调用点前置边界（原字节面 handler=调用点 pc；
-    // 61 帧分析下 handler 必须独立成块收 Throwable，锚定面由 start 标签
-    // 同样触发 labelsAnchorAt 前置边界守卫——行为契约同实）。
+    // 异常表 start 标签锚在调用点前置边界（61 帧分析下 handler 必须独立成块收
+    // Throwable，锚定面由 start 标签触发 labelsAnchorAt 前置边界守卫）。
     const std::string caller =
         "  .method public caller ()V {\n"
         "    exceptions: {\n"
@@ -370,8 +367,8 @@ TEST(MjPassDevirtualizeSingleTargetTest, KeepsAnchoredSites)
     EXPECT_EQ(classBytesOf(container, "Anc.class"), before);
 }
 
-// bridge 目标（签名/泛型桥成员禁改红线；abstract 门同行承载）→ 放弃。
-// 例外①申报：jasm 修饰集未证 bridge 记号——装配合法基类后单点
+// bridge 目标（签名/泛型桥成员禁改；abstract 门同行承载）→ 放弃。
+// 例外①：jasm 修饰集未证 bridge 记号——装配合法基类后单点
 // access-flag 翻转（0x0040 ACC_BRIDGE），翻转前后各做一次 relaxed validate
 // 自检；pass 读 flags 不读文本，门面同实。
 TEST(MjPassDevirtualizeSingleTargetTest, KeepsBridgeTargetSites)

@@ -3,10 +3,9 @@
 //
 // 夹具纪律：类骨架与方法体一律 jasm 文本装配（JvmJasmService）；窄常量
 //（bipush/sipush）装配器按自身口径规范化为 LDC，float/double 经 ldc 字面
-// 直写（canonical 宽常量字面，长整带 L 双精带 D 后缀）（本地 FloatDoubleFixture 随字节级 builder 一并退役）。装配器栈
+// 直写（canonical 宽常量字面，长整带 L 双精带 D 后缀）。装配器栈
 // 分析只约束可达代码（JVMS 口径）：验证「栈欠额/类型混用拒绝折叠」的输入
-// 形以 goto 越段死代码表达（死段不进帧分析、pass 的虚拟栈照判失配），字节
-// 语义与原手拼夹具同实。
+// 形以 goto 越段死代码表达（死段不进帧分析、pass 的虚拟栈照判失配）。
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -440,7 +439,7 @@ TEST(ConstantFolderTest, intRemMinMinusOneIsZero)
     expectIntFold(result, 0);
 }
 
-// ── 红线：除数 0 保留 ArithmeticException（不折）──
+// ── 除数 0 保留 ArithmeticException（不折）──
 TEST(ConstantFolderTest, intDivZeroNotFolded)
 {
     const Bytes in = oneMethod("bipush 1\niconst_0\nidiv\nreturn\n");
