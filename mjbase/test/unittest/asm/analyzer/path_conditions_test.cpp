@@ -2,8 +2,8 @@
 /// @brief       路径条件收集测试：常量分支、路径事实传播、汇合/回边保守性、
 ///       等式绑定判定与死分支修剪的栈效应保持。
 ///
-/// 覆盖 issue #4 的验收面：恒真/恒假分支样例剔除；无路径条件（参数未播种、
-/// 汇合稀释、回边稀释）时退回 Unknown 的回归门。
+/// 覆盖面：恒真/恒假分支的判定与修剪；无路径条件（参数未播种、
+/// 汇合稀释、回边稀释）时退回 Unknown。
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -223,7 +223,7 @@ TEST(MjAsmAnalyzerTest, PathConditionsExposeTakenEdgeConstraint)
 }
 
 // ---------------------------------------------------------------------------
-// 回归门：域信息不足时必须 Unknown
+// 域信息不足时必须 Unknown
 // ---------------------------------------------------------------------------
 
 TEST(MjAsmAnalyzerTest, PathConditionsKeepMergeBranchUnknown)

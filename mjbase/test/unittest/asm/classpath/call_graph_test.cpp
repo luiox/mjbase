@@ -5,8 +5,8 @@
 ///
 /// 夹具纪律：类字节一律 jasm 文本装配（JvmJasmService）。默认帧less 49
 ///（shared/jasm_fixture.hpp 版本口径）——调用图夹具只承载 invoke 序列结构，
-/// 静态 void 调用链栈面平凡成立。invokedynamic 站点走 61 装配（BSM 面的
-/// 实证径，indy_site_inliner_jvm_test 同径），61 装配期做帧分析，接收者以
+/// 静态 void 调用链栈面平凡成立。invokedynamic 站点走 61 装配（BSM 面，
+/// indy_site_inliner_jvm_test 同径），61 装配期做帧分析，接收者以
 /// aconst_null 垫出、结果以 pop 清栈自洽——垫栈指令不产生调用点。
 ///
 /// 例外①（装配器无法直发的非法形态：改写前 expectValidateOk 自检 + 申报，
@@ -133,7 +133,7 @@ Bytes makeClass(std::string_view thisClass, const std::vector<MethodSpec>& metho
 /// 五类 invoke 站点夹具（K.m）：invokedynamic 需 BootstrapMethods 面，
 /// 61 装配（indy_site_inliner_jvm_test 同径）；61 装配期做帧分析，接收者用
 /// aconst_null 垫出、结果以 pop 清栈——垫栈不产生调用点，站点 kind 次序
-/// 与原字节夹具一致（virtual/special/static/interface/dynamic）。
+/// 为 virtual/special/static/interface/dynamic。
 const Bytes& invokeKindsClassBytes()
 {
     static const Bytes cls = mjbase::test::assembleJasm(R"JASM(.super java/lang/Object
@@ -248,7 +248,7 @@ const Bytes& libClassBytes()
 }   // namespace
 
 // ---------------------------------------------------------------------------
-// 构建与正反向查询（A 调 B 的对拍主用例）
+// 构建与正反向查询
 // ---------------------------------------------------------------------------
 
 TEST(MjAsmClasspathTest, BuildsDeclaredAndExternalEdgesFromBytes)
@@ -296,7 +296,7 @@ TEST(MjAsmClasspathTest, BuildsDeclaredAndExternalEdgesFromBytes)
     EXPECT_TRUE(g.outgoingSitesOf(missingKey(g)).empty());
     EXPECT_TRUE(g.incomingSitesOf(missingKey(g)).empty());
 
-    // 去重集合（旧 outgoingCallsOf/incomingCallsOf 的对应面）。
+    // 去重集合。
     EXPECT_EQ(g.calleesOf(entry).size(), 2u);
     EXPECT_TRUE(containsKey(g.calleesOf(entry), g.pool(), "java/lang/Integer", "parseInt",
                             "(Ljava/lang/String;)I"));
@@ -349,7 +349,7 @@ TEST(MjAsmClasspathTest, InvokeKindsMarkVirtualUnresolved)
     EXPECT_EQ(out[3].kind, InvokeKind::Interface);
     EXPECT_EQ(out[4].kind, InvokeKind::Dynamic);
 
-    // 虚调用（virtual/interface）标记 unresolved：目标待层次批重写。
+    // 虚调用（virtual/interface）标记 unresolved：目标待类层次解析后重写。
     EXPECT_TRUE(out[0].isVirtualDispatch());
     EXPECT_TRUE(out[3].isVirtualDispatch());
     EXPECT_FALSE(out[0].isDirect());
@@ -383,7 +383,7 @@ TEST(MjAsmClasspathTest, CallSiteCountCountsRepeatedSitesFromSameCaller)
     const mjbase::MemberKey twice = keyOf(g, "Caller", "twice", "()V");
     const mjbase::MemberKey callee = keyOf(g, "Lib", "callee", "()V");
 
-    // 同一调用方多处调用分别计数，与去重调用方集合互补（旧版验收语义）。
+    // 同一调用方多处调用分别计数，与去重调用方集合互补。
     const std::vector<CallSite> out = g.outgoingSitesOf(twice);
     ASSERT_EQ(out.size(), 2u);
     EXPECT_EQ(out[0].callee, callee);

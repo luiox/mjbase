@@ -5,11 +5,11 @@
 ///
 /// 夹具纪律：类字节一律 jasm 文本装配（JvmJasmService）。indy 需
 /// BootstrapMethods 面，61 装配（indy_site_inliner_jvm_test 同径）；61 装配期
-/// 做帧分析，原字节夹具的裸 invoke 序列以 aload/iload 垫出实参与接收者，
+/// 做帧分析，裸 invoke 序列以 aload/iload 垫出实参与接收者，
 /// 垫栈不产生 indy 站点。BSM 静态参数字面形：MethodType 用裸描述符、句柄用
 /// { invokestatic|invokevirtual, Owner.name, desc }、字段句柄用
-/// { getfield, Owner.field, desc }。类字面量形 { internalName } 装配器拒收
-/// （probe 实证："Invalid JVM instruction operand"）——recordToString 的
+/// { getfield, Owner.field, desc }。类字面量形 { internalName } 装配器拒收（诊断
+/// "Invalid JVM instruction operand"）——recordToString 的
 /// ObjectMethods 类实参裁撤（例外①申报：族识别键在 BSM 句柄，无断言依赖
 /// 该实参）。
 #include <gtest/gtest.h>

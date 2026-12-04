@@ -8,8 +8,8 @@
 /// apply 后调用点块（装载 + invokestatic + 转发 goto）自身仍满足预检与出口
 /// 形，干净臂语料上每轮都能再切一层（接力）——v1 档上限是唯一护栏。故
 /// v1 档下可开档语料的驱动要么命中上限、要么候选从始耗尽；多轮用例以
-/// 「每轮产物独立合法 + 行为保持」验收，收敛用例以零候选语料钉死。
-/// A8 收敛档：policy.excludeOutlineRelay = true 时排除档跳过接力候选（判
+/// 「每轮产物独立合法 + 行为保持」，收敛用例以零候选语料钉死。
+/// 收敛档：policy.excludeOutlineRelay = true 时排除档跳过接力候选（判
 /// 定事实与 planInline 的 NotOutlineSynthetic 同源）→ AllExcluded →
 /// CandidatesExhausted 正常终止（首层切完调用点块不再接力）。
 #include <gtest/gtest.h>
@@ -494,7 +494,7 @@ TEST(MjAsmSemOutlineDriverTest, NestedLadderExclusionConvergesFinite)
     }
 }
 
-/// JVM 真跑端到端门（A8 收敛档）：javac 语料 + 排除档开启（A7 同语料曾
+/// JVM 真跑端到端门（收敛档）：javac 语料 + 排除档开启（排除档关闭时同语料
 /// 接力切满 4 轮）→ 首层切完调用点块不再接力（1 轮 apply + Candidates-
 /// Exhausted）→ java 运行行为与拆分前逐字一致（-Xverify:all 全程验证；
 /// JDK 缺失自动 SKIP）。

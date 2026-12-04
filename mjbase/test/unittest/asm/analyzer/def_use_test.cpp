@@ -436,8 +436,8 @@ TEST(MjAsmAnalyzerTest, DefUseDeadTryRangeHandlerConservativeSeed)
         fx.cp(), *code, MethodSig{true, "()I"});
     ASSERT_TRUE(u.ok());
 
-    // libjbc 0.4.22 起精确档异常边发射域放宽到范围内可达指令（JVM 保守
-    // 口径）：范围内无可抛指令也不再剪 handler——其 local1 读保留，定义
+    // 精确档异常边发射域是范围内可达指令（JVM 保守
+    // 口径）：范围内无可抛指令也不剪 handler——其 local1 读保留，定义
     // 归 try 前的 store（入口 in-state 即抛出点帧）。
     const auto reads = u.readsOfLocal(1);
     ASSERT_EQ(reads.size(), 2u);
