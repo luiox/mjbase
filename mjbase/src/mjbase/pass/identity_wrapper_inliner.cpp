@@ -16,6 +16,7 @@
 #include "libca/core/tag_cast.hpp"
 
 #include "mjbase/model/resource_model.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 
@@ -23,11 +24,6 @@ namespace {
 
 using jbc::core::Op;
 using MemberKind = jbc::ir::ClassSession::MemberSem::Kind;
-
-constexpr ca::u16 kAccPublic       = 0x0001;
-constexpr ca::u16 kAccPrivate      = 0x0002;
-constexpr ca::u16 kAccStatic       = 0x0008;
-constexpr ca::u16 kAccSynchronized = 0x0020;
 
 /// JDK 装拆箱白名单：八个 box 类（public final，方法恒 public）。
 struct BoxType
@@ -337,9 +333,9 @@ bool targetAccessibleFrom(const TargetRef&                                 t,
     const auto it = declared.find(refKey(t.owner, t.name, t.desc));
     if (it == declared.end()) return isPublicBoxTarget(t);
     const ca::u32 access = it->second;
-    if ((access & kAccPublic) != 0) return true;
+    if ((access & util::kAccPublic) != 0) return true;
     if (t.owner == callerName) return true;
-    if ((access & kAccPrivate) != 0) return false;
+    if ((access & util::kAccPrivate) != 0) return false;
     return samePackage(t.owner, callerName);
 }
 
@@ -366,8 +362,8 @@ WrapperIndex buildWrapperIndex(mjbase::model::ResourceContainer& container)
             const std::string_view     desc = unit.symbols().str(mu.desc);
             idx.declared.emplace(refKey(self, name, desc), mu.access);
 
-            if ((mu.access & kAccStatic) == 0) continue;
-            if ((mu.access & kAccSynchronized) != 0) continue;
+            if ((mu.access & util::kAccStatic) == 0) continue;
+            if ((mu.access & util::kAccSynchronized) != 0) continue;
             if (!name.empty() && name.front() == '<') continue;
             if (!jbc::ir::hasCode(session, i)) continue;
 

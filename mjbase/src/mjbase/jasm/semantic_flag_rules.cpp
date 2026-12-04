@@ -8,6 +8,7 @@
 #include "jbc/core/class_file.hpp"
 #include "jbc/core/reader.hpp"
 #include "libca/str/utf8_string.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::jasm {
 namespace {
@@ -21,22 +22,8 @@ using ca::str::Utf8StringRef;
 // 方法三面名字不同——0x0020 类面是 ACC_SUPER、方法面是 ACC_SYNCHRONIZED，
 // 0x0040 字段面是 ACC_VOLATILE、方法面是 ACC_BRIDGE）。
 // ---------------------------------------------------------------------------
-constexpr ca::u16 kAccPublic       = 0x0001;
-constexpr ca::u16 kAccPrivate      = 0x0002;
-constexpr ca::u16 kAccProtected    = 0x0004;
-constexpr ca::u16 kAccStatic       = 0x0008;
-constexpr ca::u16 kAccFinal        = 0x0010;
 constexpr ca::u16 kAccSuperOrSync  = 0x0020;
 constexpr ca::u16 kAccVolOrBridge  = 0x0040;
-constexpr ca::u16 kAccTransient    = 0x0080;
-constexpr ca::u16 kAccNative       = 0x0100;
-constexpr ca::u16 kAccInterface    = 0x0200;
-constexpr ca::u16 kAccAbstract     = 0x0400;
-constexpr ca::u16 kAccStrict       = 0x0800;
-constexpr ca::u16 kAccSynthetic    = 0x1000;
-constexpr ca::u16 kAccAnnotation   = 0x2000;
-constexpr ca::u16 kAccEnum         = 0x4000;
-constexpr ca::u16 kAccModule       = 0x8000;
 
 // 版本窗（HotSpot JAVA_1_5/8/17_VERSION = major 49/52/61）。
 constexpr ca::u16 kMajorInterfacesLegacyBits = 49;  ///< 接口禁 SUPER/ENUM 位、类外注解禁
@@ -68,9 +55,9 @@ void fail(std::vector<Diagnostic>& out, std::string message)
 /// ACC_PROTECTED」；HotSpot has_illegal_visibility 同式）。
 bool hasIllegalVisibility(ca::u16 flags)
 {
-    const bool isPublic    = (flags & kAccPublic) != 0;
-    const bool isProtected = (flags & kAccProtected) != 0;
-    const bool isPrivate   = (flags & kAccPrivate) != 0;
+    const bool isPublic    = (flags & util::kAccPublic) != 0;
+    const bool isProtected = (flags & util::kAccProtected) != 0;
+    const bool isPrivate   = (flags & util::kAccPrivate) != 0;
     return (isPublic && isProtected) || (isPublic && isPrivate) || (isProtected && isPrivate);
 }
 
@@ -88,19 +75,19 @@ void checkClassFlags(const jc::ClassFile& cf, std::vector<Diagnostic>& out)
     const ca::u16 flags = cf.access;
     const std::string name{cf.thisName()};
 
-    if ((flags & kAccModule) != 0) {
+    if ((flags & util::kAccModule) != 0) {
         // HotSpot 文本（NoClassDefFoundError 形）：模块类文件不是类。
         fail(out, name + " is not a class because access_flag ACC_MODULE is set");
         return;
     }
 
-    const bool isInterface = (flags & kAccInterface) != 0;
-    const bool isIllegal   = ((flags & kAccAbstract) != 0 && (flags & kAccFinal) != 0)
-                           || (isInterface && (flags & kAccAbstract) == 0)
+    const bool isInterface = (flags & util::kAccInterface) != 0;
+    const bool isIllegal   = ((flags & util::kAccAbstract) != 0 && (flags & util::kAccFinal) != 0)
+                           || (isInterface && (flags & util::kAccAbstract) == 0)
                            || (isInterface && cf.major >= kMajorInterfacesLegacyBits
-                               && (flags & (kAccSuperOrSync | kAccEnum)) != 0)
+                               && (flags & (kAccSuperOrSync | util::kAccEnum)) != 0)
                            || (!isInterface && cf.major >= kMajorInterfacesLegacyBits
-                               && (flags & kAccAnnotation) != 0);
+                               && (flags & util::kAccAnnotation) != 0);
     if (isIllegal)
         fail(out, "Illegal class modifiers in class " + name + ": " + hexFlags(flags));
 }
@@ -118,20 +105,20 @@ void checkFieldFlags(const jc::ClassFile& cf, const jc::MemberInfo& field,
                      std::vector<Diagnostic>& out)
 {
     const ca::u16 flags      = field.access;
-    const bool    isInterface = (cf.access & kAccInterface) != 0;
+    const bool    isInterface = (cf.access & util::kAccInterface) != 0;
     const std::string name{cf.thisName()};
 
     bool isIllegal = false;
     if (isInterface) {
-        constexpr ca::u16 kRequired = kAccPublic | kAccStatic | kAccFinal;
+        constexpr ca::u16 kRequired = util::kAccPublic | util::kAccStatic | util::kAccFinal;
         isIllegal = (flags & kRequired) != kRequired
-                    || (flags & (kAccPrivate | kAccProtected | kAccVolOrBridge | kAccTransient))
-                           != 0
-                    || (cf.major >= kMajorInterfacesLegacyBits && (flags & kAccEnum) != 0);
+                    || (flags & (util::kAccPrivate | util::kAccProtected | kAccVolOrBridge
+                                 | util::kAccTransient)) != 0
+                    || (cf.major >= kMajorInterfacesLegacyBits && (flags & util::kAccEnum) != 0);
     }
     else {
         isIllegal = hasIllegalVisibility(flags)
-                    || ((flags & kAccFinal) != 0 && (flags & kAccVolOrBridge) != 0);
+                    || ((flags & util::kAccFinal) != 0 && (flags & kAccVolOrBridge) != 0);
     }
     if (isIllegal)
         fail(out, "Illegal field modifiers in class " + name + ": " + hexFlags(flags));
@@ -161,11 +148,11 @@ void checkMethodFlags(const jc::ClassFile& cf, const jc::MemberInfo& method,
     const ca::u16     flags      = method.access;
     const std::string name{cf.nameOf(method)};
     const std::string className{cf.thisName()};
-    const bool        isInterface = (cf.access & kAccInterface) != 0;
+    const bool        isInterface = (cf.access & util::kAccInterface) != 0;
     const ca::u16     major       = cf.major;
 
     if (name == "<clinit>") {
-        if (major >= kMajorClinitStaticRequired && (flags & kAccStatic) == 0)
+        if (major >= kMajorClinitStaticRequired && (flags & util::kAccStatic) == 0)
             fail(out, "Method <clinit> is not static in class file " + className);
         return;
     }
@@ -178,42 +165,42 @@ void checkMethodFlags(const jc::ClassFile& cf, const jc::MemberInfo& method,
     bool       isIllegal    = false;
     if (isInterface) {
         if (major >= kMajorInterfaceMethodsModern) {
-            const bool isPublic = (flags & kAccPublic) != 0;
-            const bool isPrivate = (flags & kAccPrivate) != 0;
+            const bool isPublic = (flags & util::kAccPublic) != 0;
+            const bool isPrivate = (flags & util::kAccPrivate) != 0;
             isIllegal = (isPublic == isPrivate)
-                        || (flags & (kAccNative | kAccProtected | kAccFinal | kAccSuperOrSync))
-                               != 0
-                        || ((flags & kAccAbstract) != 0
-                            && ((flags & (kAccPrivate | kAccStatic)) != 0
-                                || (strictCounts && (flags & kAccStrict) != 0)));
+                        || (flags & (util::kAccNative | util::kAccProtected | util::kAccFinal
+                                     | kAccSuperOrSync)) != 0
+                        || ((flags & util::kAccAbstract) != 0
+                            && ((flags & (util::kAccPrivate | util::kAccStatic)) != 0
+                                || (strictCounts && (flags & util::kAccStrict) != 0)));
         }
         else if (major >= kMajorInterfacesLegacyBits) {
-            isIllegal = (flags & kAccPublic) == 0 || (flags & kAccPrivate) != 0
-                        || (flags & kAccProtected) != 0 || (flags & kAccStatic) != 0
-                        || (flags & kAccFinal) != 0 || (flags & kAccSuperOrSync) != 0
-                        || (flags & kAccNative) != 0 || (flags & kAccAbstract) == 0
-                        || (flags & kAccStrict) != 0;
+            isIllegal = (flags & util::kAccPublic) == 0 || (flags & util::kAccPrivate) != 0
+                        || (flags & util::kAccProtected) != 0 || (flags & util::kAccStatic) != 0
+                        || (flags & util::kAccFinal) != 0 || (flags & kAccSuperOrSync) != 0
+                        || (flags & util::kAccNative) != 0 || (flags & util::kAccAbstract) == 0
+                        || (flags & util::kAccStrict) != 0;
         }
         else {
-            isIllegal = (flags & kAccPublic) == 0 || (flags & kAccStatic) != 0
-                        || (flags & kAccFinal) != 0 || (flags & kAccNative) != 0
-                        || (flags & kAccAbstract) == 0;
+            isIllegal = (flags & util::kAccPublic) == 0 || (flags & util::kAccStatic) != 0
+                        || (flags & util::kAccFinal) != 0 || (flags & util::kAccNative) != 0
+                        || (flags & util::kAccAbstract) == 0;
         }
     }
     else if (hasIllegalVisibility(flags)) {
         isIllegal = true;
     }
     else if (name == "<init>") {
-        isIllegal = (flags & (kAccStatic | kAccFinal | kAccSuperOrSync | kAccNative
-                              | kAccAbstract))
-                           != 0
+        isIllegal = (flags & (util::kAccStatic | util::kAccFinal | kAccSuperOrSync
+                              | util::kAccNative | util::kAccAbstract)) != 0
                     || (major >= kMajorInterfacesLegacyBits && (flags & kAccVolOrBridge) != 0);
     }
-    else if ((flags & kAccAbstract) != 0) {
-        isIllegal = (flags & (kAccFinal | kAccNative | kAccPrivate | kAccStatic)) != 0
+    else if ((flags & util::kAccAbstract) != 0) {
+        isIllegal = (flags & (util::kAccFinal | util::kAccNative | util::kAccPrivate
+                              | util::kAccStatic)) != 0
                     || (major >= kMajorInterfacesLegacyBits
                         && ((flags & kAccSuperOrSync) != 0
-                            || (strictCounts && (flags & kAccStrict) != 0)));
+                            || (strictCounts && (flags & util::kAccStrict) != 0)));
     }
 
     if (isIllegal)

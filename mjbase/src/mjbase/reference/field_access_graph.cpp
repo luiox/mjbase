@@ -8,16 +8,13 @@
 #include <utility>
 
 #include "jbc/core/opcode.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::reference {
 
 namespace {
 
 using jbc::core::Op;
-
-/// 方法访问位：abstract / native。
-inline constexpr ca::u32 kAccNative   = 0x0100;
-inline constexpr ca::u32 kAccAbstract = 0x0400;
 
 /// 直接字段事实的读写分类。
 ///
@@ -211,7 +208,7 @@ void FieldAccessGraph::build(const ReferenceIndex& index,
             }
             const MethodDeclaration* decl =
                 index.declaredMethod(calleeOwner, calleeName, calleeDesc);
-            if (decl == nullptr || (decl->access & (kAccAbstract | kAccNative)) != 0) {
+            if (decl == nullptr || (decl->access & (util::kAccAbstract | util::kAccNative)) != 0) {
                 unknown_[i] = true;   // 外部/无体目标
             }
             const ca::u32 callee =

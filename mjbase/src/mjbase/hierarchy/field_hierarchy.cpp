@@ -3,6 +3,7 @@
 #include "field_hierarchy.hpp"
 
 #include <utility>
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::hierarchy {
 
@@ -57,13 +58,13 @@ bool FieldHierarchy::shadowsAncestor(MemberKey field) const
 {
     if (ch_ == nullptr) return false;
     const Decl* own = findDecl(ClassKey{field.cls}, field.name, field.desc);
-    if (own == nullptr || (own->access & kAccStatic) != 0) return false;
+    if (own == nullptr || (own->access & util::kAccStatic) != 0) return false;
 
     // 跳过链首自身，向上找同名「实例」字段（static 不构成遮蔽）。
     const std::vector<ClassKey> chain = ch_->ancestors(ClassKey{field.cls});
     for (ca::usize i = 1; i < chain.size(); ++i) {
         const Decl* d = findDecl(chain[i], field.name, field.desc);
-        if (d != nullptr && (d->access & kAccStatic) == 0) return true;
+        if (d != nullptr && (d->access & util::kAccStatic) == 0) return true;
     }
     return false;
 }

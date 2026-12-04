@@ -10,6 +10,7 @@
 #include "libca/crypto/sha256.hpp"
 
 #include "mjbase/project/analysis_db/detail/fingerprint_payload.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::project {
 
@@ -24,16 +25,11 @@ inline constexpr ca::u32 kReachabilityClosureFpVersion = 1;
 
 namespace {
 
-//-- JVM access 位（JVMS 表 4.1/4.5/4.6；hierarchy/summary 同口径）---------------
-
-constexpr ca::u32 kAccPublic    = 0x0001;
-constexpr ca::u32 kAccPrivate   = 0x0002;
-constexpr ca::u32 kAccProtected = 0x0004;
-constexpr ca::u32 kAccStatic    = 0x0008;
-constexpr ca::u32 kAccAbstract  = 0x0400;
-
-bool isVirtualAccess(ca::u32 access) { return (access & (kAccStatic | kAccPrivate)) == 0; }
-bool isConcreteAccess(ca::u32 access) { return (access & kAccAbstract) == 0; }
+bool isVirtualAccess(ca::u32 access)
+{
+    return (access & (util::kAccStatic | util::kAccPrivate)) == 0;
+}
+bool isConcreteAccess(ca::u32 access) { return (access & util::kAccAbstract) == 0; }
 
 AnalysisDbError invalidError(std::string message)
 {
@@ -327,7 +323,7 @@ ca::Result<std::vector<ca::i64>, AnalysisDbError> discoverSeeds(
             const MethodNode& m = g.methods[i];
             // isJavaMainMethod 谓词投影：public static void main(String[])，
             // 附加具体方法约束（抽象 main 不可执行）。
-            if ((m.access & kAccStatic) != 0 && (m.access & kAccPublic) != 0 &&
+            if ((m.access & util::kAccStatic) != 0 && (m.access & util::kAccPublic) != 0 &&
                 isConcreteAccess(m.access) && g.nameOf(i) == "main" &&
                 g.descOf(i) == "([Ljava/lang/String;)V")
                 push(m.id);
@@ -337,10 +333,10 @@ ca::Result<std::vector<ca::i64>, AnalysisDbError> discoverSeeds(
         for (ca::usize i = 0; i < g.methods.size(); ++i) {
             const MethodNode& m = g.methods[i];
             if (!isConcreteAccess(m.access)) continue;
-            if ((m.access & (kAccPublic | kAccProtected)) == 0) continue;
+            if ((m.access & (util::kAccPublic | util::kAccProtected)) == 0) continue;
             auto clsAcc = g.accessOfClass.find(m.classId);
             if (clsAcc == g.accessOfClass.end()) continue;
-            if ((clsAcc->second & kAccPublic) == 0) continue;   // public 类门槛（档位语义）
+            if ((clsAcc->second & util::kAccPublic) == 0) continue;   // public 类门槛（档位语义）
             push(m.id);
         }
     }
@@ -660,7 +656,7 @@ ca::Result<ReachabilityClosureStats, AnalysisDbError> computeAndStoreReachabilit
                 // 需要接收者实例——声明类可行（某已实例化类型的祖先）才可达，
                 // 否则挂起待回灌。
                 const bool dispatchFree =
-                    (m.access & kAccStatic) != 0 || g.nameOf(idx) == "<clinit>";
+                    (m.access & util::kAccStatic) != 0 || g.nameOf(idx) == "<clinit>";
                 if (dispatchFree || feasibleClasses.count(m.classId) > 0) {
                     enqueue(target);
                 } else {

@@ -6,6 +6,7 @@
 
 #include "jbc/core/class_file.hpp"
 #include "libca/core/datatype.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 
@@ -13,9 +14,6 @@ namespace {
 
 using jbc::core::ClassFile;
 using jbc::core::MemberInfo;
-
-// ── JVM 访问标志位（JVMS 4.6；meta 家族同款本地常量纪律）。──
-constexpr ca::u16 kAccVarargs = 0x0080;
 
 /// 方法描述符尾参是否阵列类型（JVMS 4.3 参数段解析：`(` 起逐 FieldType
 /// 消费至 `)`，FieldType = `[`* 基类型；尾参含数组维度即阵列尾参；无参
@@ -69,17 +67,17 @@ mjbase::spi::PreservedAnalyses IllegalVarargsRemover::run(
         MemberInfo& m = cf.methods[i];
         const std::optional<bool> tailIsArray = descTailParamIsArray(cf.descOf(m));
         if (!tailIsArray.has_value()) continue;   // 描述符形状非法：fail-closed
-        const bool hasBit = (m.access & kAccVarargs) != 0;
+        const bool hasBit = (m.access & util::kAccVarargs) != 0;
         if (*tailIsArray && !hasBit) {
             // 位无 + 阵列尾参：置位（修复方向）。
-            m.access    = static_cast<ca::u16>(m.access | kAccVarargs);
-            unit.methods[i].access |= static_cast<ca::u32>(kAccVarargs);
+            m.access    = static_cast<ca::u16>(m.access | util::kAccVarargs);
+            unit.methods[i].access |= static_cast<ca::u32>(util::kAccVarargs);
             changed = true;
         }
         else if (!*tailIsArray && hasBit) {
             // 位有 + 无阵列尾参：摘位（Recaf 对齐方向）。
-            m.access    = static_cast<ca::u16>(m.access & ~kAccVarargs);
-            unit.methods[i].access &= ~static_cast<ca::u32>(kAccVarargs);
+            m.access    = static_cast<ca::u16>(m.access & ~util::kAccVarargs);
+            unit.methods[i].access &= ~static_cast<ca::u32>(util::kAccVarargs);
             changed = true;
         }
     }

@@ -13,6 +13,7 @@
 #include "mjbase/analysis/class_scan.hpp"
 #include "mjbase/analysis/cp_refs.hpp"
 #include "mjbase/hierarchy/summary.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::asm_analyzer {
 
@@ -343,7 +344,7 @@ void buildMethodContexts(const std::vector<mjbase::analysis::ScannedClass>&     
             ctx->name            = unit.symbols().str(m.name);
             ctx->desc            = unit.symbols().str(m.desc);
             ctx->method          = aliasMemberKey(ctx->owner, ctx->name, ctx->desc);
-            ctx->isStatic        = (m.access & kAccStatic) != 0;
+            ctx->isStatic        = (m.access & util::kAccStatic) != 0;
             ctx->methodPrefix    = std::string(ctx->owner) + "." + std::string(ctx->name) +
                                 std::string(ctx->desc);
             ctx->methodKey       = std::string(ctx->owner) + "\n" + std::string(ctx->name) + "\n" +
@@ -1747,7 +1748,7 @@ std::vector<const AliasMethodContext*> selectReflectionClosure(
             const jbc::ir::ClassUnit& unit = ctx->session->unit();
             // R4：声明 Class 形静态字段（静态类常量缓存的典型声明点）。
             for (const auto& field : unit.fields) {
-                if ((field.access & kAccStatic) != 0 &&
+                if ((field.access & util::kAccStatic) != 0 &&
                     unit.symbols().str(field.desc) == "Ljava/lang/Class;") {
                     seed = true;
                     break;

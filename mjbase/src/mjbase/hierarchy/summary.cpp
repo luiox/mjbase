@@ -1,6 +1,7 @@
 /// @file        summary.cpp
 /// @brief       fillSummary：jbc 会话骨架 → ClassSummary。
 #include "summary.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::hierarchy {
 
@@ -28,7 +29,7 @@ ClassSummary fillSummary(const jbc::ir::ClassSession& session, KeyPool& pool)
         ms.name     = pool.intern(sym.str(m.name));
         ms.desc     = pool.intern(sym.str(m.desc));
         ms.access   = m.access;
-        ms.isStatic = (m.access & kAccStatic) != 0;
+        ms.isStatic = (m.access & util::kAccStatic) != 0;
         s.methods.push_back(ms);
     }
 
@@ -38,7 +39,7 @@ ClassSummary fillSummary(const jbc::ir::ClassSession& session, KeyPool& pool)
         fs.name     = pool.intern(sym.str(f.name));
         fs.desc     = pool.intern(sym.str(f.desc));
         fs.access   = f.access;
-        fs.isStatic = (f.access & kAccStatic) != 0;
+        fs.isStatic = (f.access & util::kAccStatic) != 0;
         s.fields.push_back(fs);
     }
     return s;

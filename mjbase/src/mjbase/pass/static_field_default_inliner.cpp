@@ -15,11 +15,10 @@
 #include "mjbase/pass/method_rewrite_util.hpp"
 
 #include "mjbase/util/cp_utf8.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 namespace {
-
-constexpr ca::u16 kAccStatic = 0x0008;
 
 /// 字段身份键：name+desc（PUTSTATIC 侧已校验 owner==本类——本类 clinit 内本类字段的三个分量
 /// 全确定）。
@@ -148,7 +147,7 @@ mjbase::spi::PreservedAnalyses StaticFieldDefaultInliner::run(jbc::ir::ClassSess
     std::unordered_map<std::string, ca::usize> candidates;
     for (ca::usize i = 0; i < unit.fields.size(); ++i) {
         const jbc::ir::FieldUnit& f = unit.fields[i];
-        if ((f.access & kAccStatic) == 0) continue;
+        if ((f.access & util::kAccStatic) == 0) continue;
         if (!isSupportedDesc(unit.symbols().str(f.desc))) continue;
         if (hasConstantValue(cf, cf.fields[f.backingIndex])) continue;
         candidates.emplace(keyOf(unit.symbols().str(f.name), unit.symbols().str(f.desc)), i);

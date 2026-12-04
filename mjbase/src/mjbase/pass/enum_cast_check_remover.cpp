@@ -9,6 +9,7 @@
 #include "jbc/ir/units.hpp"
 
 #include "mjbase/pass/method_rewrite_util.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 
@@ -19,9 +20,6 @@ using jbc::ir::CodeDom;
 using jbc::ir::CodeEditor;
 using jbc::ir::Insn;
 using jbc::ir::InsnId;
-
-/// access_flags 的 ACC_ENUM 位（libjbc 不定义命名常量，按 u16 位面直用）。
-constexpr ca::u16 kAccEnum = 0x4000;
 
 /// 调用描述符 == 枚举数组类型：`"[L" + 本类名 + ";"`。
 std::string enumArrayDesc(const jbc::ir::ClassSession& session)
@@ -39,7 +37,7 @@ mjbase::spi::PreservedAnalyses EnumCastCheckRemover::run(mjbase::spi::MethodScop
 {
     (void)mam;
     const jbc::ir::ClassSession& session = scope.session;
-    if ((session.backing().access & kAccEnum) == 0)
+    if ((session.backing().access & util::kAccEnum) == 0)
         return mjbase::spi::PreservedAnalyses::all();
 
     // 只进「首个方法」（javac 枚举的 values()）；驱动面按会话位序核对。

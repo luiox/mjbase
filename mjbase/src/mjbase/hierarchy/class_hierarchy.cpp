@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "libca/core/datatype.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::hierarchy {
 
@@ -236,13 +237,13 @@ std::vector<ClassKey> ClassHierarchy::interfaceClosure(ClassKey cls) const
 bool ClassHierarchy::isInterface(ClassKey cls) const noexcept
 {
     const ClassSummary* s = summary(cls);
-    return s != nullptr && (s->access & kAccInterface) != 0;
+    return s != nullptr && (s->access & util::kAccInterface) != 0;
 }
 
 bool ClassHierarchy::isEnum(ClassKey cls) const noexcept
 {
     const ClassSummary* s = summary(cls);
-    return s != nullptr && (s->access & kAccEnum) != 0;
+    return s != nullptr && (s->access & util::kAccEnum) != 0;
 }
 
 }   // namespace mjbase::hierarchy

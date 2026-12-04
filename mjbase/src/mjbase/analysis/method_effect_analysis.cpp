@@ -12,15 +12,13 @@
 #include "mjbase/ast/effects.hpp"
 #include "mjbase/ast/jvm.hpp"
 #include "mjbase/hierarchy/summary.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::analysis {
 
 namespace {
 
 using jbc::core::Op;
-
-/// JVM 方法访问位：native（hierarchy/summary.hpp 未收编，效应层本地补齐）。
-inline constexpr ca::u32 kAccNative = 0x0100;
 
 MemberKey methodKeyOf(KeyPool& pool, std::string_view owner, std::string_view name,
                       std::string_view desc)
@@ -277,7 +275,7 @@ void MethodEffectModel::build(const mjbase::model::ResourceContainer& container)
             scanned.summary.method  = methodKeyOf(pool_, owner, name, desc);
             scanned.summary.declared = true;
             const bool hasBody       = (m.access & (mjbase::hierarchy::kAccAbstract |
-                                                    kAccNative)) == 0;
+                                                    util::kAccNative)) == 0;
             scanned.summary.hasBody  = hasBody;
 
             if (!hasBody || isCtorOrClinitName(name)) {

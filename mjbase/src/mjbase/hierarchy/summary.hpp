@@ -14,20 +14,22 @@
 
 #include "jbc/ir/units.hpp"
 #include "mjbase/keys.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::hierarchy {
 
 // ── JVM access flags（类与成员共用的低位段；JVMS 表 4.1/4.5/4.7）──
-inline constexpr ca::u32 kAccPublic    = 0x0001;
-inline constexpr ca::u32 kAccPrivate   = 0x0002;   ///< 成员：不参与虚分派
-inline constexpr ca::u32 kAccProtected = 0x0004;   ///< 成员：子类可见（keep 档位判定用）
-inline constexpr ca::u32 kAccStatic    = 0x0008;   ///< 成员：静态
-inline constexpr ca::u32 kAccFinal     = 0x0010;
-inline constexpr ca::u32 kAccSuper     = 0x0020;   ///< 类：invokespecial 语义
-inline constexpr ca::u32 kAccInterface = 0x0200;   ///< 类：接口
-inline constexpr ca::u32 kAccAbstract  = 0x0400;   ///< 方法：无实现体
-inline constexpr ca::u32 kAccSynthetic = 0x1000;
-inline constexpr ca::u32 kAccEnum      = 0x4000;   ///< 类/字段：枚举
+inline constexpr ca::u32 kAccPublic    = util::kAccPublic;
+inline constexpr ca::u32 kAccPrivate   = util::kAccPrivate;   ///< 成员：不参与虚分派
+/// 成员：子类可见（keep 档位判定用）
+inline constexpr ca::u32 kAccProtected = util::kAccProtected;
+inline constexpr ca::u32 kAccStatic    = util::kAccStatic;   ///< 成员：静态
+inline constexpr ca::u32 kAccFinal     = util::kAccFinal;
+inline constexpr ca::u32 kAccSuper     = util::kAccSuper;   ///< 类：invokespecial 语义
+inline constexpr ca::u32 kAccInterface = util::kAccInterface;   ///< 类：接口
+inline constexpr ca::u32 kAccAbstract  = util::kAccAbstract;   ///< 方法：无实现体
+inline constexpr ca::u32 kAccSynthetic = util::kAccSynthetic;
+inline constexpr ca::u32 kAccEnum      = util::kAccEnum;   ///< 类/字段：枚举
 
 /// @brief 成员（方法或字段）摘要：名字/描述符为 KeyPool 驻留 id。
 struct MemberSummary

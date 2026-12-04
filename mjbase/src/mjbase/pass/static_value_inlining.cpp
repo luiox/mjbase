@@ -26,13 +26,13 @@
 #include "mjbase/spi/common_super_resolver.hpp"
 #include "mjbase/spi/frame_rewire.hpp"
 #include "mjbase/spi/strict_type_resolver.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 namespace {
 
 using jbc::core::Op;
 
-constexpr ca::u16 kAccVolatile = 0x0040;
 /// CP 容量红线（与 ConstantFolder 同款 0xFFFF 口径；物化至多追加双槽条目
 /// 一条，预检按最坏 +2 预留）。
 constexpr ca::usize kCpCapacityLimit = 0xFFFF;
@@ -108,7 +108,7 @@ bool fieldIsVolatile(std::string_view owner, std::string_view name, std::string_
     jbc::ir::ClassUnit& unit = it->second->session->unit();
     const ca::usize     idx  = unit.findField(name, desc);
     if (idx == jbc::ir::kNoField) return true;
-    return (unit.fields[idx].access & kAccVolatile) != 0;
+    return (unit.fields[idx].access & util::kAccVolatile) != 0;
 }
 
 }   // namespace

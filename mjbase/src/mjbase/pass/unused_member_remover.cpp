@@ -19,17 +19,11 @@
 #include "mjbase/reference/global_reachability.hpp"
 #include "mjbase/reference/reference_index_analysis.hpp"
 #include "mjbase/spi/class_resource_pending_commit.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 
 namespace {
-
-// JVM 访问标志位（JVMS 表；libjbc 未提供旗标常量）。
-constexpr ca::u16 kAccPublic    = 0x0001;
-constexpr ca::u16 kAccPrivate   = 0x0002;
-constexpr ca::u16 kAccStatic    = 0x0008;
-constexpr ca::u16 kAccNative    = 0x0100;
-constexpr ca::u16 kAccAbstract  = 0x0400;
 
 /// 装载完成的类：DOM + 写回目标（成员删除在低层 DOM 上进行，无需会话）。
 struct LoadedClass
@@ -265,7 +259,7 @@ void collectRetainedRoots(const std::vector<LoadedClass>&          classes,
             const std::string name(loaded.cf->nameOf(method));
             const std::string desc(loaded.cf->descOf(method));
             const bool classInit   = name == "<init>" || name == "<clinit>";
-            const bool noBody      = (method.access & (kAccNative | kAccAbstract)) != 0;
+            const bool noBody      = (method.access & (util::kAccNative | util::kAccAbstract)) != 0;
             const bool ruleKeep =
                 keepRules != nullptr && keepRules->matchesMember(owner, name, desc);
             if (classInit || noBody || hasMethodKeepMetadata(*loaded.cf, method) || ruleKeep) {
@@ -310,8 +304,8 @@ mjbase::reference::GlobalReachability buildRetainedClosure(
 bool matchesTier(ca::u16 access, UnusedMemberAccessTier tier)
 {
     switch (tier) {
-    case UnusedMemberAccessTier::PrivateOnly: return (access & kAccPrivate) != 0;
-    case UnusedMemberAccessTier::NonPublic:   return (access & kAccPublic) == 0;
+    case UnusedMemberAccessTier::PrivateOnly: return (access & util::kAccPrivate) != 0;
+    case UnusedMemberAccessTier::NonPublic:   return (access & util::kAccPublic) == 0;
     case UnusedMemberAccessTier::All:         return true;
     }
     return false;
@@ -600,7 +594,8 @@ mjbase::spi::PreservedAnalyses GlobalUnusedMethodRemover::run(
                 continue;
             }
             const std::string desc(loaded.cf->descOf(method));
-            const bool unsupportedBody = (method.access & (kAccNative | kAccAbstract)) != 0;
+            const bool unsupportedBody =
+                (method.access & (util::kAccNative | util::kAccAbstract)) != 0;
             if (matchesTier(method.access, tier_) && !unsupportedBody &&
                 !hasMethodKeepMetadata(*loaded.cf, method) &&
                 !(keepRules_ != nullptr && keepRules_->matchesMember(owner, name, desc)) &&

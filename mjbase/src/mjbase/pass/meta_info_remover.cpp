@@ -11,6 +11,7 @@
 #include "jbc/core/class_file.hpp"
 #include "jbc/type/signature.hpp"
 #include "libca/core/tag_cast.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 
@@ -30,26 +31,6 @@ using jbc::core::ParameterAnnotationsAttr;
 using jbc::core::RawAttr;
 using jbc::core::RecordAttr;
 using jbc::core::TypeAnnotationsAttr;
-
-// ── JVM 访问标志位（JVMS 表；libjbc 未提供旗标常量，与 unused_member_remover
-//    同款本地常量纪律；u16 载体位，RECORD 0x10000 超 u16 恒零不列）。──
-constexpr ca::u16 kAccPublic       = 0x0001;
-constexpr ca::u16 kAccPrivate      = 0x0002;
-constexpr ca::u16 kAccProtected    = 0x0004;
-constexpr ca::u16 kAccStatic       = 0x0008;
-constexpr ca::u16 kAccFinal        = 0x0010;
-constexpr ca::u16 kAccSuper        = 0x0020;
-constexpr ca::u16 kAccVolatile     = 0x0040;
-constexpr ca::u16 kAccBridge       = 0x0040;
-constexpr ca::u16 kAccVarargs      = 0x0080;
-constexpr ca::u16 kAccNative       = 0x0100;
-constexpr ca::u16 kAccInterface    = 0x0200;
-constexpr ca::u16 kAccAbstract     = 0x0400;
-constexpr ca::u16 kAccStrict       = 0x0800;
-constexpr ca::u16 kAccSynthetic    = 0x1000;
-constexpr ca::u16 kAccAnnotation   = 0x2000;
-constexpr ca::u16 kAccEnum         = 0x4000;
-constexpr ca::u16 kAccModule       = 0x8000;
 
 // ── 属性名常量（JVMS 4.7；属性槽按名比较，CP 只追加下索引比较不可靠）。──
 constexpr std::string_view kSourceFile                = "SourceFile";
@@ -519,10 +500,11 @@ bool clearIllegalParameterAccess(ClassFile& cf, std::vector<AttrSlot>& attrs)
     // 承载 module 语境别名位 OPEN/TRANSITIVE/STATIC_PHASE 与 SYNCHRONIZED/
     // BRIDGE/TRANSIENT；FINAL/SYNTHETIC/MANDATED 幸存；RECORD/DEPRECATED 位
     // 超 u16 恒零无面）。
-    const ca::u16 kIllegalParamMask = kAccPublic | kAccPrivate | kAccProtected | kAccStatic
-                                      | kAccSuper | kAccVolatile | kAccVarargs | kAccNative
-                                      | kAccInterface | kAccAbstract | kAccStrict
-                                      | kAccAnnotation | kAccEnum;
+    const ca::u16 kIllegalParamMask =
+        util::kAccPublic | util::kAccPrivate | util::kAccProtected | util::kAccStatic
+        | util::kAccSuper | util::kAccVolatile | util::kAccVarargs | util::kAccNative
+        | util::kAccInterface | util::kAccAbstract | util::kAccStrict
+        | util::kAccAnnotation | util::kAccEnum;
     // typed 面：well-formed u1 布局 typed 解码命中，行模型原位清位
     // （重编码保 trailing）；解码拒绝的形状落源字节双道。
     if (auto decoded = cf.decodeAttr(*slot); decoded.is_ok()) {
@@ -825,7 +807,7 @@ mjbase::spi::PreservedAnalyses FinalRemover::run(jbc::ir::ClassSession&         
     jbc::ir::ClassUnit& unit = session.unit();
     bool               changed = false;
     for (std::size_t i = 0; i < cf.fields.size(); ++i) {
-        changed |= clearMemberAccessBits(unit.fields[i], cf.fields[i], kAccFinal);
+        changed |= clearMemberAccessBits(unit.fields[i], cf.fields[i], util::kAccFinal);
     }
     return changed ? mjbase::spi::PreservedAnalyses::none()
                    : mjbase::spi::PreservedAnalyses::all();
@@ -841,17 +823,18 @@ mjbase::spi::PreservedAnalyses SyntheticBridgeRemover::run(jbc::ir::ClassSession
     jbc::ir::ClassUnit& unit = session.unit();
     bool                changed = false;
 
-    if ((cf.access & kAccSynthetic) != 0) {
-        cf.access    = static_cast<ca::u16>(cf.access & ~kAccSynthetic);
-        unit.access &= ~static_cast<ca::u32>(kAccSynthetic);
+    if ((cf.access & util::kAccSynthetic) != 0) {
+        cf.access    = static_cast<ca::u16>(cf.access & ~util::kAccSynthetic);
+        unit.access &= ~static_cast<ca::u32>(util::kAccSynthetic);
         changed = true;
     }
     for (std::size_t i = 0; i < cf.methods.size(); ++i) {
-        changed |= clearMemberAccessBits(unit.methods[i], cf.methods[i],
-                                         static_cast<ca::u16>(kAccSynthetic | kAccBridge));
+        changed |= clearMemberAccessBits(
+            unit.methods[i], cf.methods[i],
+            static_cast<ca::u16>(util::kAccSynthetic | util::kAccBridge));
     }
     for (std::size_t i = 0; i < cf.fields.size(); ++i) {
-        changed |= clearMemberAccessBits(unit.fields[i], cf.fields[i], kAccSynthetic);
+        changed |= clearMemberAccessBits(unit.fields[i], cf.fields[i], util::kAccSynthetic);
     }
     return changed ? mjbase::spi::PreservedAnalyses::none()
                    : mjbase::spi::PreservedAnalyses::all();
@@ -1021,8 +1004,8 @@ mjbase::spi::PreservedAnalyses IllegalAccessRemover::run(jbc::ir::ClassSession& 
     bool                changed = false;
 
     // 类级非法位。
-    const ca::u16 kIllegalClassMask =
-        kAccStatic | kAccVolatile | kAccVarargs | kAccNative | kAccStrict;
+    const ca::u16 kIllegalClassMask = util::kAccStatic | util::kAccVolatile | util::kAccVarargs
+                                    | util::kAccNative | util::kAccStrict;
     if ((cf.access & kIllegalClassMask) != 0) {
         cf.access    = static_cast<ca::u16>(cf.access & ~kIllegalClassMask);
         unit.access &= ~static_cast<ca::u32>(kIllegalClassMask);
@@ -1030,19 +1013,20 @@ mjbase::spi::PreservedAnalyses IllegalAccessRemover::run(jbc::ir::ClassSession& 
     }
     // 方法级非法位（RECORD 位超 u16 恒零）。
     const ca::u16 kIllegalMethodMask =
-        kAccInterface | kAccAnnotation | kAccEnum | kAccModule;
+        util::kAccInterface | util::kAccAnnotation | util::kAccEnum | util::kAccModule;
     for (std::size_t i = 0; i < cf.methods.size(); ++i) {
         changed |= clearMemberAccessBits(unit.methods[i], cf.methods[i], kIllegalMethodMask);
         changed |= clearIllegalParameterAccess(cf, cf.methods[i].attrs);
     }
     // 字段级：类非 enum 时清 ENUM 位 + 非法位（SUPER 与方法 SYNCHRONIZED
     // 同位，别名位按上下文分列——字段上下文的 0x20 无语义）。
-    const ca::u16 kIllegalFieldMask = kAccSuper | kAccNative | kAccInterface | kAccAbstract
-                                      | kAccStrict | kAccAnnotation | kAccModule;
-    const bool classIsEnum = (cf.access & kAccEnum) != 0;
+    const ca::u16 kIllegalFieldMask = util::kAccSuper | util::kAccNative | util::kAccInterface
+                                    | util::kAccAbstract | util::kAccStrict | util::kAccAnnotation
+                                    | util::kAccModule;
+    const bool classIsEnum = (cf.access & util::kAccEnum) != 0;
     for (std::size_t i = 0; i < cf.fields.size(); ++i) {
         if (!classIsEnum) {
-            changed |= clearMemberAccessBits(unit.fields[i], cf.fields[i], kAccEnum);
+            changed |= clearMemberAccessBits(unit.fields[i], cf.fields[i], util::kAccEnum);
         }
         changed |= clearMemberAccessBits(unit.fields[i], cf.fields[i], kIllegalFieldMask);
     }

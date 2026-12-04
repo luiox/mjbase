@@ -14,14 +14,13 @@
 #include "mjbase/mapping/identifier_util.hpp"
 #include "mjbase/model/resource_model.hpp"
 #include "mjbase/utf8_text.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 namespace {
 
 using mjbase::mapping::IdentifierUtil;
 using mjbase::mapping::IntermediateMapping;
-
-constexpr ca::u16 kAccEnum = 0x4000;
 
 /// javac 枚举支撑成员的规范名（数组字段 / 数组合成方法）。
 constexpr std::string_view kCanonicalValuesField  = "$VALUES";
@@ -150,7 +149,7 @@ bool analyzeEnumClass(jbc::ir::ClassSession& session, IntermediateMapping& mappi
 {
     jbc::ir::ClassUnit&   unit     = session.unit();
     const std::string_view thisName = unit.symbols().str(unit.thisClass);
-    if ((session.backing().access & kAccEnum) == 0) return false;
+    if ((session.backing().access & util::kAccEnum) == 0) return false;
 
     const std::string constDesc        = "L" + std::string(thisName) + ";";
     const std::string valuesDesc       = "[" + constDesc;
@@ -256,7 +255,7 @@ bool analyzeEnumClass(jbc::ir::ClassSession& session, IntermediateMapping& mappi
         if (putRef.owner != thisName || putRef.desc != constDesc) continue;
         // 目标字段须为本类声明且带 ACC_ENUM 位（javac 枚举常量字段标记）。
         const auto access = declaredFieldAccess(unit, putRef.name, putRef.desc);
-        if (!access.has_value() || (*access & kAccEnum) == 0) continue;
+        if (!access.has_value() || (*access & util::kAccEnum) == 0) continue;
         points.push_back({ordinal, leak, putRef.name});
     }
     if (points.empty()) return false;

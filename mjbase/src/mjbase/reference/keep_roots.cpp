@@ -1,6 +1,7 @@
 #include "mjbase/reference/keep_roots.hpp"
 
 #include "mjbase/hierarchy/summary.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::reference {
 
@@ -14,7 +15,7 @@ using mjbase::hierarchy::kAccPublic;
 bool tierKeepsClass(KeepTier tier, ca::u32 access)
 {
     if (tier == KeepTier::None) return false;
-    return (access & kAccPublic) != 0;
+    return (access & util::kAccPublic) != 0;
 }
 
 /// 档位是否要把该成员入根：Public 只认 public；PublicProtected 连带
@@ -24,8 +25,8 @@ bool tierKeepsClass(KeepTier tier, ca::u32 access)
 bool tierKeepsMember(KeepTier tier, ca::u32 access)
 {
     if (tier == KeepTier::None) return false;
-    if ((access & kAccPublic) != 0) return true;
-    return tier == KeepTier::PublicProtected && (access & kAccProtected) != 0;
+    if ((access & util::kAccPublic) != 0) return true;
+    return tier == KeepTier::PublicProtected && (access & util::kAccProtected) != 0;
 }
 
 /// 档位成员根的宿主门槛：宿主类必须是 public。

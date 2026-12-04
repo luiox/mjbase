@@ -22,6 +22,7 @@
 #include "mjbase/reference/reference_index.hpp"
 #include "mjbase/reference/reference_index_analysis.hpp"
 #include "mjbase/spi/analysis_manager.hpp"
+#include "mjbase/util/access_flags.hpp"
 
 namespace mjbase::pass {
 
@@ -32,12 +33,6 @@ using mjbase::reference::MethodDeclaration;
 using mjbase::reference::MethodReference;
 using mjbase::reference::MethodReferenceKind;
 using mjbase::reference::MethodRefKey;
-
-constexpr ca::u16 kAccPrivate   = 0x0002;
-constexpr ca::u16 kAccStatic    = 0x0008;
-constexpr ca::u16 kAccBridge    = 0x0040;
-constexpr ca::u16 kAccSynthetic = 0x1000;
-constexpr ca::u16 kAccAbstract  = 0x0400;
 
 /// 调用者类版本下界：major ≥ 52（V1_8）。——
 /// SE8+ JVM 恒视 ACC_SUPER 置位；更旧版本类文件在旧宿主上按实际位取语义。
@@ -115,11 +110,14 @@ std::vector<PlannedClass> planSites(const mjbase::reference::ReferenceIndex&    
         if (decl == nullptr) continue;   // 目标不在容器（降级编码目标/外部）
 
         const ca::u32 access = decl->access;
-        if ((access & (kAccStatic | kAccAbstract | kAccBridge | kAccSynthetic)) != 0) continue;
+        if ((access & (util::kAccStatic | util::kAccAbstract | util::kAccBridge
+                       | util::kAccSynthetic)) != 0) {
+            continue;
+        }
         if (!target.name.empty() && target.name.front() == '<') {
             continue;   // <init>/<clinit>：虚拟族语义外的防御位
         }
-        if ((access & kAccPrivate) != 0 && target.owner != ref.site.sourceClass) {
+        if ((access & util::kAccPrivate) != 0 && target.owner != ref.site.sourceClass) {
             continue;   // 跨 nest 私有：invokespecial 选择扫描可能命中中间类同签名声明
         }
 
