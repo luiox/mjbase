@@ -1,6 +1,6 @@
-//pipeline_builder / pass_registry：§9 装配层单元测试。
+//pipeline_builder / pass_registry：装配层单元测试。
 //
-//验收口径：装配序（净化门 head → global → adaptor 嵌套 → post-class）、
+//覆盖：装配序（净化门 head → global → adaptor 嵌套 → post-class）、
 //applyTo 按 scope 分派 + Cf fail-loud、工厂每次构建产新实例、注册表
 //roundtrip（幂等注册、getPipeline 稳定序、default-optimize 默认链组成）。
 
@@ -63,7 +63,7 @@ TEST(PipelineBuilderTest, NamesReportPerSegmentInRegistrationOrder)
         .addGlobalPass([&sink] { return std::make_unique<OrderProbePass>(sink, 0); }, "g1")
         .addPostClassPass([&sink] { return std::make_unique<OrderProbePass>(sink, 0); }, "p1");
 
-    // nameHint 列表已迁 Utf8String（禁拷贝类型），逐段按 size+元素断言。
+    // nameHint 列表为 Utf8String（禁拷贝类型），逐段按 size+元素断言。
     const auto methodNames = builder.methodPassNames();
     ASSERT_EQ(methodNames.size(), static_cast<ca::usize>(1));
     EXPECT_EQ(methodNames[0], "m1");
@@ -138,7 +138,7 @@ TEST(PipelineBuilderTest, ApplyToFactoryProducesFreshInstancePerBuild)
 
 TEST(PassRegistryTest, RegisterGetListRoundtripIsStable)
 {
-    // PassRegistry 是私有构造的单例（与 mbase 一致）：测试用专名注入全局表，
+    // PassRegistry 是私有构造的单例：测试用专名注入全局表，
     // 断言只看专名的相对性质，不依赖全表规模。
     auto&       registry = PassRegistry::instance();
     const char* nameA    = "zz-roundtrip-a";

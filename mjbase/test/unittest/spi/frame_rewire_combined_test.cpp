@@ -1,18 +1,18 @@
 /// @file        frame_rewire_combined_test.cpp
 /// @brief       frame_rewire 组合改写下的 Strict 帧再生对账（bozar
-///              flow1+flow2 等价最小形态，morpher Combined KNOWN-ISSUE 锁定）。
+///              flow1+flow2 等价最小形态）。
 ///
-/// 场景（对位 mjt-obf bozar_flow_jbc_test Combined 测试）：同一方法体被两个
+/// 场景：同一方法体被两个
 /// 控制流改写 pass 先后作用——pass A（GETSTATIC/POP2/ICONST_1 + LOOKUPSWITCH
 /// 前奏，命中面 invoke/NEW/field）与 pass B（ICONST_0 + LOOKUPSWITCH，命中面
-/// invoke/NEW/field + IF）——两族 lookupswitch 块并存时曾挂 VerifyError
-/// "Expecting a stack map frame"；单开任一 pass 逐条全过。
+/// invoke/NEW/field + IF）——两族 lookupswitch 块并存是触发面（缺帧时 JVM 挂
+/// VerifyError "Expecting a stack map frame"）；单开任一 pass 逐条全过。
 ///
 /// 根因（HotSpot split verifier 裁决）：线性校验循环对无落穿控制转移（goto/
 /// switch/return/athrow）后的下一条指令索帧（verifier.cpp
 /// verify_stackmap_table：no_control_flow 且下一帧 offset > bci 即挂），
 /// 与可达性无关；smt_build 按 JVMS 口径只对数据流目标产帧，合成死块紧贴
-/// switch 表之后就缺这条线性栅栏帧。修复：frame_rewire 在栅栏位置补帧
+/// switch 表之后就缺这条线性栅栏帧。frame_rewire 在栅栏位置补帧
 /// （状态借链中下一帧条目），整链重编码。
 ///
 /// 诊断对账面：终产物字节里 StackMapTable 帧绝对 pc 集合须覆盖全部实际
@@ -657,7 +657,7 @@ TEST(FrameRewireCombined, SmtTargetSetMatchesBranchTargets)
         EXPECT_TRUE(rep.ok) << "flow1 单开目标集错位 smtOnly=" << rep.smtOnly.size()
                             << " branchOnly=" << rep.branchOnly.size();
     }
-    // 组合双轮（morpher 生产次序）：曾复现点——栅栏帧修复后 SMT 覆盖
+    // 组合双轮（morpher 生产次序）：SMT 覆盖
     // 全部目标 + 死块入口栅栏位。
     {
         std::mt19937_64 rng2(12345);
@@ -704,7 +704,7 @@ TEST(FrameRewireCombined, SmtTargetSetMatchesBranchTargets)
     }
 }
 
-/// JVM 硬验收：单开逐条全过 + 组合形态 verify=true 可加载（栅栏帧修复后）。
+/// JVM 运行面：单开逐条全过 + 组合形态 verify=true 可加载。
 TEST(FrameRewireCombined, JvmVerifySingleAndCombined)
 {
     auto tc = test::jdk::probeJdk();
@@ -734,7 +734,7 @@ TEST(FrameRewireCombined, JvmVerifySingleAndCombined)
         EXPECT_TRUE(runJvmChecked(out, &diag)) << "flow2: " << diag;
     }
 
-    // 组合双轮（morpher 生产次序）：曾挂 VerifyError @ 死块入口。
+    // 组合双轮（morpher 生产次序）：死块入口栅栏帧的 JVM 验证面。
     {
         std::mt19937_64 r3(12345);
         const Bytes     out = driveCombined(base, false, r3);
@@ -753,11 +753,11 @@ TEST(FrameRewireCombined, JvmVerifySingleAndCombined)
 
 // ── 链基回归：same 形首帧 + 栅栏增强路径不得 chop 掉初始帧 locals ──
 
-/// 夹具方法体：条件尾入口形态（cff 反摊平产物同构，grunt CffCondTailJvm
-/// 最小复现）：首分支目标帧 locals == 初始帧（params [int,int]）→ smt_build
-/// 选 same 形；方法尾 ireturn 后跟一条不可达 goto（cff 擦除残块）→ 线性
-/// 栅栏位触发增强路径。expandChain 曾以空表为链基把首目标帧展成空 locals，
-/// 重编码落成 chop_frame——JVM VerifyError Bad local variable type。
+/// 夹具方法体：条件尾入口形态（cff 反摊平产物同构）：首分支目标帧
+/// locals == 初始帧（params [int,int]）→ smt_build 选 same 形；方法尾
+/// ireturn 后跟一条不可达 goto（cff 擦除残块）→ 线性栅栏位触发增强路径。
+/// 链基若误取空表会把首目标帧展成空 locals，重编码落成 chop_frame——JVM
+/// VerifyError Bad local variable type。
 TEST(FrameRewireCombined, FenceAugmentedChainKeepsInitialLocals)
 {
     jbc::ir::NewClassSeed seed;

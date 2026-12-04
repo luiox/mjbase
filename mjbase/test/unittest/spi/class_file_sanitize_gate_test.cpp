@@ -1,11 +1,11 @@
 // classfile 净化面 + 管线入口净化门（校验+拒绝）行为契约。
 // 诊断类别与门禁语义对齐 class_file_sanitizer /
-// ClassFileSanitizeGate 的既有契约（诊断 kind 与拒绝路径逐条验收）。
+// ClassFileSanitizeGate 的既有契约（诊断 kind 与拒绝路径逐条验证）。
 //
 // 夹具纪律：合法对照类（wellFormed / Good.class）走 jasm 装配
 //（buildNopClassBytes，spi_test_util）。诊断触发形态是「格式即坏」的
 // 字节语料（截断头 / 坏魔数 / 非法 CP tag / 悬垂引用 / 保留槽 / BSM
-// 缺属性 / CP 环）——例外申报：合法基类 + DOM 偏差无法表达「CP 条目 tag
+// 缺属性 / CP 环）——例外：合法基类 + DOM 偏差无法表达「CP 条目 tag
 // 本身非法」「类头残缺」等字节格式态（DOM/装配器只写合法结构），字节
 // 书写属净化器输入语料而非类夹具，按最小触发形保留字节级构造。
 #include <gtest/gtest.h>
