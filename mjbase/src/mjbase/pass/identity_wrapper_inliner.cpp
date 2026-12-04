@@ -17,6 +17,7 @@
 
 #include "mjbase/model/resource_model.hpp"
 #include "mjbase/util/access_flags.hpp"
+#include "mjbase/util/descriptor.hpp"
 
 namespace mjbase::pass {
 
@@ -73,68 +74,13 @@ struct WrapperIndex
     std::unordered_map<std::string, ca::u32>   declared;
 };
 
-/// 描述符参数条目：类别字符（L/[ 记引用）+ 槽宽（J/D 双槽）。
-struct ParamType
-{
-    char    typeChar = 'V';
-    ca::u8  slots    = 1;
-};
-
-/// 跳过一个描述符类型（自 i 起，'(' 内或返回位皆适用）；畸形返回 npos。
-ca::usize skipType(std::string_view desc, ca::usize i)
-{
-    if (i >= desc.size()) return std::string_view::npos;
-    const char t = desc[i];
-    if (t == 'L') {
-        const ca::usize semi = desc.find(';', i);
-        return semi == std::string_view::npos ? std::string_view::npos : semi + 1;
-    }
-    if (t == '[') {
-        ca::usize j = i;
-        while (j < desc.size() && desc[j] == '[') ++j;
-        if (j >= desc.size()) return std::string_view::npos;
-        if (desc[j] == 'L') {
-            const ca::usize semi = desc.find(';', j);
-            return semi == std::string_view::npos ? std::string_view::npos : semi + 1;
-        }
-        if (desc[j]=='I'||desc[j]=='S'||desc[j]=='B'||desc[j]=='C'||desc[j]=='Z'||
-            desc[j]=='J'||desc[j]=='F'||desc[j]=='D') return j + 1;
-        return std::string_view::npos;
-    }
-    if (t=='I'||t=='S'||t=='B'||t=='C'||t=='Z'||t=='J'||t=='F'||t=='D') return i + 1;
-    return std::string_view::npos;
-}
-
-/// 解析方法描述符：参数类别/槽宽 + 返回类别字符；畸形返回 false。
-bool parseDesc(std::string_view desc, std::vector<ParamType>& params, char& retChar)
-{
-    params.clear();
-    ca::usize i = 0;
-    if (i >= desc.size() || desc[i] != '(') return false;
-    ++i;
-    while (i < desc.size() && desc[i] != ')') {
-        const char t   = desc[i];
-        const ca::usize next = skipType(desc, i);
-        if (next == std::string_view::npos) return false;
-        if (t == 'J' || t == 'D') params.push_back({t, 2});
-        else params.push_back({t, 1});
-        i = next;
-    }
-    if (i >= desc.size() || desc[i] != ')') return false;
-    ++i;
-    const ca::usize next = skipType(desc, i);
-    if (next == std::string_view::npos || next != desc.size()) return false;
-    retChar = desc[i];
-    return true;
-}
-
 /// 去掉首参后的描述符（形态 B 匹配面）；无参或畸形返回 nullopt。
 std::optional<std::string> stripFirstParam(std::string_view desc)
 {
     if (desc.empty() || desc[0] != '(' || desc.size() < 2 || desc[1] == ')') {
         return std::nullopt;
     }
-    const ca::usize end = skipType(desc, 1);
+    const ca::usize end = util::skipFieldType(desc, 1);
     if (end == std::string_view::npos || end > desc.size()) return std::nullopt;
     std::string out;
     out.reserve(desc.size());
@@ -181,11 +127,11 @@ bool returnMatches(char retChar, const jbc::ir::Insn& in)
 /// invokeinterface count：接收者 + 参数槽位总数（J/D 双槽）。
 ca::i32 interfaceCountOf(std::string_view targetDesc)
 {
-    std::vector<ParamType> params;
+    std::vector<util::ParamType> params;
     char                   ret = 'V';
-    if (!parseDesc(targetDesc, params, ret)) return 0;
+    if (!util::parseMethodDesc(targetDesc, params, ret)) return 0;
     ca::i32 count = 1;
-    for (const ParamType& p : params) count += p.slots;
+    for (const util::ParamType& p : params) count += p.slots;
     return count;
 }
 
@@ -197,9 +143,9 @@ std::optional<TargetRef> wrapperShapeOf(jbc::ir::ClassSession& session, ca::usiz
     const jbc::ir::MethodUnit& mu   = unit.methods[methodIdx];
     const std::string_view desc    = unit.symbols().str(mu.desc);
 
-    std::vector<ParamType> params;
+    std::vector<util::ParamType> params;
     char                   ret = 'V';
-    if (!parseDesc(desc, params, ret)) return std::nullopt;
+    if (!util::parseMethodDesc(desc, params, ret)) return std::nullopt;
 
     auto promoted = jbc::ir::promoteMethod(session, methodIdx);
     if (promoted.is_err()) return std::nullopt;

@@ -8,6 +8,7 @@
 #include "mjbase/asm/analyzer/alias_analysis.hpp"
 #include "mjbase/analysis/cp_refs.hpp"
 #include "mjbase/asm/analyzer/frame_query.hpp"
+#include "mjbase/util/descriptor.hpp"
 
 namespace mjbase::asm_analyzer {
 
@@ -28,21 +29,6 @@ bool isInvokeKind(Op op)
 {
     return op == Op::INVOKEVIRTUAL || op == Op::INVOKESPECIAL || op == Op::INVOKESTATIC ||
            op == Op::INVOKEINTERFACE;
-}
-
-/// 方法描述符的参数类型序列（"(" 后逐类型；与 alias_analysis 同源扫描口径）。
-std::vector<std::string_view> paramTypes(std::string_view desc)
-{
-    std::vector<std::string_view> types;
-    if (desc.empty() || desc.front() != '(') return types;
-    ca::usize pos = 1;
-    while (pos < desc.size() && desc[pos] != ')') {
-        const std::string_view t = jbc::analysis::detail::oneType(desc, pos);
-        if (t.empty()) break;
-        types.push_back(t);
-        pos += t.size();
-    }
-    return types;
 }
 
 bool isPrimitiveClassKeyword(std::string_view name)
@@ -420,7 +406,7 @@ ReflectionValue transferInvoke(const ReflectionDomainEnv&                       
                                const MemberRefSem& ref)
 {
     ReflectionValue result;
-    const auto      argTypes = paramTypes(ref.desc);
+    const auto      argTypes = util::paramTypes(ref.desc);
     const bool      isStatic = in.op == Op::INVOKESTATIC;
     const ca::u32   required = static_cast<ca::u32>(argTypes.size()) + (isStatic ? 0u : 1u);
     if (required > 0 && frames.stackFromTop(id, required - 1) == nullptr) {
@@ -762,7 +748,7 @@ ReflectionSnapshot snapshotReflectionFacts(const ReflectionQueryContext& ctx)
                 if (in == nullptr || !frames.reachable(id) || !isInvokeKind(in->op)) continue;
                 MemberRefSem ref;
                 if (!resolveMemberRef(*ctx.cp, in->cp, ref)) continue;
-                const auto argTypes  = paramTypes(ref.desc);
+                const auto argTypes  = util::paramTypes(ref.desc);
                 const auto receiver = frames.stackFromTop(id, static_cast<ca::u32>(argTypes.size()));
                 if (receiver == nullptr) continue;   // 栈深不足：跳过该调用点
                 ReflectionValue value = *receiver;
