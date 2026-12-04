@@ -1,6 +1,6 @@
 #pragma once
 
-// ── 进程级日志门面初始化（#971）─────────────────────────────────────
+// ── 进程级日志门面初始化─────────────────────────────────────
 //
 // 诊断输出统一走 ca::log 门面：CLI / agent 入口在进入业务前调用一次
 // initDefaultLogger()，库与子模块经 CA_LOG_WARN / CA_LOG_ERROR 等宏
@@ -9,7 +9,7 @@
 //
 // 动机：subprocess.hpp 会 #undef stderr，任何在它之后解析的
 // TU 里裸用 stderr 宏直接编译失败（MSVC C2065）；统一走门面后
-// 诊断路径不再依赖 stderr 标识符。
+// 诊断路径不依赖 stderr 标识符。
 
 #include <memory>
 
