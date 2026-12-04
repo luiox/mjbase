@@ -24,6 +24,8 @@
 #include "mjbase/spi/strict_type_resolver.hpp"
 #include "mjbase/util/access_flags.hpp"
 #include "mjbase/util/attr_slot.hpp"
+#include "mjbase/util/cp_utf8.hpp"
+#include "local_variable_util.hpp"
 
 namespace mjbase::pass {
 
@@ -37,115 +39,16 @@ using jbc::core::ClassFile;
 using jbc::core::CodeAttr;
 using jbc::core::LocalVariableTableAttr;
 
-constexpr std::string_view kCode                   = "Code";
-constexpr std::string_view kLocalVariableTable     = "LocalVariableTable";
-constexpr std::string_view kLocalVariableTypeTable = "LocalVariableTypeTable";
-constexpr ca::usize        kNoSegment              = static_cast<ca::usize>(-1);
-constexpr std::string_view kObjectDesc             = "Ljava/lang/Object;";
+using local_variable_util::DeclaredRow;
+using local_variable_util::kCode;
+using local_variable_util::kLocalVariableTable;
+using local_variable_util::kLocalVariableTypeTable;
+using local_variable_util::kNoSegment;
+using local_variable_util::kindDesc;
+using local_variable_util::seedArgSlots;
+using local_variable_util::vtypeDesc;
 
-/// 扫描式 Utf8 intern：命中返回原索引，避免重复写调试表时膨胀常量池。
-ca::u32 internUtf8(ClassFile& cf, std::string_view text)
-{
-    for (ca::u32 i = 1; i < cf.cp.size(); ++i) {
-        if (cf.cp.isUtf8(i) && cf.cp.utf8Equals(i, text)) return i;
-    }
-    return cf.cp.addUtf8(text);
-}
-
-/// 基本类型族 → 字段描述符；'A' 无法从操作码判定。
-std::string kindDesc(char kind)
-{
-    switch (kind) {
-    case 'I': return "I";
-    case 'L': return "J";
-    case 'F': return "F";
-    case 'D': return "D";
-    default: return {};
-    }
-}
-
-/// 帧值 → 字段描述符；无精确信息返回空。
-std::string vtypeDesc(const ja::VType& type)
-{
-    switch (type.k) {
-    case ja::VKind::Int: return "I";
-    case ja::VKind::Float: return "F";
-    case ja::VKind::Long: return "J";
-    case ja::VKind::Double: return "D";
-    case ja::VKind::Ref: {
-        if (type.name.empty()) return {};
-        if (type.name.front() == '[') return std::string(type.name);
-        return "L" + std::string(type.name) + ";";
-    }
-    default: return {};
-    }
-}
-
-/// 解析一个字段类型（描述符内），返回消耗的字节数与槽宽。
-bool nextFieldType(std::string_view desc, ca::usize& pos, std::string& out, ca::u32& width)
-{
-    if (pos >= desc.size()) return false;
-    const ca::usize start = pos;
-    switch (desc[pos]) {
-    case '[': {
-        ca::usize i = pos;
-        while (i < desc.size() && desc[i] == '[') ++i;
-        if (i >= desc.size()) return false;
-        if (desc[i] == 'L') {
-            const ca::usize semi = desc.find(';', i);
-            if (semi == std::string_view::npos) return false;
-            i = semi + 1;
-        } else {
-            ++i;
-        }
-        out   = std::string(desc.substr(start, i - start));
-        width = 1;
-        pos   = i;
-        return true;
-    }
-    case 'L': {
-        const ca::usize semi = desc.find(';', start);
-        if (semi == std::string_view::npos) return false;
-        out   = std::string(desc.substr(start, semi + 1 - start));
-        width = 1;
-        pos   = semi + 1;
-        return true;
-    }
-    case 'J':
-    case 'D':
-        out   = std::string(1, desc[pos]);
-        width = 2;
-        ++pos;
-        return true;
-    case 'I':
-    case 'F':
-    case 'B':
-    case 'C':
-    case 'S':
-    case 'Z':
-        out   = std::string(1, desc[pos]);
-        width = 1;
-        ++pos;
-        return true;
-    default: return false;
-    }
-}
-
-/// 方法描述符参数表 → (起始槽, 描述符)；返回参数占用的槽数。
-ca::u32 seedArgSlots(std::string_view desc, ca::u32 startSlot,
-                     std::vector<std::pair<ca::u32, std::string>>& out)
-{
-    ca::usize pos  = 1;   // '('
-    ca::u32   slot = startSlot;
-    while (pos < desc.size() && desc[pos] != ')') {
-        std::string type;
-        ca::u32     width = 0;
-        if (!nextFieldType(desc, pos, type, width)) break;
-        out.emplace_back(slot, std::move(type));
-        slot += width;
-    }
-    return slot - startSlot;
-}
+constexpr std::string_view kObjectDesc = "Ljava/lang/Object;";
 
 /// 变量生命周期段：一个槽在两次异型赋值之间的一段（切分引擎与
 /// LocalVariableAnnotator 同款，保证两件组合时限集一致）。
@@ -155,16 +58,6 @@ struct Segment
     ca::u32     startPc = 0;
     ca::u32     endPc = 0;
     std::string type;   ///< 推断描述符；空 = 未知
-};
-
-/// 原 LVT 行快照（名称/描述符沿用源 + 幂等比对源）。
-struct DeclaredRow
-{
-    ca::u32     slot = 0;
-    ca::u32     startPc = 0;
-    ca::u32     length = 0;
-    std::string name;
-    std::string desc;
 };
 
 /// 快照既有调试表：LVT 行 + 是否存在 LVT/LVTT 槽。嵌套 LVT 槽 lazy 解码
@@ -307,13 +200,13 @@ void attachRows(ClassFile& cf, CodeAttr& codeAttr, const std::vector<EmitRow>& r
         LocalVariableTableAttr::Row out;
         out.startPc = row.startPc;
         out.length  = row.length;
-        out.nameCp  = internUtf8(cf, row.name);
-        out.descCp  = internUtf8(cf, row.desc);
+        out.nameCp  = util::findOrAddUtf8(cf, row.name);
+        out.descCp  = util::findOrAddUtf8(cf, row.desc);
         out.slot    = row.slot;
         table->rows.push_back(out);
     }
     codeAttr.attrs.push_back(
-        AttrSlot::makeNew(internUtf8(cf, kLocalVariableTable), std::move(table)));
+        AttrSlot::makeNew(util::findOrAddUtf8(cf, kLocalVariableTable), std::move(table)));
 }
 
 /// 一个方法的重建（Rebuild 口径）。返回是否改动 backing；@p outSkipped 区分
