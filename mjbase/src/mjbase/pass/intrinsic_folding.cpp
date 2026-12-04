@@ -1,7 +1,6 @@
 #include "mjbase/pass/intrinsic_folding.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <limits>
 #include <string>
@@ -15,6 +14,7 @@
 #include "jbc/ir/code_editor.hpp"
 #include "jbc/ir/units.hpp"
 
+#include "mjbase/pass/java_number_parse.hpp"
 #include "mjbase/pass/method_rewrite_util.hpp"
 
 namespace mjbase::pass {
@@ -24,6 +24,8 @@ namespace {
 using jbc::core::Op;
 using jbc::ir::Insn;
 using jbc::ir::InsnId;
+using java_number_parse::parseJavaInt;
+using java_number_parse::parseJavaLong;
 
 // ── JDK 语义位运算辅助（无符号域计算规避有符号溢出 UB）──────────────
 
@@ -252,40 +254,6 @@ bool isPureAscii(std::string_view s)
     for (const char ch : s) {
         if (static_cast<ca::u8>(ch) >= 0x80) return false;
     }
-    return true;
-}
-
-// JDK Integer.parseInt / Long.parseLong 严格十进制：可选正负号 + 全数字，
-// 溢出与尾随杂质拒收（from_chars 对 '-' 原生处理，'+' 显式跳过）。
-bool parseJavaIntStrict(std::string_view text, ca::i32& out)
-{
-    if (text.empty()) return false;
-    const char* first = text.data();
-    const char* last  = first + text.size();
-    if (*first == '+') {
-        ++first;
-        if (first == last) return false;
-    }
-    ca::i32           value  = 0;
-    const std::from_chars_result r = std::from_chars(first, last, value, 10);
-    if (r.ec != std::errc{} || r.ptr != last) return false;
-    out = value;
-    return true;
-}
-
-bool parseJavaLongStrict(std::string_view text, ca::i64& out)
-{
-    if (text.empty()) return false;
-    const char* first = text.data();
-    const char* last  = first + text.size();
-    if (*first == '+') {
-        ++first;
-        if (first == last) return false;
-    }
-    ca::i64           value  = 0;
-    const std::from_chars_result r = std::from_chars(first, last, value, 10);
-    if (r.ec != std::errc{} || r.ptr != last) return false;
-    out = value;
     return true;
 }
 
@@ -573,7 +541,7 @@ bool computeIntrinsic(std::string_view owner, std::string_view name,
         if (name == "parseInt" && desc == "(Ljava/lang/String;)I" && args.size() == 1
             && args[0].kind == ArgVal::Kind::Str) {
             ca::i32 v = 0;
-            if (!parseJavaIntStrict(args[0].str, v)) return false;
+            if (!parseJavaInt(args[0].str, v)) return false;
             out = {FoldResult::Kind::Int, v};
             return true;
         }
@@ -709,7 +677,7 @@ bool computeIntrinsic(std::string_view owner, std::string_view name,
         if (name == "parseLong" && desc == "(Ljava/lang/String;)J" && args.size() == 1
             && args[0].kind == ArgVal::Kind::Str) {
             ca::i64 v = 0;
-            if (!parseJavaLongStrict(args[0].str, v)) return false;
+            if (!parseJavaLong(args[0].str, v)) return false;
             out = {FoldResult::Kind::Long, v};
             return true;
         }

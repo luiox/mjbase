@@ -1,6 +1,5 @@
 #include "mjbase/pass/type_cast_simplifier.hpp"
 
-#include <charconv>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -9,6 +8,7 @@
 
 #include "jbc/core/opcode.hpp"
 
+#include "mjbase/pass/java_number_parse.hpp"
 #include "mjbase/pass/method_rewrite_util.hpp"
 #include "mjbase/pass/window_rule.hpp"
 
@@ -20,6 +20,8 @@ using jbc::core::Op;
 using jbc::ir::ClassSession;
 using jbc::ir::Insn;
 
+using java_number_parse::parseJavaInt;
+using java_number_parse::parseJavaUnsignedLong;
 using window_rule::BuildFn;
 using window_rule::StepFn;
 using window_rule::WindowRule;
@@ -123,43 +125,13 @@ ca::i32 wrapToInt(ca::i64 value)
     return out;
 }
 
-bool parseJavaIntStrict(std::string_view text, ca::i32& value)
-{
-    if (text.empty()) return false;
-    const char* first = text.data();
-    const char* last  = first + text.size();
-    if (*first == '+') {
-        ++first;
-        if (first == last || *first == '+' || *first == '-') return false;
-    }
-    const auto result = std::from_chars(first, last, value, 10);
-    return result.ec == std::errc{} && result.ptr == last;
-}
-
-bool parseJavaUnsignedLongStrict(std::string_view text, ca::i32 radix, ca::i64& value)
-{
-    if (text.empty() || radix < 2 || radix > 36) return false;
-    const char* first = text.data();
-    const char* last  = first + text.size();
-    if (*first == '-') return false;
-    if (*first == '+') {
-        ++first;
-        if (first == last || *first == '+' || *first == '-') return false;
-    }
-    ca::u64    parsed = 0;
-    const auto result = std::from_chars(first, last, parsed, radix);
-    if (result.ec != std::errc{} || result.ptr != last) return false;
-    std::memcpy(&value, &parsed, sizeof(value));
-    return true;
-}
-
 StepFn parseableIntStringStep()
 {
     return [](const ClassSession& session, const Insn& in, const std::vector<const Insn*>&) {
         std::string_view text;
         ca::i32          value = 0;
         return method_rewrite_util::stringValueOf(session, in, text)
-               && parseJavaIntStrict(text, value);
+               && parseJavaInt(text, value);
     };
 }
 
@@ -173,7 +145,7 @@ StepFn parseableUnsignedLongRadixStep()
         ca::i64          value = 0;
         return method_rewrite_util::stringValueOf(session, *matched[0], text)
                && method_rewrite_util::intValueOf(session, in, radix)
-               && parseJavaUnsignedLongStrict(text, radix, value);
+               && parseJavaUnsignedLong(text, radix, value);
     };
 }
 
@@ -436,7 +408,7 @@ std::vector<WindowRule> makeRules()
                        ca::i32          value = 0;
                        if (matched.empty()
                            || !method_rewrite_util::stringValueOf(session, *matched[0], text)
-                           || !parseJavaIntStrict(text, value)) {
+                           || !parseJavaInt(text, value)) {
                            return false;
                        }
                        out.clear();
@@ -457,7 +429,7 @@ std::vector<WindowRule> makeRules()
                        if (matched.size() < 2
                            || !method_rewrite_util::stringValueOf(session, *matched[0], text)
                            || !method_rewrite_util::intValueOf(session, *matched[1], radix)
-                           || !parseJavaUnsignedLongStrict(text, radix, value)) {
+                           || !parseJavaUnsignedLong(text, radix, value)) {
                            return false;
                        }
                        out.clear();
