@@ -1,21 +1,18 @@
 /// @file        resolved_call_graph.hpp
 /// @brief       层次感知调用图：CHA 虚/接口分派扩展 + RTA 精度档 + 反射织入挂点。
 ///
-/// 移植自旧栈同名件（CHA 档 + 查询面 + appendEdge 织入挂点 + RTA 精度档；
-/// .rcg 持久化不迁，旧栈独立测试承载，后续批次补）。与旧版的差异：
+/// 组成：CHA 档 + RTA 精度档 + 查询面 + appendEdge 织入挂点。
 ///
-/// - 基座换 mjbase 件：调用点来自 ReferenceIndex（CodeDom order() 坐标的
-///   ReferenceSite），层次查询走 mjbase::hierarchy 的 ClassHierarchy/
-///   MethodHierarchy（键面 API，无旧栈的条目下标制）。
+/// - 调用点来自 ReferenceIndex（CodeDom order() 坐标的 ReferenceSite），层次
+///   查询走 mjbase::hierarchy 的 ClassHierarchy/MethodHierarchy（键面 API）。
 /// - 输入层次以 HierarchyBundle 交付（共享驻留池 + 类/方法层次图同生共死）：
 ///   mjbase MethodHierarchy 的查询键必须经类图绑定的池驻留，束把「池 + 两图」
 ///   的配对关系收口为单一载体。
-/// - RTA 档（buildRta）语义与旧栈当前实现对齐，两处口径适配 mjbase 类图：
-///   类链「走满」判定（旧栈未登记 java/lang/Object 时自动合成补位条目并以
-///   objectIndex 为链终点；mjbase 不自动合成，按链尾名字等价判定，其余悬挂
-///   尾部仍按「解析不可知」保守放行组件全部条目）；方法层次的组件经
-///   overrideFamily / sourceDeclaration 键面表达（旧栈为并查集下标），祖先
-///   闭包由 super 链 + 接口闭包两查询拼合（旧栈 ancestors() 单查询含接口）。
+/// - RTA 档（buildRta）有两处口径由 mjbase 类图决定：类链「走满」判定
+///   （mjbase 类图不自动合成 java/lang/Object 补位条目，按链尾名字等价判定，
+///   其余悬挂尾部按「解析不可知」保守放行组件全部条目）；方法层次的组件经
+///   overrideFamily / sourceDeclaration 键面表达，祖先闭包由 super 链 + 接口
+///   闭包两查询拼合。
 ///
 /// ## 扩展规则（CHA 档）
 ///
@@ -32,8 +29,7 @@
 ///
 /// ## 扩展规则（RTA 档）
 ///
-/// `buildRta()` 在 CHA 之上提供 RTA（rapid type analysis）精度档，语义与旧栈
-/// 当前实现对齐：
+/// `buildRta()` 在 CHA 之上提供 RTA（rapid type analysis）精度档：
 ///
 /// - 入口可达性驱动：从 `RtaOptions` 根方法（显式根 + 可选 main 发现）做
 ///   worklist 闭包，只有入口可达方法的方法体被展开，不可达方法的边整体缺席；
@@ -44,8 +40,8 @@
 ///   具体方法且不覆写时，祖先名下条目可行（继承未覆写不是欠近似）；子类覆写
 ///   时解析停在子类，父类条目不出边；组件在册但闭包零实例化的调用点零边
 ///   （相对 CHA 的精度收益来源，不回退编码目标）。类链走满 = 终止于
-///   java/lang/Object（旧栈未登记 Object 时自动合成补位条目，mjbase 类图不
-///   合成，按链尾名字等价判定）——走满且无类命中时，组件中 T 祖先闭包（super
+///   java/lang/Object（mjbase 类图不合成补位条目，按链尾名字等价判定）——走满
+///   且无类命中时，组件中 T 祖先闭包（super
 ///   链 + 接口闭包）内的接口条目可行（接口 default 方法经 superinterface 继承）；
 ///   其余悬挂尾部（容器外缺失父类）解析不可知，保守放行组件全部条目（宁过
 ///   近似不丢真实执行边）；
@@ -60,7 +56,7 @@
 ///   与 CHA 档同源沿链落真实声明者（仍受实例化集约束），空描述符反射查找按
 ///   名落解口径与 GlobalReachability 对齐。
 ///
-/// 铁律（旧栈原口径，必须保留）：RTA 档的结果不应直接作为删除依据——它是
+/// 约束：RTA 档的结果不应直接作为删除依据——它是
 /// 保守根来源；反射实例化、native、classpath 外实例化（反序列化）按欠近似
 /// 处理（宁多入根，不漏）。消费入口见 reference/keep_roots 的
 /// applyRtaInstantiatedRoots：已实例化的容器内声明类作为保守类根追加进
@@ -153,11 +149,9 @@ struct RtaOptions
 
 /// @brief 层次分析束：共享驻留池 + 类/方法层次图的最小配对载体。
 ///
-/// 停泊件：mbase 的 ClassHierarchyAnalysis/MethodHierarchyAnalysis（GAM 包装）
-/// 归层次批所有，本批不改其目录；resolved 图需要「查询键驻留池与两图绑定池
-/// 同一」的载体，此处给最小实现（build 从容器扫描 + fillSummary 逐类登记，
-/// 同名首到先得，登记 Err 的类跳过）。主线裁决点：层次批交付 GAM 包装后，
-/// 本束应改为其 Result 载体或被替换（见迁移报告）。
+/// resolved 图需要「查询键驻留池与两图绑定池同一」的载体，本束是其最小实现
+/// （build 从容器扫描 + fillSummary 逐类登记，同名首到先得，登记 Err 的类
+/// 跳过）。
 class HierarchyBundle
 {
 public:
@@ -184,8 +178,8 @@ private:
 
 /// @brief Hierarchy-aware method connectivity view.
 ///
-/// This graph is layered above the direct `mjbase::asm_classpath::CallGraph`. It does not change direct
-/// graph semantics; instead it reads `ReferenceIndex` call sites and expands
+/// This graph is layered above the direct `mjbase::asm_classpath::CallGraph`. It does not
+/// change direct graph semantics; instead it reads `ReferenceIndex` call sites and expands
 /// `invokevirtual` / `invokeinterface` targets through `MethodHierarchy`
 /// override families. Missing or external targets degrade to the original
 /// encoded method key.
@@ -196,7 +190,7 @@ public:
     ///
     /// The direct `mjbase::asm_classpath::CallGraph` parameter is currently unused and kept in the
     /// signature so future policies can choose whether to retain external direct
-    /// nodes（与旧版 (void)callGraph 同口径）。
+    /// nodes.
     void build(const mjbase::reference::ReferenceIndex& index, const mjbase::asm_classpath::CallGraph& callGraph,
                const HierarchyBundle& hierarchy);
 
@@ -212,7 +206,7 @@ public:
     /// ancestor entries out. A site whose family gains no feasible owner
     /// contributes zero edges. Missing/external virtual targets degrade to the
     /// encoded target exactly like the CHA build. 扩展规则全文见文件头
-    /// 「扩展规则（RTA 档）」；语义与旧栈当前实现对齐。
+    /// 「扩展规则（RTA 档）」。
     void buildRta(const mjbase::reference::ReferenceIndex& index, const mjbase::asm_classpath::CallGraph& callGraph,
                   const HierarchyBundle& hierarchy, const RtaOptions& options);
 
@@ -364,7 +358,8 @@ struct RtaCallGraphAnalysis
 
     Result run(mjbase::model::ResourceContainer& container, GlobalAnalysisManager& gam);
 
-    /// 依赖与 CHA 档同源：ReferenceIndex / mjbase::asm_classpath::CallGraph / 层次束任一失效即连锁。
+    /// 依赖与 CHA 档同源：ReferenceIndex / mjbase::asm_classpath::CallGraph /
+    /// 层次束任一失效即连锁。
     static bool dependencyInvalidated(mjbase::model::ResourceContainer& container,
                                       const PreservedAnalyses& pa,
                                       GlobalAnalysisManager::Invalidator& inv)

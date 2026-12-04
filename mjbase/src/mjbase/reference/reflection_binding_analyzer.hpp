@@ -11,7 +11,7 @@
 /// 宁 Pending 不误报：Resolved 状态必须经过成员存在性验证（类在容器内 + 成员
 /// 名命中声明 + 参数类型可验证：Class[] 元素全知时参数列表精确匹配，元素不全时
 /// 回退参数个数匹配）。任何一步无法静态确定都降级为 Pending 并携带原因分类；
-/// MethodHandles.Lookup 族在目录中登记但首版不解析（Unsupported，catalog-only）。
+/// MethodHandles.Lookup 族在目录中登记但不解析（Unsupported，catalog-only）。
 /// 不从瞬时控制流路径猜测目标——冲突值在合并点折损为 Unknown。
 ///
 /// ## 方法内值流覆盖面
@@ -28,7 +28,7 @@
 ///
 /// ## 形态说明
 ///
-/// 本件骑 BasicInterpreter/Analyzer 基类体系；换 libjbc 域插件：
+/// 本件以 libjbc 域插件实现：
 /// BindingDomain 实现 IValueDomain<BindingValue>（纯产值点在域钩子内：int 常量、
 /// ldc、GETSTATIC 常量/名表回填、CHECKCAST/ANEWARRAY/AALOAD/IADD/ISUB），
 /// 操作数依赖产点（invoke 家族、indy 拼接、SB 产出）经「迭代探测-注入」后处理
@@ -36,11 +36,11 @@
 /// 一次性施加，再以注入表回灌值轮（与 reflection_interpreter 同族两跑范式，
 /// 共享对象经 shared_ptr 携带，写时复制纪律只在纯值路径生效）。
 ///
-/// ## 非目标（第一刀不做）
+/// ## 非目标
 ///
-/// - 跨方法过程间摘要（#980 常量传播线）
+/// - 跨方法过程间摘要
 /// - 字段表驱动的外部映射注入（解密字符串以解密后 LDC 形态进入，本分析器只认 LDC）
-/// - callgraph 回灌（#1021 缺口 1 落地后的小集成步）
+/// - callgraph 回灌
 /// - helper 桩改名补丁
 ///
 /// ## 层次
@@ -87,7 +87,7 @@ enum class ReflectionBindingState
 {
     Resolved,    ///< 目标已在容器内验证存在
     Pending,     ///< 无法静态确定或验证失败（见 reason）
-    Unsupported, ///< 目录已登记但首版不解析（catalog-only）
+    Unsupported, ///< 目录已登记但不解析（catalog-only）
 };
 
 /// @brief Pending 原因分类。
@@ -155,7 +155,7 @@ struct ReflectionBindingSummary
 /// @brief 反射 sink 目录（数据驱动）。
 ///
 /// 每项建模：API kind + 参数位（类名/成员名/参数类型列表）。Lookup 族登记为
-/// catalog-only（首版不解析）。
+/// catalog-only（不解析）。
 struct ReflectionSinkEntry
 {
     const char*       owner = nullptr;
