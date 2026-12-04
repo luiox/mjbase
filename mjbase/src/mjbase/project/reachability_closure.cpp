@@ -9,6 +9,8 @@
 
 #include "libca/crypto/sha256.hpp"
 
+#include "mjbase/project/analysis_db/detail/fingerprint_payload.hpp"
+
 namespace mjbase::project {
 
 /// @brief 闭包指纹算法版本字节（closure_batches.fp_version；算法变更即 bump，
@@ -357,22 +359,9 @@ ca::Result<std::vector<ca::i64>, AnalysisDbError> discoverSeeds(
 
 //-- 指纹载荷：图载荷 + 计算输入判别段 -------------------------------------------
 
-/// @brief 载荷定宽编码：u32/i64 小端逐字节追加（canonical 序列化只需进程内
-///        确定性——载荷不持久化，库里只存哈希；与 closure_store 同构助手）。
-void appendU32Le(std::vector<ca::u8>& out, ca::u32 value)
-{
-    for (int i = 0; i < 4; ++i) {
-        out.push_back(static_cast<ca::u8>((value >> (8 * i)) & 0xFFu));
-    }
-}
-
-void appendI64Le(std::vector<ca::u8>& out, ca::i64 value)
-{
-    const auto bits = static_cast<ca::u64>(value);
-    for (int i = 0; i < 8; ++i) {
-        out.push_back(static_cast<ca::u8>((bits >> (8 * i)) & 0xFFu));
-    }
-}
+// 载荷定宽编码与存储面共用同一份，见 analysis_db/detail/fingerprint_payload.hpp。
+using db_detail::appendI64Le;
+using db_detail::appendU32Le;
 
 /// @brief 计算输入判别段：精度档 + indy 补充边清单的 canonical 序列化。
 ///
