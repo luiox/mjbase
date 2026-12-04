@@ -7,6 +7,8 @@
 #include "mjbase/reference/reference_index.hpp"
 #include "mjbase/reference/reference_index_cache_format.hpp"
 
+#include "mjbase/util/hex.hpp"
+
 namespace mjbase::reference {
 
 namespace {
@@ -73,15 +75,7 @@ struct Cursor
 /// @brief 把 Header 里的 32 字节指纹展开成 64 字符 lowercase hex。
 std::string unpackFingerprint(const ridx::Header& hdr)
 {
-    static const char* kHex = "0123456789abcdef";
-    std::string        out;
-    out.reserve(64);
-    for (ca::usize i = 0; i < 32; ++i) {
-        ca::u8 b = hdr.fingerprintSha256[i];
-        out.push_back(kHex[(b >> 4) & 0xf]);
-        out.push_back(kHex[b & 0xf]);
-    }
-    return out;
+    return util::hexText(hdr.fingerprintSha256, sizeof(hdr.fingerprintSha256));
 }
 
 }   // namespace

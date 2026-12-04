@@ -6,6 +6,8 @@
 #include "mjbase/reference/reference_index.hpp"
 #include "mjbase/reference/reference_index_cache_format.hpp"
 
+#include "mjbase/util/hex.hpp"
+
 namespace mjbase::reference {
 
 namespace {
@@ -73,17 +75,10 @@ void writeHeader(std::ofstream& out, const ridx::Header& hdr)
 bool packFingerprint(ridx::Header& hdr, const std::string& fingerprint)
 {
     if (fingerprint.size() != 64) return false;
-    auto hexVal = [](char c) -> int {
-        if (c >= '0' && c <= '9') return c - '0';
-        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-        return -1;
-    };
-    for (ca::usize i = 0; i < 32; ++i) {
-        int hi = hexVal(fingerprint[i * 2]);
-        int lo = hexVal(fingerprint[i * 2 + 1]);
-        if (hi < 0 || lo < 0) return false;
-        hdr.fingerprintSha256[i] = static_cast<ca::u8>((hi << 4) | lo);
+    const std::string bytes = util::parseHexText(fingerprint);
+    if (bytes.size() != sizeof(hdr.fingerprintSha256)) return false;
+    for (ca::usize i = 0; i < sizeof(hdr.fingerprintSha256); ++i) {
+        hdr.fingerprintSha256[i] = static_cast<ca::u8>(bytes[i]);
     }
     return true;
 }
