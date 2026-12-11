@@ -26,6 +26,21 @@ xmake run mjbase_unittest --gtest_brief=1
 
 Some cases need a JDK and `GTEST_SKIP` when one is missing. Artifacts land in the `test/` directory of the project root.
 
+### Java decompiler
+
+Include `mjbase/decompile/java.hpp` and call `mjbase::decompile::decompile(classBytes)` to recover Java source from one JVM classfile. The result contains UTF-8 source and a count of failed blocks. An unreadable class returns `DecompileError::InvalidClass`.
+
+```sh
+xmake build mjbase-decompile
+xmake run mjbase-decompile Example.class -o Example.java
+```
+
+The CLI writes source to stdout when `-o` is omitted. A partial result keeps its source and reports the failed block count on stderr.
+
+The decompiler uses verifier frames to recover typed Java locals, expressions and values carried across branches. It renders reducible control flow as Java conditionals, loops and switches. Irreducible edges can use a PC dispatcher over the recovered statements. A single protected range with a terminal handler can become a Java try/catch. More complex exception tables route exceptions in classfile order. Methods that cannot be lifted still get a block-by-block translation using JVM slots.
+
+An unsupported block is marked with `/* FAILED: … */`. Its instructions come from libjhasm's method printer. If libjhasm cannot print the method or its instructions cannot be mapped to the block, the comment identifies the failure and includes the available original Code bytes. Reaching a failed block terminates that path. Unfamiliar bootstrap methods, monitor instructions and classfile-only declarations can require manual reconstruction.
+
 ## Repository layout
 
 ```
