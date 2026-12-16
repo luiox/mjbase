@@ -582,10 +582,20 @@ RenamerRunResult RenamerEngine::run(mjbase::model::ResourceContainer&   containe
             members = std::move(component).unwrap();
         }
 
+        // 主建议落在建议自己点名的成员上。族内成员的顺序来自方法层级结构，各平台
+        // 并不一致，不能拿第一个成员当主建议。
+        const auto isProposalMember = [&proposal](const OverrideComponentMember& member) {
+            return member.owner == proposal.owner && member.name == proposal.oldName &&
+                   member.desc == proposal.desc;
+        };
+        const bool proposalMemberPresent =
+            std::any_of(members.begin(), members.end(), isProposalMember);
+
         MethodGroup group;
-        bool        primary = true;
         for (const auto& member : members) {
             if (member.name == proposal.newName) continue;   // 已是目标名：跳过该成员
+            const bool primary =
+                proposalMemberPresent ? isProposalMember(member) : group.memberIndices.empty();
             PipelineMethodChange change{index,
                                         toStd(member.owner),
                                         toStd(member.name),
@@ -595,7 +605,6 @@ RenamerRunResult RenamerEngine::run(mjbase::model::ResourceContainer&   containe
                                         false};
             group.memberIndices.push_back(methodChanges.size());
             methodChanges.push_back(std::move(change));
-            primary = false;
         }
         methodGroups.push_back(std::move(group));
     }
