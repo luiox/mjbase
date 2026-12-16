@@ -7,9 +7,9 @@
 ///    特征）；真实库前缀（java/ javax/ kotlin/ com/google/ org/ 等，内建
 ///    默认表可覆写）不参与改名也不贡献证据 token；`<init>`/`<clinit>` 豁免。
 /// 2. 反射安全（fail-closed 核心）：从 RenameContext::references() 收集反射
-///    触碰面——MethodReferenceKind::Reflection/ReflectionExecution 与
+///    触碰面：MethodReferenceKind::Reflection/ReflectionExecution 与
 ///    FieldReferenceKind::Reflection/ReflectionAccess 的 target 成员、
-///    TypeReferenceKind::ReflectionString 的 targetType 类——这些目标一律
+///    TypeReferenceKind::ReflectionString 的 targetType 类，这些目标一律
 ///    不产出建议；方法建议另查 override 闭包成员与闭世界继承别名槽的反射
 ///    阻断（引擎的应用面会把改名铺到闭包与别名规则，任何一处被反射触碰
 ///    则整条建议不产出）。默认应用面不改写反射字符串，阻断是行为安全的

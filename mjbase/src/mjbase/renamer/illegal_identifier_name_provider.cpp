@@ -85,7 +85,7 @@ IllegalIdentifierNameProvider::propose(const RenameContext& context)
 
             // 闭世界继承别名槽的反射安全：容器类继承了该 override 组件（自身
             // 未声明）且其上存在同名反射事实时不提议（保守超集，同证据
-            // provider 口径——引擎侧别名规则只铺闭世界子类，开世界继承者上
+            // provider 口径：引擎侧别名规则只铺闭世界子类，开世界继承者上
             // 的事实同样阻断）。
             bool aliasBlocked = false;
             for (const auto& declared : index.classDeclarations()) {

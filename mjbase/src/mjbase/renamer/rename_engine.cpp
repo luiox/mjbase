@@ -799,7 +799,7 @@ RenamerRunResult RenamerEngine::run(mjbase::model::ResourceContainer&   containe
         }
         // final 名解析：dropped 还原名；组序在 settledGi 之前的组已裁决，
         // 用自身新名；组序在其之后的组本轮尚未轮到，按原名参与判定
-        // （先到先得——先裁决的组保住名字，后到的组自行让位）。
+        // （先到先得：先裁决的组保住名字，后到的组自行让位）。
         const auto finalNameOf = [&](const std::string& owner, const std::string& name,
                                      const std::string& desc, ca::usize settledGi) -> std::string {
             const auto it = renameIndex.find(owner + '\x1f' + name + '\x1f' + desc);

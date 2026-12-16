@@ -5,7 +5,7 @@
 /// 内部实现头（renamer 模块内共用，非产品边界 API）：事实收集自
 /// RenameContext::references() 的反射面（方法 Reflection/
 /// ReflectionExecution、字段 Reflection/ReflectionAccess、类型
-/// ReflectionString）。provider 对命中目标一律不产出改名建议——
+/// ReflectionString）。provider 对命中目标一律不产出改名建议：
 /// 反射按名字寻址，改名即行为回归；宁可漏提议，不冒反射改写风险。
 #pragma once
 

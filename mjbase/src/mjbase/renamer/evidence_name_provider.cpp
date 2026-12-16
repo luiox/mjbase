@@ -440,7 +440,7 @@ ca::core::Result<std::vector<NameProposal>, ca::str::Utf8String> EvidenceNamePro
 
             // 闭世界继承别名槽的反射安全：容器类继承了该 override 组件（自身未
             // 声明）且其上存在同名反射事实时不提议。引擎侧别名规则只铺闭世界
-            // 子类（hierarchyClosed 门），此处按保守超集执行——开世界继承者
+            // 子类（hierarchyClosed 门），此处按保守超集执行，开世界继承者
             // 上的事实同样阻断（宁可漏提议，不冒反射改写风险）。
             bool aliasBlocked = false;
             for (const auto& declared : index.classDeclarations()) {

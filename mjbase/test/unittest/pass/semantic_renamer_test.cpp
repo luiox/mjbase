@@ -4,7 +4,7 @@
 ///              plan-only 门、失败通道。
 ///
 /// 夹具纪律：类字节一律 jasm 文本装配（renamer_fixture 同款装配惯例，
-/// 本文件自带等价 helper——pass 域测试不依赖 renamer 测试夹具头）。
+/// 本文件自带等价 helper，pass 域测试不依赖 renamer 测试夹具头）。
 #include <gtest/gtest.h>
 
 #include <cstdio>
