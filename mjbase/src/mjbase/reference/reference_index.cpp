@@ -362,7 +362,7 @@ void ReferenceIndex::build(const mjbase::model::ResourceContainer& container,
     clear();
     // alias 消费（文本契约）：共享别名摘要按 (owner,name,desc) 文本查询，
     // "class:X" 接收者身份按驻留视图消费（见头注键契约）。options.aliasAnalysis
-    // = false 时跳过别名分析（indexSession 的 nullptr 路径本就支持——反射
+    // = false 时跳过别名分析（indexSession 的 nullptr 路径本就支持：反射
     // 接收者解析缺席，常量面反射事实照常产出）。
     mjbase::asm_analyzer::AliasAnalysis aliases;
     if (options.aliasAnalysis) aliases.build(container);

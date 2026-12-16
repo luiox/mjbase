@@ -447,8 +447,8 @@ PassNameRegistry makeDefaultRegistry()
     seed(reg.registerGlobalPass(
         "ClassRenamer", [] { return std::make_unique<mjbase::pass::ClassRenamer>(); },
         "Rename classes across the whole container deterministically."));
-    // 证据驱动的语义改名（T 线）：RenamerEngine + EvidenceNameProvider 端到端
-    // ——混淆短名类/成员按引用证据重命名，反射触碰面 fail-closed 不改，映射
+    // 证据驱动的语义改名：RenamerEngine + EvidenceNameProvider 端到端，
+    // 混淆短名类/成员按引用证据重命名，反射触碰面 fail-closed 不改，映射
     // 文本（默认 Tiny-V2）可经配置落盘。构造注入配置（MethodCallRemover 同款；
     // 注册表工厂零参，注册默认配置）。标签：scope:global / action:rewrite /
     // stability:opt-in（默认链不收，CLI/pack 显式挂点）。

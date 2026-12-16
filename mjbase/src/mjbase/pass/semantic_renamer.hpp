@@ -14,13 +14,13 @@ namespace mjbase::pass {
 ///        即默认行为）。
 ///
 /// 配置通道说明：容器级 pass 目前没有运行期参数注入通道（PassNameRegistry
-/// 工厂零参；pipeline-config 的 per-pass 参数表只做装载期校验，「参数 →
-/// 工厂闭包注入」属 phase 2 未接线）。本 pass 采用 MethodCallRemover 同款的
+/// 工厂零参；pipeline-config 的 per-pass 参数表只做装载期校验，把参数注入
+/// 工厂闭包这一步还没有接线）。本 pass 采用 MethodCallRemover 同款的
 /// 构造注入：宿主/CLI 显式构造 SemanticRenamer 时传配置，注册表默认工厂用
 /// 默认配置；pack 级配置走 IPassPack::registerPasses 的 config 文本闭包注入。
 /// @brief 引擎选项的 pass 默认面：planOnly=false（pass 的职责是把改名落到
 ///        容器）+ 默认 RemapPolicy（bytecode 面 + 类 URI 移动，反射字符串/
-///        注解/签名/资源面不开——与 provider 的反射 fail-closed 阻断口径一致）。
+///        注解/签名/资源面不开，与 provider 的反射 fail-closed 阻断口径一致）。
 inline mjbase::renamer::RenamerOptions defaultSemanticRenamerOptions()
 {
     mjbase::renamer::RenamerOptions options;
@@ -55,7 +55,7 @@ struct SemanticRenamerConfig
 /// mappingOutputPath（std::ofstream 二进制；目录不存在/写失败即失败）。
 /// plan 为空时同样按配置写盘（空映射的格式头文件，便于下游消费面统一处理）。
 ///
-/// 失败语义：两段各自抛 std::runtime_error——引擎 run 失败（含应用面失败）
+/// 失败语义：两段各自抛 std::runtime_error。引擎 run 失败（含应用面失败）
 /// 时容器未被触碰（remapper 原子性）；映射导出/写盘失败发生在改名已应用
 /// 之后（导出面不回滚改名，失败通道只向上报）。改名发生（计划非空且应用）
 /// 返回 PreservedAnalyses::none()（引用索引/调用图类全局分析随成员与类名

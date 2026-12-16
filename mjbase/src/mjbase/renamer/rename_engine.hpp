@@ -49,7 +49,7 @@ struct RenamerOptions
     /// services/manifest/文本资源面）。
     mjbase::asm_remapper::RemapPolicy policy{};
     /// true（默认）：上下文构建含共享别名分析（反射接收者解析的底座）。
-    /// false：跳过（大容器上分钟级到小时级的重相位）——反射事实降级为常量
+    /// false：跳过（大容器上分钟级到小时级的重相位），反射事实降级为常量
     /// 面，消费方以降级换构建时间时显式关闭（见 RenameContext::build 契约）。
     bool contextAliasAnalysis = true;
 };
