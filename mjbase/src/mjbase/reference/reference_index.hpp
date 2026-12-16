@@ -328,7 +328,15 @@ public:
     /// @param container Resource set to scan. Non-class resources are ignored.
     /// @param options   Build options（aliasAnalysis=false 跳过别名分析）。
     void build(const mjbase::model::ResourceContainer& container,
-               const BuildOptions& options = BuildOptions{});
+               const BuildOptions& options);
+
+    /// @brief 按默认选项重建索引。
+    ///
+    /// 这里用重载而不是默认实参，因为 GCC 不允许在类还没写完时的默认实参里用到 BuildOptions 的默认成员初始化器。
+    void build(const mjbase::model::ResourceContainer& container)
+    {
+        build(container, BuildOptions{});
+    }
 
     /// @brief Restore the index from already-materialized primary tables.
     ///
