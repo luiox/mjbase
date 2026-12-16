@@ -804,8 +804,9 @@ TEST(MjRenamerConflictTest, sameComponentDualProposalsAdjudicatedAsOne)
     for (const auto& entry : accepted) {
         EXPECT_EQ(entry.source, "impl");   // 两条 accepted 均溯源到赢家
         EXPECT_EQ(entry.newName, "bar");   // 终名一致，无双规则
+        // 主建议是赢家点名的 Impl.oldMethod，I.oldMethod 是闭包展开出来的，与记录顺序无关。
+        EXPECT_EQ(entry.fromClosure, std::string(entry.owner) == "I");
     }
-    EXPECT_EQ(accepted[1].fromClosure, true);
 }
 
 TEST(MjRenamerConflictTest, freedOldClassNameNeedsNoSuffix)
