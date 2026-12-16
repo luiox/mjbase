@@ -144,6 +144,17 @@ private:
 
     std::vector<FieldRemapRule>  fieldRules_;
     std::vector<MethodRemapRule> methodRules_;
+
+    /// find* 用的规则位置索引。应用时常量池里每个引用都要查一次规则，线性
+    /// 扫描的耗时是规则数乘以引用数，规则多时太慢，所以换成哈希索引。
+    /// 索引只在 mapField/mapMethod 追加规则时维护，规则加入后不改不删。
+    /// 精确索引同一个键只留第一条位置，结果与线性扫描首条命中一致。
+    /// 按名索引的键 desc 段恒为 0，值是同 owner/name 的全部位置，顺序等于
+    /// 插入序，歧义判定依赖这个顺序。
+    std::unordered_map<MemberKey, ca::usize, MemberKeyHash>              fieldExactIndex_;
+    std::unordered_map<MemberKey, ca::usize, MemberKeyHash>              methodExactIndex_;
+    std::unordered_map<MemberKey, std::vector<ca::usize>, MemberKeyHash> fieldByNameIndex_;
+    std::unordered_map<MemberKey, std::vector<ca::usize>, MemberKeyHash> methodByNameIndex_;
 };
 
 }   // namespace mjbase::asm_remapper

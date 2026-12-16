@@ -229,12 +229,18 @@ void MemberRemapPlan::mapClass(std::string_view oldName, std::string_view newNam
 
 void MemberRemapPlan::mapField(const FieldRemapRule& rule)
 {
+    const auto pos = fieldRules_.size();
     fieldRules_.push_back(rule);
+    fieldExactIndex_.emplace(rule.oldKey, pos);
+    fieldByNameIndex_[MemberKey{rule.oldKey.cls, rule.oldKey.name, 0}].push_back(pos);
 }
 
 void MemberRemapPlan::mapMethod(const MethodRemapRule& rule)
 {
+    const auto pos = methodRules_.size();
     methodRules_.push_back(rule);
+    methodExactIndex_.emplace(rule.oldKey, pos);
+    methodByNameIndex_[MemberKey{rule.oldKey.cls, rule.oldKey.name, 0}].push_back(pos);
 }
 
 void MemberRemapPlan::mapField(std::string_view owner, std::string_view name,
@@ -323,34 +329,40 @@ std::string_view MemberRemapPlan::mapSignature(std::string_view signature) const
 const FieldRemapRule* MemberRemapPlan::findField(std::string_view owner, std::string_view name,
                                                  std::string_view desc) const
 {
-    const FieldRemapRule* descriptorless = nullptr;
-    for (const auto& rule : fieldRules_) {
-        if (pool_.str(rule.oldKey.cls) != owner || pool_.str(rule.oldKey.name) != name) continue;
-        if (pool_.str(rule.oldKey.desc) == desc) return &rule;
-        if (rule.oldKey.desc == 0 && descriptorless == nullptr) descriptorless = &rule;
-    }
-    return descriptorless;
+    // 没有字段规则时直接返回，不把查询文本驻留进池。只有类映射的计划
+    // （类改名 pass）会对容器里每个成员引用查到这里。
+    if (fieldRules_.empty()) return nullptr;
+    // pool_ 可变：查询文本惰性驻留（本类既有契约），键比较退化为 u32 比较
+    const MemberKey key{pool_.intern(owner), pool_.intern(name), pool_.intern(desc)};
+    const auto      it = fieldExactIndex_.find(key);
+    if (it != fieldExactIndex_.end()) return &fieldRules_[it->second];
+    // 无 desc 兜底：oldKey.desc == 0 的规则按 owner/name 匹配并保留现状描述符
+    const auto fallback = fieldExactIndex_.find(MemberKey{key.cls, key.name, 0});
+    return fallback == fieldExactIndex_.end() ? nullptr : &fieldRules_[fallback->second];
 }
 
 const MethodRemapRule* MemberRemapPlan::findMethod(std::string_view owner, std::string_view name,
                                                    std::string_view desc) const
 {
-    for (const auto& rule : methodRules_) {
-        if (pool_.str(rule.oldKey.cls) == owner && pool_.str(rule.oldKey.name) == name &&
-            pool_.str(rule.oldKey.desc) == desc) {
-            return &rule;
-        }
-    }
-    return nullptr;
+    // 同 findField：没有方法规则时不驻留查询文本。
+    if (methodRules_.empty()) return nullptr;
+    const MemberKey key{pool_.intern(owner), pool_.intern(name), pool_.intern(desc)};
+    const auto      it = methodExactIndex_.find(key);
+    return it == methodExactIndex_.end() ? nullptr : &methodRules_[it->second];
 }
 
 const FieldRemapRule* MemberRemapPlan::findFieldByName(std::string_view owner,
                                                        std::string_view name) const
 {
+    // 同 findField：没有字段规则时不驻留查询文本。
+    if (fieldRules_.empty()) return nullptr;
+    const auto it =
+        fieldByNameIndex_.find(MemberKey{pool_.intern(owner), pool_.intern(name), 0});
+    if (it == fieldByNameIndex_.end()) return nullptr;
     const FieldRemapRule* match = nullptr;
-    for (const auto& rule : fieldRules_) {
-        if (pool_.str(rule.oldKey.cls) != owner || pool_.str(rule.oldKey.name) != name) continue;
-        if (match != nullptr && pool_.str(match->newKey.name) != pool_.str(rule.newKey.name)) {
+    for (const ca::usize pos : it->second) {
+        const FieldRemapRule& rule = fieldRules_[pos];
+        if (match != nullptr && match->newKey.name != rule.newKey.name) {
             return nullptr;
         }
         match = &rule;
@@ -361,10 +373,15 @@ const FieldRemapRule* MemberRemapPlan::findFieldByName(std::string_view owner,
 const MethodRemapRule* MemberRemapPlan::findMethodByName(std::string_view owner,
                                                          std::string_view name) const
 {
+    // 同 findField：没有方法规则时不驻留查询文本。
+    if (methodRules_.empty()) return nullptr;
+    const auto it =
+        methodByNameIndex_.find(MemberKey{pool_.intern(owner), pool_.intern(name), 0});
+    if (it == methodByNameIndex_.end()) return nullptr;
     const MethodRemapRule* match = nullptr;
-    for (const auto& rule : methodRules_) {
-        if (pool_.str(rule.oldKey.cls) != owner || pool_.str(rule.oldKey.name) != name) continue;
-        if (match != nullptr && pool_.str(match->newKey.name) != pool_.str(rule.newKey.name)) {
+    for (const ca::usize pos : it->second) {
+        const MethodRemapRule& rule = methodRules_[pos];
+        if (match != nullptr && match->newKey.name != rule.newKey.name) {
             return nullptr;
         }
         match = &rule;

@@ -2687,4 +2687,53 @@ TEST(MjAsmRemapperTest, remapsTypeAndParameterAnnotationsStructurally)
     }
 }
 
+// 规则查询的结果由规则加入的顺序决定，和规则怎么存无关：精确规则优先于
+// 无描述符规则，同键重复取第一条，按名查询在改名目标不一致时返回空，
+// 一致时取最后一条。
+TEST(MjAsmRemapperTest, memberRuleLookupFollowsRuleOrder)
+{
+    MemberRemapPlan fields;
+    fields.mapField("Owner", "field", "", "Owner", "byName", "");
+    fields.mapField("Owner", "field", "I", "Owner", "exactFirst", "I");
+    fields.mapField("Owner", "field", "I", "Owner", "exactSecond", "I");
+
+    // 无描述符规则排在前，带描述符的查询仍命中精确规则，同键重复取第一条。
+    const FieldRemapRule* exact = fields.findField("Owner", "field", "I");
+    ASSERT_NE(exact, nullptr);
+    EXPECT_EQ("exactFirst", std::string(fields.pool().str(exact->newKey.name)));
+    // 描述符对不上任何精确规则时退到无描述符规则；空描述符查询同样命中它。
+    const FieldRemapRule* loose = fields.findField("Owner", "field", "J");
+    ASSERT_NE(loose, nullptr);
+    EXPECT_EQ("byName", std::string(fields.pool().str(loose->newKey.name)));
+    const FieldRemapRule* emptyDesc = fields.findField("Owner", "field", "");
+    ASSERT_NE(emptyDesc, nullptr);
+    EXPECT_EQ("byName", std::string(fields.pool().str(emptyDesc->newKey.name)));
+    EXPECT_EQ(fields.findField("Owner", "other", "I"), nullptr);
+    EXPECT_EQ(fields.findField("Other", "field", "I"), nullptr);
+    // 改名目标不一致，按名查询返回空。
+    EXPECT_EQ(fields.findFieldByName("Owner", "field"), nullptr);
+    EXPECT_EQ(fields.findFieldByName("Owner", "other"), nullptr);
+
+    MemberRemapPlan methods;
+    methods.mapMethod("Owner", "run", "()V", "Owner", "first", "()V");
+    methods.mapMethod("Owner", "run", "()V", "Owner", "second", "()V");
+    methods.mapMethod("Owner", "call", "(I)V", "Owner", "same", "(I)V");
+    methods.mapMethod("Owner", "call", "(J)V", "Owner", "same", "(J)V");
+    methods.mapMethod("Owner", "load", "(I)V", "Owner", "loadA", "(I)V");
+    methods.mapMethod("Owner", "load", "(J)V", "Owner", "loadB", "(J)V");
+
+    const MethodRemapRule* method = methods.findMethod("Owner", "run", "()V");
+    ASSERT_NE(method, nullptr);
+    EXPECT_EQ("first", std::string(methods.pool().str(method->newKey.name)));
+    // 方法查询没有无描述符兜底。
+    EXPECT_EQ(methods.findMethod("Owner", "run", "(I)V"), nullptr);
+    // 改名目标一致时按名查询返回最后一条，不一致返回空。
+    const MethodRemapRule* same = methods.findMethodByName("Owner", "call");
+    ASSERT_NE(same, nullptr);
+    EXPECT_EQ("same", std::string(methods.pool().str(same->newKey.name)));
+    EXPECT_EQ("(J)V", std::string(methods.pool().str(same->oldKey.desc)));
+    EXPECT_EQ(methods.findMethodByName("Owner", "load"), nullptr);
+    EXPECT_EQ(methods.findMethodByName("Other", "run"), nullptr);
+}
+
 }   // namespace
