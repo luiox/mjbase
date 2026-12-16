@@ -452,8 +452,10 @@ TEST(MjRenamerConflictTest, overrideClosureRenamesWholeComponent)
     EXPECT_EQ(result.plan.findMethod("B", "oldMethod", "()V")->newName, "renamedMethod");
     const auto& accepted = result.record.accepted();
     ASSERT_EQ(accepted.size(), 2U);
-    EXPECT_EQ(accepted[0].fromClosure, false);
-    EXPECT_EQ(accepted[1].fromClosure, true);
+    // 建议点名的 A.oldMethod 是主建议，B.oldMethod 是闭包展开出来的，与记录顺序无关。
+    for (const auto& entry : accepted) {
+        EXPECT_EQ(entry.fromClosure, std::string(entry.owner) == "B");
+    }
 }
 
 TEST(MjRenamerConflictTest, residualClassCollisionGetsSuffix)
