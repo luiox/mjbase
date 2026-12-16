@@ -159,7 +159,7 @@ IllegalIdentifierNameProvider::propose(const RenameContext& context)
             proposals.push_back(std::move(proposal));
         }
     }
-    return proposals;
+    return ca::core::Ok(std::move(proposals));
 }
 
 }   // namespace mjbase::renamer
