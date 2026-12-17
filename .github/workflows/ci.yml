@@ -102,7 +102,7 @@ jobs:
           path: |
             ~/.xmake/packages
             ~/.local/share/xmake
-          key: mjbase-xrepo-linux-x64-xmake309-${{ hashFiles('xmake.lua', 'xmake/packages/*.lua') }}
+          key: mjbase-xrepo-linux-x64-xmake309-${{ hashFiles('xmake.lua') }}
           restore-keys: |
             mjbase-xrepo-linux-x64-xmake309-
 
@@ -141,7 +141,7 @@ jobs:
         with:
           path: |
             ~/AppData/Local/.xmake/packages
-          key: mjbase-xrepo-windows-x64-xmake309-${{ hashFiles('xmake.lua', 'xmake/packages/*.lua') }}
+          key: mjbase-xrepo-windows-x64-xmake309-${{ hashFiles('xmake.lua') }}
           restore-keys: |
             mjbase-xrepo-windows-x64-xmake309-
 
